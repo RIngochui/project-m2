@@ -21,7 +21,10 @@ static func load_file(path: String) -> ReplayInput:
 	if not FileAccess.file_exists(path):
 		return null
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if not data is Dictionary or int(data.get("version", 0)) != InputRecorder.VERSION:
+	if not data is Dictionary:
+		return null
+	var version := int(data.get("version", 0))
+	if version < InputRecorder.MIN_VERSION or version > InputRecorder.VERSION:
 		return null
 	return ReplayInput.new(data)
 
@@ -36,6 +39,12 @@ func start_position() -> Vector3:
 
 func start_facing() -> int:
 	return int(start.get("facing", 1))
+
+
+## Starting state of the other fighters ({"id", "x", "y", "facing", "percent"}).
+## Empty for version 1 recordings.
+func start_others() -> Array:
+	return start.get("others", [])
 
 
 func _frame() -> Array:

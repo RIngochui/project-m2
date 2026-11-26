@@ -100,7 +100,7 @@ func _apply_recording_requests() -> void:
 			# Respawn in place so the replay starts from the same state.
 			var at := fighter.global_position
 			fighter.respawn(at)
-			recorder.begin(at, fighter.facing)
+			recorder.begin(at, fighter.facing, _snapshot_others())
 			_status = "recording..."
 	if _want_replay:
 		_want_replay = false
@@ -112,8 +112,43 @@ func _apply_recording_requests() -> void:
 			return
 		fighter.respawn(_replay.start_position())
 		fighter.facing = _replay.start_facing()
+		_restore_others(_replay.start_others())
 		fighter.input = _replay
 		_status = "replaying %d frames" % _replay.frames.size()
+
+
+## Every fighter in the room except the player.
+func _others() -> Array[Fighter]:
+	var out: Array[Fighter] = []
+	for n in get_tree().get_nodes_in_group(&"fighters"):
+		var f := n as Fighter
+		if f != null and f != fighter and is_ancestor_of(f):
+			out.append(f)
+	return out
+
+
+## Respawns the other fighters in place (keeping their percent) and returns
+## their state, so a replay can start them exactly the same way.
+func _snapshot_others() -> Array:
+	var out: Array = []
+	for f in _others():
+		var p := f.global_position
+		var pct := f.percent
+		var face := f.facing
+		f.respawn(p)
+		f.facing = face
+		f.percent = pct
+		out.append({"id": f.fighter_id, "x": p.x, "y": p.y, "facing": face, "percent": pct})
+	return out
+
+
+func _restore_others(others: Array) -> void:
+	for o: Dictionary in others:
+		for f in _others():
+			if f.fighter_id == int(o.get("id", -1)):
+				f.respawn(Vector3(o.get("x", 0.0), o.get("y", 0.0), 0.0))
+				f.facing = int(o.get("facing", 1))
+				f.percent = float(o.get("percent", 0.0))
 
 
 func _step_one_frame() -> void:

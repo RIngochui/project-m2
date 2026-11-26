@@ -134,7 +134,8 @@ Nintendo move or character. Frame data lives in move resources, not here.
 - **Input recorder** (test room): F2 starts and stops recording, F3 replays
   the last one. Recordings are JSON in `user://recordings/` (`last.json` is
   the newest), versioned, logged per tick. Recording starts with a respawn in
-  place so a replay begins from the same state.
+  place so a replay begins from the same state. Other fighters (the dummy)
+  have their position, facing and percent saved and restored too (version 2).
 - Keyboard and standard gamepads now. GameCube controller (via adapter) in a
   later phase: analog triggers, deadzones tuned to GC sticks. All input goes
   through `InputSource`, so this only touches `input/`.

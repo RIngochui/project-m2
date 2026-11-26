@@ -4,11 +4,15 @@ extends InputSource
 ## `recording` is on it also logs every tick (stick, held buttons, extra
 ## presses) so ReplayInput can play it back frame for frame.
 ##
-## File format (JSON), version 1:
-##   {"version": 1, "start": {"x", "y", "facing"}, "tap_jump": bool,
+## File format (JSON), version 2:
+##   {"version": 2, "start": {"x", "y", "facing", "others": [...]}, "tap_jump": bool,
 ##    "frames": [[stick_x, stick_y, held_bits, extra_press_bits], ...]}
+## "others" (new in version 2) holds the starting state of every other fighter
+## in the room: {"id", "x", "y", "facing", "percent"}. Version 1 files (no
+## "others") still load.
 
-const VERSION := 1
+const VERSION := 2
+const MIN_VERSION := 1
 const DIR := "user://recordings"
 const LAST_PATH := "user://recordings/last.json"
 
@@ -28,10 +32,11 @@ func _init(source: InputSource) -> void:
 
 
 ## Starts a fresh recording. `start_pos` and `start_facing` are where the
-## fighter is respawned when the recording is replayed.
-func begin(start_pos: Vector3, start_facing: int) -> void:
+## fighter is respawned when the recording is replayed. `others` is the
+## starting state of the other fighters (see the file format above).
+func begin(start_pos: Vector3, start_facing: int, others: Array = []) -> void:
 	frames.clear()
-	start = {"x": start_pos.x, "y": start_pos.y, "facing": start_facing}
+	start = {"x": start_pos.x, "y": start_pos.y, "facing": start_facing, "others": others}
 	recording = true
 
 

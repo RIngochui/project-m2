@@ -81,6 +81,7 @@ func _run_all() -> void:
 	await _case_di_in_game()
 	await _case_di_reads_last_hitlag_frame()
 	await _case_tick_order_by_id()
+	await _case_replay_restores_dummy()
 	print("\n".join(results))
 	print("\n%d failed" % failures)
 	quit(failures)
@@ -799,3 +800,39 @@ func _case_tick_order_by_id() -> void:
 	_check("Fighters tick in fighter_id order, driven by the CombatWorld",
 		order == [0, 1] and fighter.world_driven and dummy.world_driven,
 		"order %s" % [order])
+
+
+# --- Recorder: other fighters' start state -----------------------------------------
+
+func _case_replay_restores_dummy() -> void:
+	# Record a jab string against a dummy at 40%, then move the dummy away and
+	# reset it: the replay must put it back and land the same hits.
+	await _setup(0, 1.2)
+	dummy.percent = 40.0
+	var steps := [[1, {"attack": true}], [10, {}], [1, {"attack": true}], [10, {}], [30, {"attack": true}], [30, {}]]
+	var recorder := InputRecorder.new(input)
+	fighter.input = recorder
+	var at := fighter.global_position
+	fighter.respawn(at)
+	recorder.begin(at, fighter.facing, room.call("_snapshot_others"))
+	await _play(steps, 82)
+	recorder.recording = false
+	var first := hits.duplicate(true)
+	var first_end: Vector3 = dummy.global_position
+	var first_pct := dummy.percent
+
+	dummy.respawn(Vector3(-5, 0.05, 0))
+	dummy.facing = 1
+	var data: Dictionary = JSON.parse_string(JSON.stringify(recorder.to_dict()))
+	var replay := ReplayInput.new(data)
+	fighter.input = replay
+	fighter.respawn(replay.start_position())
+	fighter.facing = replay.start_facing()
+	room.call("_restore_others", replay.start_others())
+	var restored := absf(dummy.global_position.x - 1.2) < 0.01 and dummy.facing == -1 and dummy.percent == 40.0
+	await _play([], 82)
+	fighter.input = input
+	var same := first.size() >= 3 and first == hits and dummy.global_position.distance_to(first_end) < 0.0001 		and dummy.percent == first_pct
+	_check("Replay restores the dummy's start (position, facing, percent) and repeats the fight",
+		restored and same,
+		"restored %s, %d hits then %d, dummy ended %.0f%% both times %s" % [restored, first.size(), hits.size(), first_pct, same])
