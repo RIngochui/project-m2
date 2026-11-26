@@ -31,8 +31,8 @@ The lead:
 
 Later, when online returns: a `netcode` agent on opus or fable.
 
-Start small. Phase 1 uses only the lead, `fighter-controller` and
-`test-runner`. Add agents when their phase starts; running agents in parallel
+Start small. Phase 1 used only the lead, `fighter-controller` and
+`test-runner`; Phase 2 adds `combat`. Add agents when their phase starts; running agents in parallel
 on code that depends on unfinished systems wastes work.
 
 ## Phases
@@ -41,9 +41,9 @@ The roadmap and progress tracker is `docs/PHASES.md` (the source of truth);
 `/phase <number>` works through a phase one milestone at a time. Summary:
 
 0. **Setup** (done). Godot 4.7, test runner, repo.
-1. **Fighter movement** (current). Gray capsule, test room, movement tests,
+1. **Fighter movement** (done). Gray capsule, test room, movement tests,
    shield, spot dodge, rolls, input recorder.
-2. **Combat.** Attack data format, jab/tilts/smashes/aerials, shield hits, grab,
+2. **Combat** (current). Attack data format, jab/tilts/smashes/aerials, shield hits, grab,
    pummel, throws, knockback and DI, hitstop, KO effects. Training dummies.
 3. **Crowds and art.** Enemies as AI-driven fighters, attack tokens (2–3
    attackers at once), launched enemies damage others, wall splats,

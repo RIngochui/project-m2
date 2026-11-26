@@ -74,9 +74,8 @@ Planned folders as phases start: `combat/`, `enemies/`, `run/`, `story/`, `ui/`.
 
 ## Current phase
 
-**Phase 1: fighter movement.** Done: walk, dash, dash dance, run, skid turn,
-short/full hop, double jump, fast fall, airdodge, wavedash, platforms, ledge
-grab/getup/roll/jump/drop, ledge dash, ledge cancel, Melee-style shield
-(health, shrink, break), spot dodge, rolls, jump/wavedash out of shield,
-tap jump, input recorder (F2 record, F3 replay). Next: the tuning playtest,
-then the attack system (Phase 2).
+**Phase 2: combat.** Phase 1 (movement) is done: ground and air movement,
+wavedash, platforms, ledges, Melee shield, spot dodge, rolls, out-of-shield
+options, tap jump, input recorder. Moveset and combat rules are decided (see
+`docs/DESIGN.md`). Next: move data format, attack state with hitbox drawing,
+hit detection.

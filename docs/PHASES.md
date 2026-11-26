@@ -28,7 +28,7 @@ and wait for your verdict on feel before the next one starts.
 
 ## Phase 1: Fighter movement
 
-**Time:** 1–2 weeks. **Agents:** fighter-controller, test-runner.
+**Time:** 1–2 weeks. **Status:** done. **Agents:** fighter-controller, test-runner.
 **Goal:** the gray capsule is fun to move with keyboard and controller.
 
 Done in the prototype:
@@ -47,7 +47,7 @@ To do:
 - [x] Out of shield: jump, wavedash
 - [x] Input recorder: record inputs to a file and replay them, for tuning and bug reports
 - [x] Tests for every new action
-- [ ] **(playtest)** Tuning pass from your notes: jump heights, dash speed, wavedash length, air drift
+- [x] **(playtest)** Tuning pass from your notes: jump heights, dash speed, wavedash length, air drift
 
 **Done when:** you're happy with how movement feels on both keyboard and controller.
 
