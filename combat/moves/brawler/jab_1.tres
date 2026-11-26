@@ -42,5 +42,6 @@ id = &"jab_1"
 total_frames = 21
 hitboxes = Array[ExtResource("1_cy018")]([SubResource("Resource_tel57"), SubResource("Resource_njsww"), SubResource("Resource_cxoe5")])
 chain_slot = &"jab_2"
-chain_window_end = 21
+chain_window_start = 1
+chain_window_end = 24
 chain_frame = 9

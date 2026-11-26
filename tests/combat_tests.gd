@@ -82,6 +82,15 @@ func _run_all() -> void:
 	await _case_di_reads_last_hitlag_frame()
 	await _case_tick_order_by_id()
 	await _case_replay_restores_dummy()
+	# Jab 3 and Melee A-toggle counting
+	await _case_jab3_hitboxes()
+	await _case_jab3_knockback()
+	await _case_mash_on_hit_gives_rapid()
+	await _case_mash_whiff_gives_rapid()
+	await _case_idle_continuable_gives_jab3()
+	await _case_toggle_in_hitlag_dropped()
+	await _case_jab3_then_rapid()
+	await _case_hold_never_rapid()
 	print("\n".join(results))
 	print("\n%d failed" % failures)
 	quit(failures)
@@ -130,6 +139,7 @@ func _play(steps: Array, frames: int, dummy_steps: Array = []) -> void:
 			"move": fighter.current_move.id if fighter.is_attacking() else &"",
 			"instance": fighter.move_instance,
 			"active": _priorities(fighter.active_hitboxes()),
+			"active_damage": fighter.active_hitboxes().map(func(h): return h.damage),
 			"pos": fighter.global_position,
 			"dummy_state": dummy.state,
 			"dummy_intangible": dummy.is_intangible(),
@@ -809,7 +819,11 @@ func _case_replay_restores_dummy() -> void:
 	# reset it: the replay must put it back and land the same hits.
 	await _setup(0, 1.2)
 	dummy.percent = 40.0
-	var steps := [[1, {"attack": true}], [10, {}], [1, {"attack": true}], [10, {}], [30, {"attack": true}], [30, {}]]
+	# The respawn below starts the fighter airborne, so the first press is lost
+	# on landing; the jab starts on the second press. The third and fourth
+	# presses reach the rapid jab by A toggles (holding alone no longer does).
+	var steps := [[1, {"attack": true}], [10, {}], [1, {"attack": true}], [10, {}], [1, {"attack": true}],
+		[1, {}], [30, {"attack": true}], [28, {}]]
 	var recorder := InputRecorder.new(input)
 	fighter.input = recorder
 	var at := fighter.global_position
@@ -836,3 +850,128 @@ func _case_replay_restores_dummy() -> void:
 	_check("Replay restores the dummy's start (position, facing, percent) and repeats the fight",
 		restored and same,
 		"restored %s, %d hits then %d, dummy ended %.0f%% both times %s" % [restored, first.size(), hits.size(), first_pct, same])
+
+
+# --- Jab 3 and A toggles -------------------------------------------------------------
+# Melee (NTSC): every press and release of attack after the press that starts
+# jab 1 is a toggle. Toggles made in hitlag or idle continuable time are
+# dropped. At jab 2's follow-up, 4 counted toggles = rapid jab, else jab 3.
+
+## Moves started during the last _play, in order.
+func _started() -> Array:
+	var out := []
+	for i in samples.size():
+		var s: Dictionary = samples[i]
+		if s.move != &"" and (i == 0 or s.instance != samples[i - 1].instance):
+			out.append(s.move)
+	return out
+
+
+func _case_jab3_hitboxes() -> void:
+	var m3 := base_moveset.get_move(&"jab_3")
+	await _setup(0, -6)
+	_with_slot(&"jab_1", m3)
+	await _play([[1, {"attack": true}]], m3.total_frames + 5)
+	var clean := []
+	var late := []
+	for s in samples:
+		if s.move != &"jab_3" or s.active_damage.is_empty():
+			continue
+		if s.active_damage.all(func(d): return d == 8.0):
+			clean.append(s.frame)
+		elif s.active_damage.all(func(d): return d == 6.0):
+			late.append(s.frame)
+	var sakurai := m3.hitboxes.all(func(h): return h.angle == 361 and h.fixed_knockback == 0.0)
+	_check("Jab 3: 31 frames, clean 8% on 5-8, late 6% on 9-11, angle 361, not set knockback",
+		clean == [5, 6, 7, 8] and late == [9, 10, 11] and _count_move(&"jab_3") == 31 and sakurai,
+		"clean %s, late %s, %d frames, all 361 and growth-based %s" % [clean, late, _count_move(&"jab_3"), sakurai])
+
+
+func _case_jab3_knockback() -> void:
+	var m3 := base_moveset.get_move(&"jab_3")
+	await _setup(0, 1.2)
+	_with_slot(&"jab_1", m3)
+	await _play([[1, {"attack": true}], [20, {}]], 21)
+	# Clean hit at 0%: p = 8, d = 8, w 104: (0.8 + 3.2) * 200/204 * 1.4 + 18 + BK 20 = 43.4902,
+	# grounded and above 32.1, so the Sakurai angle resolves to 44.
+	var h := dummy.last_hit
+	_check("Jab 3 at 0% on the dummy: knockback from the formula, Sakurai angle 44 on the ground",
+		_near(h.get("kb", 0.0), 43.4902) and _near(h.get("angle", -1.0), 44.0) and h.get("move_frame", 0) == 5
+			and _near(dummy.percent, 8.0),
+		"KB %.4f (want 43.4902), angle %.1f (want 44), frame %d, percent %.0f"
+			% [h.get("kb", 0.0), h.get("angle", -1.0), h.get("move_frame", 0), dummy.percent])
+
+
+func _case_mash_on_hit_gives_rapid() -> void:
+	await _setup(0, 1.2)
+	# Taps on ticks 1, 7, 13: jab 1 hits on tick 3 (hitlag 4-6), so no toggle is dropped.
+	await _play([[1, {"attack": true}], [5, {}], [1, {"attack": true}], [5, {}], [1, {"attack": true}], [60, {}]], 73)
+	var got := _started()
+	_check("Mashing three taps while hitting: jab 1, jab 2, rapid jab, no jab 3",
+		got == [&"jab_1", &"jab_2", &"jab_rapid"] and hits.size() >= 2 and fighter.jab_toggles_dropped == 0,
+		"moves %s, %d hits, toggles %d counted / %d dropped" % [got, hits.size(), fighter.jab_toggles, fighter.jab_toggles_dropped])
+
+
+func _case_mash_whiff_gives_rapid() -> void:
+	await _setup(0, -6)
+	await _play([[1, {"attack": true}], [5, {}], [1, {"attack": true}], [5, {}], [1, {"attack": true}], [60, {}]], 73)
+	var got := _started()
+	_check("Whiffing and mashing three taps: rapid jab",
+		got == [&"jab_1", &"jab_2", &"jab_rapid"] and hits.is_empty(),
+		"moves %s, toggles %d" % [got, fighter.jab_toggles])
+
+
+func _case_idle_continuable_gives_jab3() -> void:
+	var m1 := base_moveset.get_move(&"jab_1")
+	await _setup(0, -6)
+	# Press 2 on jab 1 frame 24, its last idle continuable frame: still jab 2.
+	await _play([[1, {"attack": true}], [m1.chain_window_end - 2, {}], [1, {"attack": true}], [30, {}]], 50)
+	var j1_idle: bool = samples[m1.total_frames].state == &"idle"
+	var j2 := _first_index(&"jab_2")
+	await _setup(0, -6)
+	# Jab 2 runs ticks 9-27; tick 28 on is idle continuable. Press 3 on tick 29.
+	await _play([[1, {"attack": true}], [5, {}], [1, {"attack": true}], [21, {}], [1, {"attack": true}], [40, {}]], 69)
+	var got := _started()
+	var idle_before: bool = samples[27].state == &"idle" and samples[27].move == &""
+	_check("Press after a jab's animation ends (idle continuable time): continues, and jab 2 gives jab 3",
+		j1_idle and j2 == m1.chain_window_end - 1 and idle_before and samples[28].move == &"jab_3"
+			and got == [&"jab_1", &"jab_2", &"jab_3"] and fighter.jab_toggles_dropped >= 1,
+		"jab 1 idle after its animation %s, jab 2 from idle on frame %d; idle before press 3 %s, moves %s, dropped %d"
+			% [j1_idle, j2 + 1, idle_before, got, fighter.jab_toggles_dropped])
+
+
+func _case_toggle_in_hitlag_dropped() -> void:
+	await _setup(0, 1.2)
+	# Hold the first press until tick 3, release on tick 4: inside jab 1's hitlag (ticks 4-6).
+	await _play([[3, {"attack": true}], [3, {}], [1, {"attack": true}], [5, {}], [1, {"attack": true}], [60, {}]], 73)
+	var got := _started()
+	_check("A release made during hitlag is dropped: the third press gives jab 3",
+		got == [&"jab_1", &"jab_2", &"jab_3"] and fighter.jab_toggles_dropped == 1 and hits.size() >= 2,
+		"moves %s, toggles %d counted / %d dropped, %d hits"
+			% [got, fighter.jab_toggles, fighter.jab_toggles_dropped, hits.size()])
+
+
+func _case_jab3_then_rapid() -> void:
+	var m3 := base_moveset.get_move(&"jab_3")
+	await _setup(0, -6)
+	# Jab 3 from idle continuable time on tick 29, then press again on tick 32 (jab 3 frame 4).
+	await _play([[1, {"attack": true}], [5, {}], [1, {"attack": true}], [21, {}], [1, {"attack": true}],
+		[2, {}], [1, {"attack": true}], [40, {}]], 72)
+	var got := _started()
+	var rapid := _first_index(&"jab_rapid")
+	_check("Jab 3 -> rapid jab on a further press, at jab 3's earliest continuable frame",
+		got == [&"jab_1", &"jab_2", &"jab_3", &"jab_rapid"] and rapid == 28 + m3.chain_frame - 1,
+		"moves %s, rapid on jab 3 frame %d (want %d)" % [got, rapid - 28 + 1, m3.chain_frame])
+
+
+func _case_hold_never_rapid() -> void:
+	await _setup(0, 1.2)
+	await _play([[90, {"attack": true}]], 90)
+	var got := _started()
+	await _setup(0, 1.2)
+	# Holding the jab 2 press adds no toggles and requests nothing: the string ends at jab 2.
+	await _play([[1, {"attack": true}], [5, {}], [70, {"attack": true}]], 76)
+	var held_j2 := _started()
+	_check("Holding attack never starts the rapid jab (from the first press or after jab 2)",
+		got == [&"jab_1"] and held_j2 == [&"jab_1", &"jab_2"],
+		"hold from the start %s, hold after jab 2 %s" % [got, held_j2])

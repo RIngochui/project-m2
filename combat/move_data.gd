@@ -7,9 +7,11 @@ extends Resource
 ## Melee frame data. The move plays frames 1..total_frames; on frame
 ## total_frames + 1 the fighter is free (or goes on to end_slot).
 ##
-## Follow-ups (jab 1 -> jab 2 -> rapid loop) are data too: an attack press
-## (or hold, if chain_on_hold) inside the chain window starts chain_slot from
-## the fighter's moveset on chain_frame, or right away if pressed later.
+## Follow-ups (jab 1 -> jab 2 -> jab 3 or rapid loop) are data too: an attack
+## press (or hold, if chain_on_hold) inside the chain window starts chain_slot
+## from the fighter's moveset on chain_frame, or right away if pressed later.
+## A chain window that ends after total_frames gives "idle continuable time"
+## (Melee): the fighter is idle, but a press still continues the string.
 
 ## Name used in debug readouts and hit records. Name moves by what they do,
 ## never after a Nintendo move.
@@ -36,12 +38,22 @@ extends Resource
 @export var chain_slot: StringName = &""
 ## First move frame an attack press counts for the follow-up.
 @export var chain_window_start := 2
-## Last move frame an attack press counts for the follow-up.
+## Last move frame an attack press counts for the follow-up. Past
+## total_frames, the frames after the move are idle continuable time: the
+## fighter is idle and free to act, and an attack press continues the string.
 @export var chain_window_end := 20
 ## Earliest frame the follow-up starts. A press before it waits for it.
 @export var chain_frame := 2
 ## Holding attack inside the window counts as well as a new press (rapid loops).
 @export var chain_on_hold := false
+## Follow-up used instead of chain_slot when the attack toggles counted in
+## this jab string (each press and release after the first press; none during
+## hitlag or idle continuable time) have reached toggle_chain_count. Melee:
+## jab 2 goes to the rapid jab instead of the third hit. Empty = always chain_slot.
+@export var toggle_chain_slot: StringName = &""
+## Toggles needed for toggle_chain_slot. Melee NTSC Falcon: 4 (the third
+## press); PAL: 7.
+@export var toggle_chain_count := 4
 ## Moveset slot played when the move ends without chaining, instead of going
 ## back to idle (a rapid loop's finisher). Empty = back to idle.
 @export var end_slot: StringName = &""

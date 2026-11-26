@@ -4,6 +4,7 @@
 [ext_resource type="Resource" path="res://combat/moves/brawler/jab_1.tres" id="2_w34dt"]
 [ext_resource type="Resource" path="res://combat/moves/brawler/jab_2.tres" id="3_gsmtm"]
 [ext_resource type="Resource" path="res://combat/moves/brawler/jab_rapid.tres" id="4_i5xjf"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/jab_3.tres" id="5_jab3"]
 [ext_resource type="Script" path="res://combat/moveset.gd" id="6_wfj3j"]
 
 [resource]
@@ -11,5 +12,6 @@ script = ExtResource("6_wfj3j")
 moves = Dictionary[StringName, ExtResource("1_y1p3p")]({
 &"jab_1": ExtResource("2_w34dt"),
 &"jab_2": ExtResource("3_gsmtm"),
+&"jab_3": ExtResource("5_jab3"),
 &"jab_rapid": ExtResource("4_i5xjf")
 })

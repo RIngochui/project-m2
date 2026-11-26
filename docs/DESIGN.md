@@ -62,8 +62,15 @@ Nintendo move or character. Frame data lives in move resources, not here.
 - **Feel:** fast, aggressive combo character like Falcon, but **keeps the
   current gravity and fall speed** (not a fast faller). Expect combo timing
   to differ from Falcon's because of that; tune knockback, not gravity.
-- **Jab:** two-hit jab, then rapid kicks while attack is held or mashed
-  (Falcon's). No finisher: the rapid kicks just stop, as in Melee.
+- **Jab:** Falcon's, with Melee NTSC numbers and input rule. Jab 1, jab 2,
+  then either jab 3 (knee, 8% clean / 6% late, growth-based knockback, angle
+  361; the "gentleman") or rapid kicks. Counted A toggles (press or release
+  after the first press) decide: the 4th toggle gives rapid. Toggles during
+  hitlag or idle continuable time (jab windows run to frame 24, past the
+  animation) are dropped, so letting a jab finish or toggling in hitlag gives
+  jab 3. Pressing during jab 3 continues into rapid. Holding never starts
+  rapid. No finisher: rapid just stops. `toggle_chain_count` in jab_2.tres is
+  4 (NTSC); 7 would be PAL, where jab 3 is easy.
 - **Tilts:** angled forward kick (stick up/down angles it), rising axe kick
   (up), low sweep kick (down). Dash attack: Falcon's lunge.
 - **Smashes (chargeable):** angled forward elbow, two-hit up kick (front then

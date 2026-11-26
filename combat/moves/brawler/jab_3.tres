@@ -1,0 +1,62 @@
+[gd_resource type="Resource" script_class="MoveData" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://combat/hitbox_data.gd" id="1_hit"]
+[ext_resource type="Script" path="res://combat/move_data.gd" id="2_move"]
+
+[sub_resource type="Resource" id="Clean_knee"]
+script = ExtResource("1_hit")
+start = 5
+end = 8
+offset = Vector2(9.5, 8.5)
+radius = 5.0778
+damage = 8.0
+angle = 361
+base_knockback = 20.0
+knockback_growth = 100.0
+priority = 0
+
+[sub_resource type="Resource" id="Clean_thigh"]
+script = ExtResource("1_hit")
+start = 5
+end = 8
+offset = Vector2(4.5, 9.0)
+radius = 3.5154
+damage = 8.0
+angle = 361
+base_knockback = 20.0
+knockback_growth = 100.0
+priority = 1
+
+[sub_resource type="Resource" id="Late_knee"]
+script = ExtResource("1_hit")
+start = 9
+end = 11
+offset = Vector2(9.5, 8.5)
+radius = 3.906
+damage = 6.0
+angle = 361
+base_knockback = 0.0
+knockback_growth = 100.0
+priority = 0
+
+[sub_resource type="Resource" id="Late_thigh"]
+script = ExtResource("1_hit")
+start = 9
+end = 11
+offset = Vector2(4.5, 9.0)
+radius = 3.1248
+damage = 6.0
+angle = 361
+base_knockback = 0.0
+knockback_growth = 100.0
+priority = 1
+
+[resource]
+script = ExtResource("2_move")
+id = &"jab_3"
+total_frames = 31
+hitboxes = Array[ExtResource("1_hit")]([SubResource("Clean_knee"), SubResource("Clean_thigh"), SubResource("Late_knee"), SubResource("Late_thigh")])
+chain_slot = &"jab_rapid"
+chain_window_start = 1
+chain_window_end = 30
+chain_frame = 12

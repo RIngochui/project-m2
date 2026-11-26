@@ -81,6 +81,10 @@ var hitlag_frames := 0
 var world_driven := false
 ## Combat constants. The CombatWorld sets its own; Melee defaults otherwise.
 var rules: CombatRules
+## Attack toggles (presses and releases) counted in the current jab string,
+## and the ones dropped (hitlag, idle continuable time). See _track_toggles.
+var jab_toggles := 0
+var jab_toggles_dropped := 0
 
 var _ledge_cooldowns := {}
 var _jumpsquat_dodge := false
@@ -90,6 +94,8 @@ var _move_to := Vector3.ZERO
 var _turned := false
 var _roll_dir := 1
 var _chain_requested := false
+## Slot the requested follow-up goes to (decided when it was requested).
+var _chain_target: StringName = &""
 ## Target fighter_id -> hit groups the current move has already hit it with.
 var _hit_groups := {}
 ## Launch waiting for hitlag to end: {kb, angle (world degrees), stay (grounded)}.
@@ -98,6 +104,12 @@ var _pending_launch := {}
 var _last_hitlag := 0
 var _frozen_count := 0
 var _since_hitlag := 1000
+## Attack held on the previous tick, for toggle counting.
+var _attack_was_held := false
+## Idle continuable time: the move whose follow-up an attack press still
+## starts from idle, and the move frame we've counted up to.
+var _continue_move: MoveData = null
+var _continue_frame := 0
 
 @onready var _visual: Node3D = get_node_or_null("Visual")
 @onready var _body_mat: StandardMaterial3D = _find_body_material()
@@ -130,10 +142,13 @@ func _physics_process(_delta: float) -> void:
 func tick() -> void:
 	input.poll()
 	if hitlag_frames > 0:
+		_track_toggles(true)
 		_tick_hitlag()
 		return
 	_since_hitlag += 1
 	state_frame += 1
+	_update_continuation()
+	_track_toggles(false)
 	if intangible_frames > 0:
 		intangible_frames -= 1
 	if platform_drop_timer > 0:
@@ -256,6 +271,7 @@ func start_move(move: MoveData) -> void:
 	move_instance += 1
 	_hit_groups.clear()
 	_chain_requested = false
+	_continue_move = null
 	change_state(&"air_attack" if state in AIR_STATES else &"attack")
 	state_frame = 1
 	_apply_move_motion(false)
@@ -278,6 +294,7 @@ func take_hit(kb: float, angle: float, dir_x: int, hitlag: int) -> void:
 	var grounded := is_grounded() and not (state in LEDGE_STATES)
 	_release_ledge()
 	current_move = null
+	_continue_move = null
 	vel = Vector2.ZERO
 	launch_vel = Vector2.ZERO
 	fastfalling = false
@@ -362,6 +379,10 @@ func respawn(at: Vector3) -> void:
 	hitlag_frames = 0
 	_pending_launch = {}
 	_frozen_count = 0
+	_continue_move = null
+	jab_toggles = 0
+	jab_toggles_dropped = 0
+	_attack_was_held = false  # same toggle state for a recording and its replay
 	change_state(&"airborne")
 
 
@@ -786,16 +807,66 @@ func _tick_roll() -> void:
 ## Starts the move for the current stick and state if attack was pressed
 ## (within the input buffer) and that slot has a usable move. Empty slots do
 ## nothing, so the press stays buffered for whatever comes next.
+##
+## During idle continuable time the press continues the jab string instead
+## (and keeps its toggle count); any other press starts a fresh string.
 func _try_attack() -> bool:
 	if moveset == null or not _buffered(InputSource.Btn.ATTACK, stats.input_buffer):
 		return false
-	var m := moveset.get_move(_attack_slot())
+	var continuing := _continue_move != null and state == &"idle"
+	var slot := _follow_up_slot(_continue_move) if continuing else _attack_slot()
+	var m := moveset.get_move(slot)
 	var in_air := state in AIR_STATES
 	if m == null or not (m.usable_in_air if in_air else m.usable_on_ground):
 		return false
 	input.consume(InputSource.Btn.ATTACK)
+	if not continuing:
+		jab_toggles = 0
+		jab_toggles_dropped = 0
 	start_move(m)
 	return true
+
+
+## The follow-up of `m`: toggle_chain_slot once enough attack toggles were
+## counted in this string (Melee rapid jab), else chain_slot (third hit).
+func _follow_up_slot(m: MoveData) -> StringName:
+	if m.toggle_chain_slot != &"" and jab_toggles >= m.toggle_chain_count:
+		return m.toggle_chain_slot
+	return m.chain_slot
+
+
+## Melee A toggles: every press and every release of attack during a jab
+## string, read from the InputSource's held state each tick. The press that
+## starts the string isn't one (it happens before the move starts). Toggles
+## while frozen in hitlag, or past the move's last frame (idle continuable
+## time), are dropped. Outside a string they're ignored.
+func _track_toggles(frozen: bool) -> void:
+	var held := input.held(InputSource.Btn.ATTACK)
+	if held == _attack_was_held:
+		return
+	_attack_was_held = held
+	var in_move := is_attacking() and state_frame <= current_move.total_frames
+	if in_move and not frozen:
+		jab_toggles += 1
+	elif is_attacking() or _continue_move != null:
+		jab_toggles_dropped += 1
+
+
+## Idle continuable time: counts the move's frames on past its end while the
+## fighter stays idle, and ends it after chain_window_end or on any other state.
+func _update_continuation() -> void:
+	if _continue_move == null:
+		return
+	_continue_frame += 1
+	if state != &"idle" or _continue_frame > _continue_move.chain_window_end:
+		_continue_move = null
+
+
+## Frames of idle continuable time left (0 = none). For the debug overlay.
+func continue_frames_left() -> int:
+	if _continue_move == null:
+		return 0
+	return _continue_move.chain_window_end - _continue_frame + 1
 
 
 ## Which moveset slot an attack press means right now. Adding a move is data
@@ -843,7 +914,7 @@ func _tick_air_attack() -> void:
 func _move_step() -> bool:
 	var m := current_move
 	if _chain_ready(m):
-		var next := moveset.get_move(m.chain_slot) if moveset != null else null
+		var next := moveset.get_move(_chain_target) if moveset != null else null
 		if next != null:
 			start_move(next)
 			return true
@@ -858,16 +929,22 @@ func _move_step() -> bool:
 
 
 ## Tracks attack presses (or holds) inside the chain window; true once the
-## follow-up should start.
+## follow-up should start. Which follow-up is decided by the press itself
+## (toggles counted up to and including it), so a release after the third
+## press can't turn a third hit into the rapid jab; a later press in the
+## window decides again. Window frames past total_frames are handled from
+## idle instead (idle continuable time, see _finish_move).
 func _chain_ready(m: MoveData) -> bool:
 	if m.chain_slot == &"":
 		return false
-	if state_frame >= m.chain_window_start and state_frame <= m.chain_window_end:
+	if state_frame >= m.chain_window_start and state_frame <= mini(m.chain_window_end, m.total_frames):
 		if _buffered(InputSource.Btn.ATTACK, 1):
 			input.consume(InputSource.Btn.ATTACK)
 			_chain_requested = true
-		elif m.chain_on_hold and input.held(InputSource.Btn.ATTACK):
+			_chain_target = _follow_up_slot(m)
+		elif m.chain_on_hold and input.held(InputSource.Btn.ATTACK) and not _chain_requested:
 			_chain_requested = true
+			_chain_target = _follow_up_slot(m)
 	return _chain_requested and state_frame >= m.chain_frame
 
 
@@ -879,6 +956,11 @@ func _finish_move(m: MoveData) -> void:
 		change_state(&"airborne")
 		_tick_airborne()
 	else:
+		if m.chain_slot != &"" and m.chain_window_end > m.total_frames:
+			# Idle continuable time: idle from now, but a press until
+			# chain_window_end still continues the string.
+			_continue_move = m
+			_continue_frame = state_frame
 		_end_action()
 
 

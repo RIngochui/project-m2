@@ -183,6 +183,11 @@ func _overlay_text() -> String:
 				f.current_move.total_frames, paused])
 	else:
 		lines.append("%s  frame %d%s" % [String(f.state).to_upper(), f.state_frame, paused])
+	var cont := f.continue_frames_left()
+	var j2 := f.moveset.get_move(&"jab_2") if f.moveset != null else null
+	lines.append("jab toggles %d counted, %d dropped (%s = rapid)%s" % [f.jab_toggles, f.jab_toggles_dropped,
+			str(j2.toggle_chain_count) if j2 != null else "-",
+			("   idle continuable: %d frames" % cont) if cont > 0 else ""])
 	lines.append("vel  x %+.2f  y %+.2f  (units/frame)" % [f.vel.x, f.vel.y])
 	lines.append("ground %s%s   jumps %d   airdodge %s" % [
 		"yes" if f.is_grounded() else "no",
@@ -205,7 +210,8 @@ func _overlay_text() -> String:
 	lines.append("")
 	lines.append("Move WASD/arrows  Jump Space  Airdodge/shield Shift  Walk hold Ctrl")
 	lines.append("In shield: down = spot dodge, tap left/right = roll, Space = jump out")
-	lines.append("Attack J / A button (neutral: jab, press again: jab 2, hold or mash: rapid kicks)")
+	lines.append("Attack J / A button: tap = jab, again = jab 2, mash a 3rd tap = rapid kicks,")
+	lines.append("    let jab 1 and jab 2 finish before each tap = knee (jab 3); tap again after the knee = rapid")
 	lines.append("Got hit: hold the stick on the last hitlag frame to DI (up to 18 deg)")
 	lines.append("P pause   . step frame   R reset (clears %%)   F1 hide   F2 record/stop   F3 replay   F4 hitboxes %s"
 			% ("on" if hitbox_view != null and hitbox_view.visible else "off"))
