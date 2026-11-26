@@ -12,8 +12,11 @@ extends CharacterBody3D
 ## Velocity is kept in Melee units per frame (see FighterStats).
 ##
 ## Combat: the fighter exposes its active hitboxes and its hurtboxes as plain
-## 2D shapes; a CombatWorld in the room resolves hits after every fighter has
-## ticked.
+## 2D shapes. A CombatWorld in the room ticks every fighter in fighter_id
+## order, then resolves hits. A hit adds percent, freezes both fighters in
+## hitlag, then launches the target (DI read on the last hitlag frame) into
+## hitstun. Launch velocity (`launch_vel`) is kept apart from the fighter's
+## own velocity (`vel`, gravity and drift), as in Melee.
 
 signal state_changed(from: StringName, to: StringName)
 signal landed(kind: StringName)
@@ -21,9 +24,10 @@ signal landed(kind: StringName)
 const UNIT := 0.1  # meters per Melee unit
 const GROUND_STICK := -1.0  # m/s pushed into the floor so the fighter notices walking off edges
 
-const AIR_STATES := [&"airborne", &"airdodge", &"helpless", &"air_attack"]
+const AIR_STATES := [&"airborne", &"airdodge", &"helpless", &"air_attack", &"hitstun", &"tumble"]
 const GROUND_STATES := [&"idle", &"walk", &"dash", &"run", &"run_brake", &"run_turn", &"jumpsquat", &"landing",
-		&"shield", &"shield_release", &"shield_break", &"spot_dodge", &"roll", &"attack"]
+		&"shield", &"shield_release", &"shield_break", &"spot_dodge", &"roll", &"attack",
+		&"hitstun_ground", &"knockdown"]
 const LEDGE_STATES := [&"ledge_hang", &"ledge_getup", &"ledge_roll"]
 const EDGE_PROBE := 0.3  # meters above and below the feet that _floor_at() looks for ground
 
@@ -63,6 +67,20 @@ var move_instance := 0
 var last_hit := {}
 ## Hits taken (including on the shield) since spawning. For debug and tests.
 var hits_taken := 0
+## Damage percent. Hits raise it; more percent = more knockback. 0 on respawn.
+var percent := 0.0
+## Launch velocity from the last hit, units/frame. Separate from `vel`; loses
+## rules.launch_decay of its length every frame.
+var launch_vel := Vector2.ZERO
+## Hitstun frames left, counted down once hitlag ends.
+var hitstun_left := 0
+## Hitlag (hitstop) frames left. While > 0 the fighter is frozen.
+var hitlag_frames := 0
+## True once a CombatWorld ticks this fighter (in fighter_id order); its own
+## _physics_process then does nothing.
+var world_driven := false
+## Combat constants. The CombatWorld sets its own; Melee defaults otherwise.
+var rules: CombatRules
 
 var _ledge_cooldowns := {}
 var _jumpsquat_dodge := false
@@ -74,6 +92,12 @@ var _roll_dir := 1
 var _chain_requested := false
 ## Target fighter_id -> hit groups the current move has already hit it with.
 var _hit_groups := {}
+## Launch waiting for hitlag to end: {kb, angle (world degrees), stay (grounded)}.
+var _pending_launch := {}
+## Length of the last hitlag and free ticks since it ended (see _buffered).
+var _last_hitlag := 0
+var _frozen_count := 0
+var _since_hitlag := 1000
 
 @onready var _visual: Node3D = get_node_or_null("Visual")
 @onready var _body_mat: StandardMaterial3D = _find_body_material()
@@ -86,6 +110,8 @@ func _ready() -> void:
 		stats = FighterStats.new()
 	if input == null:
 		input = PlayerInput.new() if use_player_input else InputSource.new()
+	if rules == null:
+		rules = CombatRules.new()
 	add_to_group(&"fighters")
 	jumps_left = stats.air_jumps
 	shield_health = stats.shield_max
@@ -95,7 +121,7 @@ func _ready() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if input == null:
+	if input == null or world_driven:
 		return
 	tick()
 
@@ -103,6 +129,10 @@ func _physics_process(_delta: float) -> void:
 ## One frame of simulation. Public so tests can step it directly.
 func tick() -> void:
 	input.poll()
+	if hitlag_frames > 0:
+		_tick_hitlag()
+		return
+	_since_hitlag += 1
 	state_frame += 1
 	if intangible_frames > 0:
 		intangible_frames -= 1
@@ -120,7 +150,33 @@ func tick() -> void:
 		velocity = Vector3.ZERO
 	else:
 		_move()
+		_decay_launch()
 	_update_visual()
+
+
+## Frozen in hitlag: no state, move or timer advances and no movement. Input
+## is still polled, so presses reach the buffer (see _buffered) and the stick
+## on the last frame is the DI. SDI (stick nudges during hitlag) would go here.
+func _tick_hitlag() -> void:
+	hitlag_frames -= 1
+	_frozen_count += 1
+	velocity = Vector3.ZERO
+	if hitlag_frames == 0:
+		_last_hitlag = _frozen_count
+		_frozen_count = 0
+		_since_hitlag = -1  # 0 on the first free tick
+		if not _pending_launch.is_empty():
+			_launch()
+	_update_visual()
+
+
+## input.buffered() with the window stretched over a hitlag that just ended,
+## so a press made while frozen still counts on the first free frame(s).
+func _buffered(b: int, window: int) -> bool:
+	var w := window
+	if _since_hitlag < window:
+		w += _last_hitlag
+	return input.buffered(b, w)
 
 
 func is_grounded() -> bool:
@@ -205,6 +261,69 @@ func start_move(move: MoveData) -> void:
 	_apply_move_motion(false)
 
 
+## Hook for combat: freeze for `frames` of hitlag (attacker and target both).
+func start_hitlag(frames: int) -> void:
+	hitlag_frames = maxi(hitlag_frames, frames)
+
+
+## Hook for combat: an unshielded hit. CombatWorld has already added the
+## damage and worked out knockback `kb` and the Melee `angle` (361 resolved);
+## `dir_x` is the attacker's facing. The fighter enters its damage state now,
+## freezes for `hitlag`, and launches when hitlag ends.
+##
+## Damage state: knockback >= rules.tumble_threshold tumbles. Below it, a
+## grounded fighter hit along or into the ground (launch with no upward part)
+## stays grounded and slides (Melee); otherwise non-tumble hitstun in the air.
+func take_hit(kb: float, angle: float, dir_x: int, hitlag: int) -> void:
+	var grounded := is_grounded() and not (state in LEDGE_STATES)
+	_release_ledge()
+	current_move = null
+	vel = Vector2.ZERO
+	launch_vel = Vector2.ZERO
+	fastfalling = false
+	airdodge_available = true
+	facing = -dir_x  # face the attacker
+	hitstun_left = Knockback.hitstun(rules, kb)
+	var world := Knockback.world_angle(angle, dir_x)
+	var tumble := kb >= rules.tumble_threshold
+	var stay := grounded and not tumble and sin(deg_to_rad(world)) <= 0.000001
+	_pending_launch = {"kb": kb, "angle": world, "stay": stay}
+	if stay:
+		change_state(&"hitstun_ground")
+	elif tumble:
+		on_platform = null
+		change_state(&"tumble")
+	else:
+		on_platform = null
+		change_state(&"hitstun")
+	start_hitlag(hitlag)
+	if hitlag_frames == 0:
+		_launch()
+
+
+## Sets the launch velocity, applying DI from the stick right now (the last
+## hitlag frame). No DI when the hit keeps the fighter on the ground (Melee).
+func _launch() -> void:
+	var p := _pending_launch
+	_pending_launch = {}
+	var angle: float = p.angle
+	if not p.stay:
+		angle = Knockback.apply_di(rules, angle, input.stick())
+	launch_vel = Vector2.from_angle(deg_to_rad(angle)) * p.kb * rules.launch_speed
+	if p.stay:
+		launch_vel.y = 0.0
+	last_hit["launch_angle"] = angle
+	last_hit["di"] = angle - p.angle
+
+
+func _decay_launch() -> void:
+	var speed := launch_vel.length()
+	if speed <= rules.launch_decay:
+		launch_vel = Vector2.ZERO
+	else:
+		launch_vel *= (speed - rules.launch_decay) / speed
+
+
 func feet_y() -> float:
 	return global_position.y
 
@@ -237,6 +356,12 @@ func respawn(at: Vector3) -> void:
 	_hit_groups.clear()
 	last_hit = {}
 	hits_taken = 0
+	percent = 0.0
+	launch_vel = Vector2.ZERO
+	hitstun_left = 0
+	hitlag_frames = 0
+	_pending_launch = {}
+	_frozen_count = 0
 	change_state(&"airborne")
 
 
@@ -247,34 +372,38 @@ func respawn(at: Vector3) -> void:
 func _move() -> void:
 	var prev_feet := feet_y()
 	var grounded_before := is_grounded()
-	var motion := Vector3(vel.x, vel.y, 0.0) * UNIT * 60.0
-	if state in GROUND_STATES and vel.y <= 0.0:
+	var total := vel + launch_vel
+	var motion := Vector3(total.x, total.y, 0.0) * UNIT * 60.0
+	if state in GROUND_STATES and total.y <= 0.0:
 		motion.y = GROUND_STICK
 	velocity = motion
 	move_and_slide()
 	global_position.z = 0.0
 
-	# Walls and ceilings stop our stored velocity too.
+	# Walls and ceilings stop our stored velocity too (wall splats come later).
 	if is_on_wall():
 		var n := get_wall_normal()
 		if n.x * vel.x < 0.0:
 			vel.x = 0.0
-	if is_on_ceiling() and vel.y > 0.0:
-		vel.y = 0.0
+		if n.x * launch_vel.x < 0.0:
+			launch_vel.x = 0.0
+	if is_on_ceiling():
+		vel.y = minf(vel.y, 0.0)
+		launch_vel.y = minf(launch_vel.y, 0.0)
 
 	_resolve_platforms(prev_feet)
 
 	var grounded := is_grounded()
 	if grounded:
 		touched_ground_since_ledge = true
-	if state in AIR_STATES and grounded and vel.y <= 0.0:
+	if state in AIR_STATES and grounded and vel.y + launch_vel.y <= 0.0:
 		_land()
 	elif state in GROUND_STATES and grounded_before and not grounded:
 		_leave_ground()
 
 
 func _resolve_platforms(prev_feet: float) -> void:
-	if vel.y > 0.0 or platform_drop_timer > 0:
+	if vel.y + launch_vel.y > 0.0 or platform_drop_timer > 0:
 		on_platform = null
 		return
 	var x := global_position.x
@@ -299,6 +428,7 @@ func _resolve_platforms(prev_feet: float) -> void:
 
 func _land() -> void:
 	var kind := &"normal"
+	var next := &"landing"
 	if state == &"airdodge":
 		kind = &"wavedash"
 		vel.x *= stats.wavedash_speed_mult
@@ -309,22 +439,43 @@ func _land() -> void:
 	elif state == &"air_attack":
 		kind = &"aerial"
 		_landing_lag = current_move.landing_lag
+	elif state == &"hitstun":
+		# Melee: landing fast ends hitstun in normal landing lag; landing
+		# slowly carries the hitstun on along the ground.
+		kind = &"hitstun"
+		if hitstun_left > 0 and launch_vel.length() <= rules.hitstun_land_speed:
+			next = &"hitstun_ground"
+		else:
+			hitstun_left = 0
+			_landing_lag = stats.landing_lag
+	elif state == &"tumble":
+		# Missed tech: knockdown. Teching comes in a later milestone.
+		kind = &"tumble"
+		hitstun_left = 0
+		next = &"knockdown"
 	else:
 		_landing_lag = stats.landing_lag
 	vel.y = 0.0
+	launch_vel.y = 0.0
 	fastfalling = false
 	jumps_left = stats.air_jumps
 	airdodge_available = true
-	change_state(&"landing")
+	change_state(next)
 	landed.emit(kind)
 
 
 ## Walked, dashed or slid off an edge. Leaving during landing lag cancels the
-## lag entirely: that's the ledge cancel.
+## lag entirely: that's the ledge cancel. Sliding off in hitstun keeps the
+## hitstun; sliding off while knocked down tumbles.
 func _leave_ground() -> void:
 	vel.y = 0.0
 	on_platform = null
-	change_state(&"airborne")
+	if state == &"hitstun_ground":
+		change_state(&"hitstun")
+	elif state == &"knockdown":
+		change_state(&"tumble")
+	else:
+		change_state(&"airborne")
 
 
 func _apply_traction() -> void:
@@ -368,7 +519,7 @@ func _end_action() -> void:
 
 ## Actions available from most grounded states. Returns true if it changed state.
 func _ground_actions() -> bool:
-	if input.buffered(InputSource.Btn.JUMP, stats.input_buffer):
+	if _buffered(InputSource.Btn.JUMP, stats.input_buffer):
 		input.consume(InputSource.Btn.JUMP)
 		change_state(&"jumpsquat")
 		return true
@@ -512,7 +663,7 @@ func _enter_jumpsquat() -> void:
 
 func _tick_jumpsquat() -> void:
 	_apply_traction()
-	if input.buffered(InputSource.Btn.DODGE, stats.input_buffer):
+	if _buffered(InputSource.Btn.DODGE, stats.input_buffer):
 		_jumpsquat_dodge = true
 	if state_frame < stats.jump_squat:
 		return
@@ -566,7 +717,7 @@ func _tick_shield() -> void:
 
 ## Out-of-shield options. Returns true if it changed state.
 func _shield_options() -> bool:
-	if input.buffered(InputSource.Btn.JUMP, stats.input_buffer):
+	if _buffered(InputSource.Btn.JUMP, stats.input_buffer):
 		input.consume(InputSource.Btn.JUMP)
 		change_state(&"jumpsquat")  # jump out of shield; wavedash OoS from here
 		return true
@@ -636,7 +787,7 @@ func _tick_roll() -> void:
 ## (within the input buffer) and that slot has a usable move. Empty slots do
 ## nothing, so the press stays buffered for whatever comes next.
 func _try_attack() -> bool:
-	if moveset == null or not input.buffered(InputSource.Btn.ATTACK, stats.input_buffer):
+	if moveset == null or not _buffered(InputSource.Btn.ATTACK, stats.input_buffer):
 		return false
 	var m := moveset.get_move(_attack_slot())
 	var in_air := state in AIR_STATES
@@ -712,7 +863,7 @@ func _chain_ready(m: MoveData) -> bool:
 	if m.chain_slot == &"":
 		return false
 	if state_frame >= m.chain_window_start and state_frame <= m.chain_window_end:
-		if input.buffered(InputSource.Btn.ATTACK):
+		if _buffered(InputSource.Btn.ATTACK, 1):
 			input.consume(InputSource.Btn.ATTACK)
 			_chain_requested = true
 		elif m.chain_on_hold and input.held(InputSource.Btn.ATTACK):
@@ -758,6 +909,55 @@ func _units_pos() -> Vector2:
 
 
 # =============================================================================
+# Damage states (entered through take_hit)
+# =============================================================================
+
+## Non-tumble hitstun in the air: falls under gravity, no drift or actions
+## (Melee), then free.
+func _tick_hitstun() -> void:
+	if hitstun_left <= 0:
+		change_state(&"airborne")
+		_tick_airborne()
+		return
+	hitstun_left -= 1
+	_apply_gravity()
+
+
+## Hitstun along the ground: slides on the launch, friction on our own speed.
+func _tick_hitstun_ground() -> void:
+	_apply_traction()
+	if hitstun_left <= 0:
+		_end_action()
+		return
+	hitstun_left -= 1
+
+
+## Tumble: no control during hitstun. After it, the fighter can drift, fast
+## fall, double jump, airdodge, attack or grab a ledge, but landing still means
+## a knockdown unless it acted (Melee). Teching comes later.
+func _tick_tumble() -> void:
+	if hitstun_left > 0:
+		hitstun_left -= 1
+		_apply_gravity()
+		return
+	if _try_ledge_grab():
+		return
+	_check_fast_fall()
+	if _air_actions():
+		return
+	_apply_gravity()
+	_apply_air_drift()
+
+
+## Missed-tech placeholder: lie down for stats.knockdown_frames, then stand.
+## Tech, getup attack and getup rolls replace this in the teching milestone.
+func _tick_knockdown() -> void:
+	_apply_traction()
+	if state_frame >= stats.knockdown_frames:
+		_end_action()
+
+
+# =============================================================================
 # Air states
 # =============================================================================
 
@@ -798,7 +998,7 @@ func _check_fast_fall() -> void:
 ## Double jump, airdodge or aerial. Returns true if it acted (a double jump
 ## stays airborne and skips gravity this frame).
 func _air_actions() -> bool:
-	if jumps_left > 0 and input.buffered(InputSource.Btn.JUMP, stats.input_buffer):
+	if jumps_left > 0 and _buffered(InputSource.Btn.JUMP, stats.input_buffer):
 		input.consume(InputSource.Btn.JUMP)
 		if state != &"airborne":
 			change_state(&"airborne")
@@ -807,7 +1007,7 @@ func _air_actions() -> bool:
 		vel.x = _stick().x * stats.double_jump_h
 		fastfalling = false
 		return true
-	if airdodge_available and input.buffered(InputSource.Btn.DODGE, stats.input_buffer):
+	if airdodge_available and _buffered(InputSource.Btn.DODGE, stats.input_buffer):
 		_start_airdodge()
 		return true
 	return _try_attack()
@@ -901,12 +1101,12 @@ func _tick_ledge_hang() -> void:
 	var s := _stick()
 	var toward_stage := -ledge.facing_out
 	# Tap jump (stick up) on the ledge is a getup, not a ledge jump.
-	if input.buffered(InputSource.Btn.JUMP, stats.input_buffer) and not input.jump_from_tap():
+	if _buffered(InputSource.Btn.JUMP, stats.input_buffer) and not input.jump_from_tap():
 		input.consume(InputSource.Btn.JUMP)
 		_release_ledge()
 		vel = Vector2(toward_stage * 0.6, stats.ledge_jump)
 		change_state(&"airborne")
-	elif input.buffered(InputSource.Btn.DODGE, stats.input_buffer):
+	elif _buffered(InputSource.Btn.DODGE, stats.input_buffer):
 		input.consume(InputSource.Btn.DODGE)
 		change_state(&"ledge_roll")
 	elif s.x * toward_stage >= 0.5 or s.y >= 0.5:
@@ -974,7 +1174,12 @@ const STATE_COLORS := {
 	&"shield_break": Color(0.75, 0.35, 1.0),
 	&"attack": Color(1.0, 0.55, 0.45),
 	&"air_attack": Color(1.0, 0.55, 0.45),
+	&"hitstun": Color(1.0, 0.2, 0.2),
+	&"hitstun_ground": Color(1.0, 0.2, 0.2),
+	&"tumble": Color(0.85, 0.15, 0.45),
+	&"knockdown": Color(0.45, 0.3, 0.3),
 }
+const HITLAG_COLOR := Color(1.0, 1.0, 1.0)
 const SHIELD_FULL_COLOR := Color(0.35, 0.75, 1.0, 0.35)
 const SHIELD_LOW_COLOR := Color(1.0, 0.3, 0.25, 0.45)
 
@@ -1015,4 +1220,6 @@ func _update_visual() -> void:
 			c = c.lerp(Color.WHITE, 0.6)
 		if fastfalling:
 			c = c.darkened(0.3)
+		if hitlag_frames > 0:
+			c = c.lerp(HITLAG_COLOR, 0.5)
 		_body_mat.albedo_color = c

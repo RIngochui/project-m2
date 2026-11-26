@@ -36,4 +36,6 @@ roll_intangible_start = 4
 roll_intangible_end = 19
 roll_distance = 17.0
 roll_move_frames = 24
+weight = 104.0
+knockdown_frames = 40
 hurtboxes = Array[ExtResource("2_hurt")]([SubResource("Hurt_body"), SubResource("Hurt_head")])

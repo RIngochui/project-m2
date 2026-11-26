@@ -62,9 +62,9 @@ To do:
 - [x] Move data format: one resource per move with frame-by-frame hitboxes, active frames, landing lag, and the frame you can act again
 - [x] Attack state that plays any move from data; hitbox debug drawing
 - [x] Hurtboxes, hit detection, no double hits, hit priority
-- [ ] Damage %, weight, Melee knockback formula, hitstun, knockback decay
-- [ ] Hitstop on hit, scaled by damage
-- [ ] DI (stick changes launch angle)
+- [x] Damage %, weight, Melee knockback formula, hitstun, knockback decay
+- [x] Hitstop on hit, scaled by damage
+- [x] DI (stick changes launch angle)
 - [ ] Tech on landing: in place, roll left, roll right; missed tech, getup options
 - [ ] Shield interactions: shield stun, shield damage, shield break
 - [ ] Grab, pummel, forward/back/up/down throws

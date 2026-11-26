@@ -81,4 +81,6 @@ options, tap jump, input recorder. Moveset and combat rules are decided (see
 `docs/DESIGN.md`). Done: move data (`combat/`, `MoveData` / `HitboxData`
 resources in `combat/moves/brawler/`), one attack state that plays any move,
 the full jab, hitbox view (F4), deterministic hit detection in `CombatWorld`,
-standing dummy. Next: damage %, knockback, hitstun, then hitstop and DI.
+standing dummy, percent and weight, Melee knockback/hitstun/decay/tumble
+(`combat/knockback.gd`, constants in `CombatRules`), hitlag, DI. CombatWorld
+ticks fighters in `fighter_id` order. Next: teching, shield stun/break, grabs.

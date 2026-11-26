@@ -1,6 +1,6 @@
 class_name FighterStats
 extends Resource
-## Every tunable movement number for one fighter, plus its hurtboxes.
+## Every tunable movement number for one fighter, plus weight and hurtboxes.
 ##
 ## Speeds and accelerations use Melee's units per frame, and timings are in
 ## frames at 60 fps, so community frame data can be compared directly.
@@ -135,6 +135,14 @@ extends Resource
 ## Stick x needed to walk, and to turn a run around.
 @export var walk_threshold := 0.25
 @export var run_hold_threshold := 0.6
+
+@export_group("Weight and knockdown")
+## Weight in Melee's knockback formula: heavier = less knockback. Melee
+## Captain Falcon is 104 (the design reference). Melee weights run from about 55 to 117.
+@export var weight := 104.0
+## Placeholder for a missed tech: frames lying down after landing in tumble,
+## then standing up. Replaced by tech and getup options later.
+@export var knockdown_frames := 40
 
 @export_group("Hurtboxes")
 ## Where this fighter can be hit: capsules in units from the feet, +x forward

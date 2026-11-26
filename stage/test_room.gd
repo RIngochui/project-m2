@@ -14,6 +14,7 @@ extends Node3D
 @export var dummy_path: NodePath = ^"Dummy"
 
 var kos := 0
+var dummy_kos := 0
 var _paused := false
 var recorder: InputRecorder
 var _replay: ReplayInput
@@ -53,6 +54,7 @@ func _physics_process(_delta: float) -> void:
 		kos += 1
 		fighter.respawn(spawn.global_position)
 	if dummy != null and _out_of_bounds(dummy):
+		dummy_kos += 1
 		dummy.respawn(dummy_spawn)
 
 
@@ -121,11 +123,26 @@ func _step_one_frame() -> void:
 	get_tree().paused = true
 
 
+## One-line summary of a CombatWorld hit record.
+func _hit_text(h: Dictionary) -> String:
+	if h.is_empty():
+		return "none"
+	var t := "%s hitbox %d on frame %d, %.0f%%, hitlag %d" % [h.move, h.priority, h.move_frame, h.damage, h.hitlag]
+	if h.shielded:
+		return t + " (shield)"
+	return t + "
+    KB %.1f   hitstun %d   angle %.0f   launch %.1f deg (DI %+.1f)%s" % [
+		h.kb, h.hitstun, h.angle, h.get("launch_angle", 0.0), h.get("di", 0.0),
+		"   TUMBLE" if h.kb >= dummy.rules.tumble_threshold else ""]
+
+
 func _overlay_text() -> String:
 	var f := fighter
 	var s := f.input.stick() if f.input else Vector2.ZERO
 	var lines := PackedStringArray()
 	var paused := "   [PAUSED]" if _paused else ""
+	if f.hitlag_frames > 0:
+		paused = "   hitlag %d%s" % [f.hitlag_frames, paused]
 	if f.is_attacking():
 		lines.append("%s %s  frame %d/%d%s" % [String(f.state).to_upper(), f.current_move.id, f.state_frame,
 				f.current_move.total_frames, paused])
@@ -146,16 +163,16 @@ func _overlay_text() -> String:
 		hist.append("%s %d" % [h[0], h[1]])
 	lines.append("prev: " + "  <  ".join(hist))
 	if dummy != null:
-		var h := dummy.last_hit
-		var last := "none"
-		if not h.is_empty():
-			last = "%s hitbox %d on frame %d%s" % [h.move, h.priority, h.move_frame, " (shield)" if h.shielded else ""]
-		lines.append("dummy: %s   hits %d   last %s" % [String(dummy.state), dummy.hits_taken, last])
+		lines.append("YOU %.0f%%   DUMMY %.0f%%   dummy %s%s   hits %d   dummy KOs %d" % [
+			f.percent, dummy.percent, String(dummy.state),
+			(" (hitstun %d)" % dummy.hitstun_left) if dummy.hitstun_left > 0 else "", dummy.hits_taken, dummy_kos])
+		lines.append("last hit: " + _hit_text(dummy.last_hit))
 	lines.append("")
 	lines.append("Move WASD/arrows  Jump Space  Airdodge/shield Shift  Walk hold Ctrl")
 	lines.append("In shield: down = spot dodge, tap left/right = roll, Space = jump out")
 	lines.append("Attack J / A button (neutral: jab, press again: jab 2, hold or mash: rapid kicks)")
-	lines.append("P pause   . step frame   R reset   F1 hide   F2 record/stop   F3 replay   F4 hitboxes %s"
+	lines.append("Got hit: hold the stick on the last hitlag frame to DI (up to 18 deg)")
+	lines.append("P pause   . step frame   R reset (clears %%)   F1 hide   F2 record/stop   F3 replay   F4 hitboxes %s"
 			% ("on" if hitbox_view != null and hitbox_view.visible else "off"))
 	if _status != "":
 		lines.append("rec: " + _status)

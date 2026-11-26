@@ -33,6 +33,8 @@ extends Resource
 @export var fixed_knockback := 0.0
 ## Extra shield damage on top of `damage` when this hits a shield (Melee "SD").
 @export var shield_damage := 0.0
+## Hitlag multiplier for the target only (Melee electric = 1.5). 1 = normal.
+@export var hitlag_mult := 1.0
 ## Hit group. Within one use of a move, each group hits a given target at most
 ## once, however many of its hitboxes touch. Give a later hit of a multi-hit
 ## move a new group.
