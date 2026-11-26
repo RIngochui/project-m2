@@ -1,7 +1,8 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://fighter/fighter.gd" id="1_fighter"]
 [ext_resource type="Resource" path="res://fighter/brawler_stats.tres" id="2_stats"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/brawler_moveset.tres" id="3_moves"]
 
 [sub_resource type="CapsuleShape3D" id="Shape_body"]
 radius = 0.35
@@ -29,6 +30,7 @@ collision_layer = 2
 collision_mask = 1
 script = ExtResource("1_fighter")
 stats = ExtResource("2_stats")
+moveset = ExtResource("3_moves")
 
 [node name="Collision" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)

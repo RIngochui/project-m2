@@ -59,9 +59,9 @@ To do:
 **Goal:** hitting a training dummy around feels like Melee.
 
 - [x] **Decide:** the brawler's moveset (jab, tilts, smashes, aerials, specials, throws)
-- [ ] Move data format: one resource per move with frame-by-frame hitboxes, active frames, landing lag, and the frame you can act again
-- [ ] Attack state that plays any move from data; hitbox debug drawing
-- [ ] Hurtboxes, hit detection, no double hits, hit priority
+- [x] Move data format: one resource per move with frame-by-frame hitboxes, active frames, landing lag, and the frame you can act again
+- [x] Attack state that plays any move from data; hitbox debug drawing
+- [x] Hurtboxes, hit detection, no double hits, hit priority
 - [ ] Damage %, weight, Melee knockback formula, hitstun, knockback decay
 - [ ] Hitstop on hit, scaled by damage
 - [ ] DI (stick changes launch angle)

@@ -1,7 +1,8 @@
 extends Node3D
-## Gray-box room for tuning fighter movement.
-## Handles blast-zone KOs, the follow camera, frame advance, the debug overlay
-## and input recording (F2 record / stop, F3 replay the last recording).
+## Gray-box room for tuning fighter movement and combat.
+## Handles blast-zone KOs, the follow camera, frame advance, the debug overlay,
+## input recording (F2 record / stop, F3 replay the last recording), the
+## training dummy and the hitbox view (F4, on by default).
 
 ## Leave these bounds and you're KO'd. In real rooms, the camera bounds will
 ## double as blast lines.
@@ -9,6 +10,8 @@ extends Node3D
 @export var blast_max := Vector2(28, 18)
 @export var fighter_path: NodePath = ^"Fighter"
 @export var spawn_path: NodePath = ^"Spawn"
+## Optional standing training dummy. It respawns where it started.
+@export var dummy_path: NodePath = ^"Dummy"
 
 var kos := 0
 var _paused := false
@@ -19,11 +22,15 @@ var _status := ""
 ## gameplay state from _process.
 var _want_record := false
 var _want_replay := false
+## Where the dummy started; it respawns here.
+var dummy_spawn := Vector3.ZERO
 
 @onready var fighter: Fighter = get_node(fighter_path)
 @onready var spawn: Marker3D = get_node(spawn_path)
 @onready var camera: Camera3D = $Camera
 @onready var overlay: Label = $Debug/Overlay
+@onready var dummy: Fighter = get_node_or_null(dummy_path)
+@onready var hitbox_view: Node3D = get_node_or_null(^"HitboxView")
 
 
 func _ready() -> void:
@@ -32,6 +39,8 @@ func _ready() -> void:
 		recorder = InputRecorder.new(fighter.input)
 		fighter.input = recorder
 	camera.global_position = fighter.global_position + Vector3(0, 2.0, 16)
+	if dummy != null:
+		dummy_spawn = dummy.global_position
 
 
 func _physics_process(_delta: float) -> void:
@@ -40,10 +49,16 @@ func _physics_process(_delta: float) -> void:
 		_replay = null
 		fighter.input = recorder
 		_status = "replay done"
-	var p := fighter.global_position
-	if p.x < blast_min.x or p.x > blast_max.x or p.y < blast_min.y or p.y > blast_max.y:
+	if _out_of_bounds(fighter):
 		kos += 1
 		fighter.respawn(spawn.global_position)
+	if dummy != null and _out_of_bounds(dummy):
+		dummy.respawn(dummy_spawn)
+
+
+func _out_of_bounds(f: Fighter) -> bool:
+	var p := f.global_position
+	return p.x < blast_min.x or p.x > blast_max.x or p.y < blast_min.y or p.y > blast_max.y
 
 
 func _process(delta: float) -> void:
@@ -58,8 +73,12 @@ func _process(delta: float) -> void:
 		_want_record = true
 	if Input.is_action_just_pressed("debug_replay"):
 		_want_replay = true
+	if Input.is_action_just_pressed("debug_hitboxes") and hitbox_view != null:
+		hitbox_view.visible = not hitbox_view.visible
 	if Input.is_action_just_pressed("debug_reset"):
 		fighter.respawn(spawn.global_position)
+		if dummy != null:
+			dummy.respawn(dummy_spawn)
 
 	var target := fighter.global_position + Vector3(0, 2.0, 16)
 	camera.global_position = camera.global_position.lerp(target, 1.0 - exp(-6.0 * delta))
@@ -106,7 +125,12 @@ func _overlay_text() -> String:
 	var f := fighter
 	var s := f.input.stick() if f.input else Vector2.ZERO
 	var lines := PackedStringArray()
-	lines.append("%s  frame %d%s" % [String(f.state).to_upper(), f.state_frame, "   [PAUSED]" if _paused else ""])
+	var paused := "   [PAUSED]" if _paused else ""
+	if f.is_attacking():
+		lines.append("%s %s  frame %d/%d%s" % [String(f.state).to_upper(), f.current_move.id, f.state_frame,
+				f.current_move.total_frames, paused])
+	else:
+		lines.append("%s  frame %d%s" % [String(f.state).to_upper(), f.state_frame, paused])
 	lines.append("vel  x %+.2f  y %+.2f  (units/frame)" % [f.vel.x, f.vel.y])
 	lines.append("ground %s%s   jumps %d   airdodge %s" % [
 		"yes" if f.is_grounded() else "no",
@@ -121,10 +145,18 @@ func _overlay_text() -> String:
 	for h in f.history:
 		hist.append("%s %d" % [h[0], h[1]])
 	lines.append("prev: " + "  <  ".join(hist))
+	if dummy != null:
+		var h := dummy.last_hit
+		var last := "none"
+		if not h.is_empty():
+			last = "%s hitbox %d on frame %d%s" % [h.move, h.priority, h.move_frame, " (shield)" if h.shielded else ""]
+		lines.append("dummy: %s   hits %d   last %s" % [String(dummy.state), dummy.hits_taken, last])
 	lines.append("")
 	lines.append("Move WASD/arrows  Jump Space  Airdodge/shield Shift  Walk hold Ctrl")
 	lines.append("In shield: down = spot dodge, tap left/right = roll, Space = jump out")
-	lines.append("P pause   . step frame   R reset   F1 hide   F2 record/stop   F3 replay")
+	lines.append("Attack J / A button (neutral: jab, press again: jab 2, hold or mash: rapid kicks)")
+	lines.append("P pause   . step frame   R reset   F1 hide   F2 record/stop   F3 replay   F4 hitboxes %s"
+			% ("on" if hitbox_view != null and hitbox_view.visible else "off"))
 	if _status != "":
 		lines.append("rec: " + _status)
 	return "\n".join(lines)

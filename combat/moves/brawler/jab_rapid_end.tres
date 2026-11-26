@@ -1,0 +1,34 @@
+[gd_resource type="Resource" script_class="MoveData" format=3]
+
+[ext_resource type="Script" path="res://combat/hitbox_data.gd" id="1_d143v"]
+[ext_resource type="Script" path="res://combat/move_motion.gd" id="2_a3038"]
+[ext_resource type="Script" path="res://combat/move_data.gd" id="3_rrb76"]
+
+[sub_resource type="Resource" id="Resource_agjsy"]
+script = ExtResource("1_d143v")
+start = 5
+end = 7
+offset = Vector2(13, 8.5)
+radius = 4.5
+damage = 3.0
+angle = 40
+base_knockback = 40.0
+knockback_growth = 110.0
+
+[sub_resource type="Resource" id="Resource_k0b4l"]
+script = ExtResource("1_d143v")
+start = 5
+end = 7
+offset = Vector2(7, 8.5)
+radius = 3.5
+damage = 3.0
+angle = 40
+base_knockback = 40.0
+knockback_growth = 110.0
+priority = 1
+
+[resource]
+script = ExtResource("3_rrb76")
+id = &"jab_rapid_end"
+total_frames = 24
+hitboxes = Array[ExtResource("1_d143v")]([SubResource("Resource_agjsy"), SubResource("Resource_k0b4l")])

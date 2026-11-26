@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="Moveset" format=3]
+
+[ext_resource type="Script" path="res://combat/move_data.gd" id="1_y1p3p"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/jab_1.tres" id="2_w34dt"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/jab_2.tres" id="3_gsmtm"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/jab_rapid.tres" id="4_i5xjf"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/jab_rapid_end.tres" id="5_8vvdh"]
+[ext_resource type="Script" path="res://combat/moveset.gd" id="6_wfj3j"]
+
+[resource]
+script = ExtResource("6_wfj3j")
+moves = Dictionary[StringName, ExtResource("1_y1p3p")]({
+&"jab_1": ExtResource("2_w34dt"),
+&"jab_2": ExtResource("3_gsmtm"),
+&"jab_rapid": ExtResource("4_i5xjf"),
+&"jab_rapid_end": ExtResource("5_8vvdh")
+})

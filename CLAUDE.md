@@ -67,15 +67,18 @@ scenes/     Playable scenes (test_room.tscn)
 tests/      Headless scripted tests
 tools/      Scripts (test runner; Blender export scripts later)
 assets/     blender/ (source .blend), models/ (exported .glb)
-docs/       DESIGN.md
+combat/     Move data, hit detection (CombatWorld), hitbox view, moves/
+docs/       DESIGN.md, PHASES.md
 ```
 
-Planned folders as phases start: `combat/`, `enemies/`, `run/`, `story/`, `ui/`.
+Planned folders as phases start: `enemies/`, `run/`, `story/`, `ui/`.
 
 ## Current phase
 
 **Phase 2: combat.** Phase 1 (movement) is done: ground and air movement,
 wavedash, platforms, ledges, Melee shield, spot dodge, rolls, out-of-shield
 options, tap jump, input recorder. Moveset and combat rules are decided (see
-`docs/DESIGN.md`). Next: move data format, attack state with hitbox drawing,
-hit detection.
+`docs/DESIGN.md`). Done: move data (`combat/`, `MoveData` / `HitboxData`
+resources in `combat/moves/brawler/`), one attack state that plays any move,
+the full jab, hitbox view (F4), deterministic hit detection in `CombatWorld`,
+standing dummy. Next: damage %, knockback, hitstun, then hitstop and DI.

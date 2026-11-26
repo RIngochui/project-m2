@@ -1,0 +1,46 @@
+[gd_resource type="Resource" script_class="MoveData" format=3]
+
+[ext_resource type="Script" path="res://combat/hitbox_data.gd" id="1_cy018"]
+[ext_resource type="Script" path="res://combat/move_motion.gd" id="2_pddxb"]
+[ext_resource type="Script" path="res://combat/move_data.gd" id="3_qw7kn"]
+
+[sub_resource type="Resource" id="Resource_tel57"]
+script = ExtResource("1_cy018")
+start = 3
+end = 5
+offset = Vector2(10.94, 11.13)
+radius = 3.52
+damage = 2.0
+angle = 80
+fixed_knockback = 20.0
+
+[sub_resource type="Resource" id="Resource_njsww"]
+script = ExtResource("1_cy018")
+start = 3
+end = 5
+offset = Vector2(5.47, 12.5)
+radius = 3.52
+damage = 2.0
+angle = 80
+fixed_knockback = 20.0
+priority = 1
+
+[sub_resource type="Resource" id="Resource_cxoe5"]
+script = ExtResource("1_cy018")
+start = 3
+end = 5
+offset = Vector2(1.95, 11.13)
+radius = 2.34
+damage = 2.0
+angle = 80
+fixed_knockback = 20.0
+priority = 2
+
+[resource]
+script = ExtResource("3_qw7kn")
+id = &"jab_1"
+total_frames = 21
+hitboxes = Array[ExtResource("1_cy018")]([SubResource("Resource_tel57"), SubResource("Resource_njsww"), SubResource("Resource_cxoe5")])
+chain_slot = &"jab_2"
+chain_window_end = 21
+chain_frame = 9

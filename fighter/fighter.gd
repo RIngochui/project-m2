@@ -5,10 +5,15 @@ extends CharacterBody3D
 ## Each physics tick (60/s): poll input -> run the current state -> move ->
 ## react to landing or leaving the ground. Every state is a pair of methods,
 ## _enter_<name>() (optional) and _tick_<name>(), so adding a state means
-## adding two functions. Attacks come later as data that one "attack" state
-## plays back, so this movement list should stay short.
+## adding two functions. Attacks are data (MoveData in the fighter's Moveset)
+## played back by one state, `attack` on the ground and `air_attack` in the
+## air, so this list stays short.
 ##
 ## Velocity is kept in Melee units per frame (see FighterStats).
+##
+## Combat: the fighter exposes its active hitboxes and its hurtboxes as plain
+## 2D shapes; a CombatWorld in the room resolves hits after every fighter has
+## ticked.
 
 signal state_changed(from: StringName, to: StringName)
 signal landed(kind: StringName)
@@ -16,16 +21,24 @@ signal landed(kind: StringName)
 const UNIT := 0.1  # meters per Melee unit
 const GROUND_STICK := -1.0  # m/s pushed into the floor so the fighter notices walking off edges
 
-const AIR_STATES := [&"airborne", &"airdodge", &"helpless"]
+const AIR_STATES := [&"airborne", &"airdodge", &"helpless", &"air_attack"]
 const GROUND_STATES := [&"idle", &"walk", &"dash", &"run", &"run_brake", &"run_turn", &"jumpsquat", &"landing",
-		&"shield", &"shield_release", &"shield_break", &"spot_dodge", &"roll"]
+		&"shield", &"shield_release", &"shield_break", &"spot_dodge", &"roll", &"attack"]
 const LEDGE_STATES := [&"ledge_hang", &"ledge_getup", &"ledge_roll"]
 const EDGE_PROBE := 0.3  # meters above and below the feet that _floor_at() looks for ground
 
 @export var stats: FighterStats
 @export_enum("Left:-1", "Right:1") var facing := 1
-## Player fighters create a PlayerInput on ready. Tests and AI assign `input` themselves.
+## Player fighters create a PlayerInput on ready. Tests and AI assign `input`
+## themselves. Off with no input assigned = a neutral input (a dummy that stands).
 @export var use_player_input := true
+## The moves this fighter can use, by slot.
+@export var moveset: Moveset
+## Stable id. CombatWorld resolves hits sorted by it, so results never depend
+## on node order. -1 = assigned by the CombatWorld the first time it sees you.
+@export var fighter_id := -1
+## Placeholder body color when no state color applies. Visual only.
+@export var body_color := Color(0.85, 0.85, 0.88)
 
 var input: InputSource
 var state: StringName = &"airborne"
@@ -42,6 +55,14 @@ var touched_ground_since_ledge := true
 ## Shield health, 0..stats.shield_max. Drains while shielding, regenerates otherwise.
 var shield_health := 0.0
 var history: Array = []  # recent [state, frames] pairs for the debug overlay
+## The move being played in attack / air_attack. Frame = state_frame (1 = press).
+var current_move: MoveData = null
+## Counts every move started; a new use of a move gets fresh hit tracking.
+var move_instance := 0
+## Record of the last hit this fighter took (see CombatWorld._apply).
+var last_hit := {}
+## Hits taken (including on the shield) since spawning. For debug and tests.
+var hits_taken := 0
 
 var _ledge_cooldowns := {}
 var _jumpsquat_dodge := false
@@ -50,6 +71,9 @@ var _move_from := Vector3.ZERO
 var _move_to := Vector3.ZERO
 var _turned := false
 var _roll_dir := 1
+var _chain_requested := false
+## Target fighter_id -> hit groups the current move has already hit it with.
+var _hit_groups := {}
 
 @onready var _visual: Node3D = get_node_or_null("Visual")
 @onready var _body_mat: StandardMaterial3D = _find_body_material()
@@ -60,8 +84,9 @@ var _roll_dir := 1
 func _ready() -> void:
 	if stats == null:
 		stats = FighterStats.new()
-	if input == null and use_player_input:
-		input = PlayerInput.new()
+	if input == null:
+		input = PlayerInput.new() if use_player_input else InputSource.new()
+	add_to_group(&"fighters")
 	jumps_left = stats.air_jumps
 	shield_health = stats.shield_max
 	floor_snap_length = 0.25
@@ -120,6 +145,66 @@ func damage_shield(amount: float) -> void:
 	shield_health = maxf(shield_health - amount, 0.0)
 
 
+## True while playing a move (attack on the ground, air_attack in the air).
+func is_attacking() -> bool:
+	return current_move != null and (state == &"attack" or state == &"air_attack")
+
+
+## Hitboxes of the current move active on this frame, lowest priority first
+## (ties keep their order in the move). Hit detection and the hitbox view
+## both use this.
+func active_hitboxes() -> Array[HitboxData]:
+	var out: Array[HitboxData] = []
+	if not is_attacking():
+		return out
+	for h in current_move.hitboxes:
+		if state_frame >= h.start and state_frame <= h.end:
+			var i := out.size()
+			while i > 0 and out[i - 1].priority > h.priority:
+				i -= 1
+			out.insert(i, h)
+	return out
+
+
+## A hitbox placed in the world: units, x mirrored by facing.
+func hitbox_shape(h: HitboxData) -> CombatShape:
+	return CombatShape.circle(_units_pos() + Vector2(h.offset.x * facing, h.offset.y), h.radius)
+
+
+## Hurtboxes placed in the world (units), from stats.hurtboxes.
+func hurtbox_shapes() -> Array[CombatShape]:
+	var out: Array[CombatShape] = []
+	var p := _units_pos()
+	for hb in stats.hurtboxes:
+		out.append(CombatShape.capsule(p + Vector2(hb.start.x * facing, hb.start.y),
+				p + Vector2(hb.end.x * facing, hb.end.y), hb.radius))
+	return out
+
+
+## True if the current move already hit target `id` with hit group `group`.
+func has_hit(id: int, group: int) -> bool:
+	return _hit_groups.has(id) and group in _hit_groups[id]
+
+
+func mark_hit(id: int, group: int) -> void:
+	if not _hit_groups.has(id):
+		_hit_groups[id] = []
+	_hit_groups[id].append(group)
+
+
+## Starts `move` on this tick as move frame 1, on the ground or in the air.
+## Normally reached through input (_try_attack) or a follow-up; public so
+## tests and AI scripts can play a move directly.
+func start_move(move: MoveData) -> void:
+	current_move = move
+	move_instance += 1
+	_hit_groups.clear()
+	_chain_requested = false
+	change_state(&"air_attack" if state in AIR_STATES else &"attack")
+	state_frame = 1
+	_apply_move_motion(false)
+
+
 func feet_y() -> float:
 	return global_position.y
 
@@ -148,6 +233,10 @@ func respawn(at: Vector3) -> void:
 	airdodge_available = true
 	intangible_frames = 0
 	shield_health = stats.shield_max
+	current_move = null
+	_hit_groups.clear()
+	last_hit = {}
+	hits_taken = 0
 	change_state(&"airborne")
 
 
@@ -217,6 +306,9 @@ func _land() -> void:
 	elif state == &"helpless":
 		kind = &"helpless"
 		_landing_lag = stats.helpless_landing_lag
+	elif state == &"air_attack":
+		kind = &"aerial"
+		_landing_lag = current_move.landing_lag
 	else:
 		_landing_lag = stats.landing_lag
 	vel.y = 0.0
@@ -280,6 +372,8 @@ func _ground_actions() -> bool:
 		input.consume(InputSource.Btn.JUMP)
 		change_state(&"jumpsquat")
 		return true
+	if _try_attack():
+		return true
 	if input.held(InputSource.Btn.DODGE) and (state != &"dash" or stats.shield_from_dash):
 		change_state(&"shield")
 		_shield_options()  # spot dodge / roll on the shield's first frame
@@ -295,17 +389,25 @@ func _ground_actions() -> bool:
 
 func _tick_idle() -> void:
 	_apply_traction()
+	_idle_actions()
+
+
+## Everything idle can start. Returns true if it changed state. Also used at
+## an attack's IASA frame.
+func _idle_actions() -> bool:
 	if _ground_actions():
-		return
+		return true
 	var fx := input.flick_x()
 	if fx != 0:
 		facing = fx
 		change_state(&"dash")
-		return
+		return true
 	var sx := _stick().x
 	if absf(sx) >= stats.walk_threshold:
 		facing = int(signf(sx))
 		change_state(&"walk")
+		return true
+	return false
 
 
 func _tick_walk() -> void:
@@ -527,6 +629,135 @@ func _tick_roll() -> void:
 
 
 # =============================================================================
+# Attacks (one state per place, any move from data)
+# =============================================================================
+
+## Starts the move for the current stick and state if attack was pressed
+## (within the input buffer) and that slot has a usable move. Empty slots do
+## nothing, so the press stays buffered for whatever comes next.
+func _try_attack() -> bool:
+	if moveset == null or not input.buffered(InputSource.Btn.ATTACK, stats.input_buffer):
+		return false
+	var m := moveset.get_move(_attack_slot())
+	var in_air := state in AIR_STATES
+	if m == null or not (m.usable_in_air if in_air else m.usable_on_ground):
+		return false
+	input.consume(InputSource.Btn.ATTACK)
+	start_move(m)
+	return true
+
+
+## Which moveset slot an attack press means right now. Adding a move is data
+## plus a slot: fill the slot in the moveset and this routes to it.
+## Stick under walk_threshold counts as neutral.
+func _attack_slot() -> StringName:
+	var s := _stick()
+	var neutral := s.length() < stats.walk_threshold
+	if state in AIR_STATES:
+		if neutral:
+			return &"nair"
+		if absf(s.y) > absf(s.x):
+			return &"uair" if s.y > 0.0 else &"dair"
+		return &"fair" if signf(s.x) == facing else &"bair"
+	if state == &"dash" or state == &"run":
+		return &"dash_attack"
+	# A flick on the press frame = smash attack.
+	if input.flick_y() == 1:
+		return &"usmash"
+	if input.flick_y() == -1:
+		return &"dsmash"
+	if input.flick_x() != 0:
+		return &"fsmash"
+	if neutral:
+		return &"jab_1"
+	if absf(s.y) > absf(s.x):
+		return &"utilt" if s.y > 0.0 else &"dtilt"
+	return &"ftilt"
+
+
+func _tick_attack() -> void:
+	if _move_step():
+		return
+	_apply_move_motion(true)
+
+
+func _tick_air_attack() -> void:
+	if _move_step():
+		return
+	_check_fast_fall()
+	_apply_move_motion(true)
+
+
+## Follow-ups, end of move and IASA. Returns true if the fighter left the move.
+func _move_step() -> bool:
+	var m := current_move
+	if _chain_ready(m):
+		var next := moveset.get_move(m.chain_slot) if moveset != null else null
+		if next != null:
+			start_move(next)
+			return true
+	if state_frame > m.total_frames:
+		_finish_move(m)
+		return true
+	if m.iasa > 0 and state_frame >= m.iasa:
+		if state == &"attack":
+			return _idle_actions()
+		return _air_actions()
+	return false
+
+
+## Tracks attack presses (or holds) inside the chain window; true once the
+## follow-up should start.
+func _chain_ready(m: MoveData) -> bool:
+	if m.chain_slot == &"":
+		return false
+	if state_frame >= m.chain_window_start and state_frame <= m.chain_window_end:
+		if input.buffered(InputSource.Btn.ATTACK):
+			input.consume(InputSource.Btn.ATTACK)
+			_chain_requested = true
+		elif m.chain_on_hold and input.held(InputSource.Btn.ATTACK):
+			_chain_requested = true
+	return _chain_requested and state_frame >= m.chain_frame
+
+
+func _finish_move(m: MoveData) -> void:
+	var next := moveset.get_move(m.end_slot) if moveset != null and m.end_slot != &"" else null
+	if next != null:
+		start_move(next)
+	elif state == &"air_attack":
+		change_state(&"airborne")
+		_tick_airborne()
+	else:
+		_end_action()
+
+
+## Movement windows from the move. A non-additive window replaces normal
+## physics (friction on the ground, gravity and drift in the air) on its
+## frames; additive ones add on top. `default_physics` off = only the windows
+## (the press frame, which already ran the previous state's physics).
+func _apply_move_motion(default_physics: bool) -> void:
+	var replaced := false
+	for w in current_move.motion:
+		if not w.additive and state_frame >= w.start and state_frame <= w.end:
+			vel = Vector2(w.velocity.x * facing, w.velocity.y)
+			replaced = true
+	if default_physics and not replaced:
+		if state == &"air_attack":
+			_apply_gravity()
+			_apply_air_drift()
+		else:
+			_apply_traction()
+	for w in current_move.motion:
+		if w.additive and state_frame >= w.start and state_frame <= w.end:
+			vel += Vector2(w.velocity.x * facing, w.velocity.y)
+
+
+## Position in units in the gameplay plane (feet).
+func _units_pos() -> Vector2:
+	return Vector2(global_position.x, global_position.y) / UNIT
+
+
+# =============================================================================
 # Air states
 # =============================================================================
 
@@ -552,20 +783,34 @@ func _apply_air_drift(mult := 1.0) -> void:
 func _tick_airborne() -> void:
 	if _try_ledge_grab():
 		return
+	_check_fast_fall()
+	if _air_actions():
+		return
+	_apply_gravity()
+	_apply_air_drift()
+
+
+func _check_fast_fall() -> void:
 	if not fastfalling and vel.y <= 0.0 and input.flick_y() == -1:
 		fastfalling = true
+
+
+## Double jump, airdodge or aerial. Returns true if it acted (a double jump
+## stays airborne and skips gravity this frame).
+func _air_actions() -> bool:
 	if jumps_left > 0 and input.buffered(InputSource.Btn.JUMP, stats.input_buffer):
 		input.consume(InputSource.Btn.JUMP)
+		if state != &"airborne":
+			change_state(&"airborne")
 		jumps_left -= 1
 		vel.y = stats.double_jump
 		vel.x = _stick().x * stats.double_jump_h
 		fastfalling = false
-		return
+		return true
 	if airdodge_available and input.buffered(InputSource.Btn.DODGE, stats.input_buffer):
 		_start_airdodge()
-		return
-	_apply_gravity()
-	_apply_air_drift()
+		return true
+	return _try_attack()
 
 
 func _start_airdodge() -> void:
@@ -727,8 +972,9 @@ const STATE_COLORS := {
 	&"run": Color(0.4, 0.85, 0.5),
 	&"shield_release": Color(0.55, 0.7, 0.9),
 	&"shield_break": Color(0.75, 0.35, 1.0),
+	&"attack": Color(1.0, 0.55, 0.45),
+	&"air_attack": Color(1.0, 0.55, 0.45),
 }
-const BASE_COLOR := Color(0.85, 0.85, 0.88)
 const SHIELD_FULL_COLOR := Color(0.35, 0.75, 1.0, 0.35)
 const SHIELD_LOW_COLOR := Color(1.0, 0.3, 0.25, 0.45)
 
@@ -764,7 +1010,7 @@ func _update_visual() -> void:
 		if _shield_mat:
 			_shield_mat.albedo_color = SHIELD_LOW_COLOR.lerp(SHIELD_FULL_COLOR, health)
 	if _body_mat:
-		var c: Color = STATE_COLORS.get(state, BASE_COLOR)
+		var c: Color = STATE_COLORS.get(state, body_color)
 		if is_intangible():
 			c = c.lerp(Color.WHITE, 0.6)
 		if fastfalling:

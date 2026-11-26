@@ -1,6 +1,6 @@
 class_name FighterStats
 extends Resource
-## Every tunable movement number for one fighter.
+## Every tunable movement number for one fighter, plus its hurtboxes.
 ##
 ## Speeds and accelerations use Melee's units per frame, and timings are in
 ## frames at 60 fps, so community frame data can be compared directly.
@@ -135,3 +135,9 @@ extends Resource
 ## Stick x needed to walk, and to turn a run around.
 @export var walk_threshold := 0.25
 @export var run_hold_threshold := 0.6
+
+@export_group("Hurtboxes")
+## Where this fighter can be hit: capsules in units from the feet, +x forward
+## (mirrored by facing). Empty = can't be hit. The brawler uses a body capsule
+## and a head circle that cover the 1.6 m placeholder capsule.
+@export var hurtboxes: Array[HurtboxData] = []

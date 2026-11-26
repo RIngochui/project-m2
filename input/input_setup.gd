@@ -25,6 +25,7 @@ const ACTIONS := {
 	"debug_overlay": {"keys": [KEY_F1], "buttons": []},
 	"debug_record":  {"keys": [KEY_F2], "buttons": []},
 	"debug_replay":  {"keys": [KEY_F3], "buttons": []},
+	"debug_hitboxes": {"keys": [KEY_F4], "buttons": []},
 	"debug_reset":   {"keys": [KEY_R], "buttons": [JOY_BUTTON_BACK]},
 }
 

@@ -1,0 +1,47 @@
+class_name MoveData
+extends Resource
+## One attack, as data. The fighter's single attack state plays any MoveData
+## frame by frame, so adding a move means adding a .tres, not code.
+##
+## Frames count from 1 = the frame the attack button was pressed, matching
+## Melee frame data. The move plays frames 1..total_frames; on frame
+## total_frames + 1 the fighter is free (or goes on to end_slot).
+##
+## Follow-ups (jab 1 -> jab 2 -> rapid loop) are data too: an attack press
+## (or hold, if chain_on_hold) inside the chain window starts chain_slot from
+## the fighter's moveset on chain_frame, or right away if pressed later.
+
+## Name used in debug readouts and hit records. Name moves by what they do,
+## never after a Nintendo move.
+@export var id: StringName = &""
+## Length of the move in frames.
+@export var total_frames := 20
+## First frame other actions can interrupt the move (Melee IASA).
+## 0 = none: the fighter acts again on total_frames + 1.
+@export var iasa := 0
+## Landing lag if the fighter lands during this move (aerials).
+@export var landing_lag := 4
+## Can be started while standing.
+@export var usable_on_ground := true
+## Can be started in the air.
+@export var usable_in_air := false
+## Hitboxes, each with its own active window.
+@export var hitboxes: Array[HitboxData] = []
+## Optional movement windows (lunges). Empty = normal friction or gravity.
+@export var motion: Array[MoveMotion] = []
+
+@export_group("Follow-up")
+## Moveset slot an attack press inside the chain window chains into.
+## Empty = no follow-up.
+@export var chain_slot: StringName = &""
+## First move frame an attack press counts for the follow-up.
+@export var chain_window_start := 2
+## Last move frame an attack press counts for the follow-up.
+@export var chain_window_end := 20
+## Earliest frame the follow-up starts. A press before it waits for it.
+@export var chain_frame := 2
+## Holding attack inside the window counts as well as a new press (rapid loops).
+@export var chain_on_hold := false
+## Moveset slot played when the move ends without chaining, instead of going
+## back to idle (a rapid loop's finisher). Empty = back to idle.
+@export var end_slot: StringName = &""

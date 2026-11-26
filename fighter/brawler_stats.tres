@@ -1,6 +1,21 @@
-[gd_resource type="Resource" script_class="FighterStats" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="FighterStats" load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://fighter/fighter_stats.gd" id="1_stats"]
+[ext_resource type="Script" path="res://combat/hurtbox_data.gd" id="2_hurt"]
+
+[sub_resource type="Resource" id="Hurt_body"]
+script = ExtResource("2_hurt")
+name = &"body"
+start = Vector2(0, 3.5)
+end = Vector2(0, 9.5)
+radius = 3.5
+
+[sub_resource type="Resource" id="Hurt_head"]
+script = ExtResource("2_hurt")
+name = &"head"
+start = Vector2(0, 13)
+end = Vector2(0, 13)
+radius = 3.0
 
 [resource]
 script = ExtResource("1_stats")
@@ -21,3 +36,4 @@ roll_intangible_start = 4
 roll_intangible_end = 19
 roll_distance = 17.0
 roll_move_frames = 24
+hurtboxes = Array[ExtResource("2_hurt")]([SubResource("Hurt_body"), SubResource("Hurt_head")])
