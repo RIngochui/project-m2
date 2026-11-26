@@ -75,5 +75,6 @@ Planned folders as phases start: `combat/`, `enemies/`, `run/`, `story/`, `ui/`.
 
 **Phase 1: fighter movement.** Done: walk, dash, dash dance, run, skid turn,
 short/full hop, double jump, fast fall, airdodge, wavedash, platforms, ledge
-grab/getup/roll/jump/drop, ledge dash, ledge cancel. Next: shield, spot dodge,
-ground rolls, then the attack system (Phase 2).
+grab/getup/roll/jump/drop, ledge dash, ledge cancel, Melee-style shield
+(health, shrink, break), spot dodge, rolls, jump/wavedash out of shield.
+Next: input recorder, then a tuning playtest, then the attack system (Phase 2).
