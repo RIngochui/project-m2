@@ -52,6 +52,12 @@ func _run_all() -> void:
 	await _case_roll_stops_at_edge()
 	await _case_jump_out_of_shield()
 	await _case_wavedash_out_of_shield()
+	await _case_wavedash_oos_second_trigger()
+	await _case_tap_jump_hops()
+	await _case_tap_jump_slow_tilt()
+	await _case_tap_jump_off()
+	await _case_tap_jump_double_jump()
+	await _case_second_jump_button()
 	print("\n".join(results))
 	print("\n%d failed" % failures)
 	quit(failures)
@@ -444,3 +450,63 @@ func _case_wavedash_out_of_shield() -> void:
 	_check("Wavedash out of shield slides along the ground",
 		from_shield and _duration(&"airdodge", &"landing") >= 0 and land_i >= 0 and land_i < 16 and dist > 1.5 and peak < 0.3,
 		"from shield %s, landed sample %d, slide %.2f m, peak %.2f m" % [from_shield, land_i, dist, peak])
+
+
+# --- Input: second buttons and tap jump ------------------------------------------
+
+func _case_wavedash_oos_second_trigger() -> void:
+	# Melee style: hold R to shield, press jump, press L without letting go of R.
+	await _start_grounded(-4)
+	await _play([[6, {"dodge": true}], [1, {"dodge": true, "jump": true}], [2, {"dodge": true}],
+		[1, {"x": 1.0, "y": -0.3, "dodge": true, "dodge2": true}],
+		[3, {"x": 1.0, "y": -0.3, "dodge": true, "dodge2": true}], [40, {}]], 53)
+	var dist: float = samples[-1].pos.x - (-4.0)
+	var ok := _duration(&"shield", &"jumpsquat") >= 0 and _duration(&"airdodge", &"landing") >= 0 		and dist > 1.5 and _max_y() < 0.3
+	_check("Wavedash out of shield: hold R, jump, press L", ok,
+		"airdodged %s, slide %.2f m, peak %.2f m" % [_visited(&"airdodge") >= 0, dist, _max_y()])
+
+
+func _case_tap_jump_hops() -> void:
+	input.tap_jump = true
+	await _start_grounded(0)
+	await _play([[30, {"y": 1.0}], [40, {}]], 70)
+	var full_h := _max_y()
+	await _start_grounded(0)
+	await _play([[1, {"y": 1.0}]], 70)
+	var short_h := _max_y()
+	input.tap_jump = false
+	_check("Tap jump: flick up and hold = full hop, flick and release = short hop",
+		absf(full_h - 3.25) < 0.05 and absf(short_h - 1.36) < 0.05,
+		"full %.2f m (want 3.25), short %.2f m (want 1.36)" % [full_h, short_h])
+
+
+func _case_tap_jump_slow_tilt() -> void:
+	input.tap_jump = true
+	await _start_grounded(0)
+	await _play([[2, {"y": 0.4}], [2, {"y": 0.55}], [2, {"y": 0.7}], [30, {"y": 1.0}]], 36)
+	input.tap_jump = false
+	_check("Tap jump: a slow tilt up doesn't jump", _visited(&"jumpsquat") == -1 and _max_y() < 0.1,
+		"jumpsquat at %d, peak %.2f m" % [_visited(&"jumpsquat"), _max_y()])
+
+
+func _case_tap_jump_off() -> void:
+	await _start_grounded(0)
+	await _play([[20, {"y": 1.0}]], 30)
+	_check("Tap jump off: flick up doesn't jump", _visited(&"jumpsquat") == -1,
+		"jumpsquat at %d" % _visited(&"jumpsquat"))
+
+
+func _case_tap_jump_double_jump() -> void:
+	input.tap_jump = true
+	await _start_grounded(0)
+	await _play([[12, {"jump": true}], [16, {}], [1, {"y": 1.0}], [60, {}]], 90)
+	input.tap_jump = false
+	_check("Tap jump: flick up in the air double jumps", _max_y() > 4.0, "peak %.2f m" % _max_y())
+
+
+func _case_second_jump_button() -> void:
+	# Hold X through a full hop, press Y for the double jump.
+	await _start_grounded(0)
+	await _play([[28, {"jump": true}], [10, {"jump": true, "jump2": true}], [50, {}]], 88)
+	_check("Second jump button double jumps while the first is held", _max_y() > 4.0,
+		"peak %.2f m" % _max_y())

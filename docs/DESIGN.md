@@ -82,6 +82,13 @@ in the commit message.
 
 ## Input
 
+- **Tap jump on** for the player: flicking the stick up jumps (holding up =
+  full hop). A slow tilt up never jumps, so up-tilts stay possible. On the
+  ledge, stick up is still a getup. Tests and AI have it off unless they opt in.
+- **Controller layout by position, like Melee:** right (B) and top (Y) jump,
+  left (X) special, bottom (A) attack, L/R shield and airdodge.
+- Each physical button counts on its own: holding R and pressing L is a new
+  dodge press, so Melee-style wavedash out of shield works.
 - Keyboard and standard gamepads now. GameCube controller (via adapter) in a
   later phase: analog triggers, deadzones tuned to GC sticks. All input goes
   through `InputSource`, so this only touches `input/`.

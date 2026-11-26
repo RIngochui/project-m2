@@ -16,12 +16,19 @@ const SMASH_THRESHOLD := 0.8   # stick must pass this to count as a flick
 const SMASH_START_MAX := 0.3   # ...starting from inside this, within SMASH_WINDOW frames
 const SMASH_WINDOW := 2
 const HISTORY := 16
+## Tap jump: stick this far up keeps a stick-started jump "held" (full hop).
+const TAP_JUMP_HOLD := 0.66
+
+## Tap jump: flicking the stick up counts as a jump press, like Melee's
+## default. A slow tilt up never jumps, so up-tilts stay possible.
+var tap_jump := false
 
 var tick := 0
 var _sticks: Array[Vector2] = []
 var _buttons: Array[int] = []
 var _press_tick := {}
 var _consumed_tick := {}
+var _jump_from_tap := false
 
 
 func _init() -> void:
@@ -37,6 +44,7 @@ func poll() -> void:
 	if s.length() < DEADZONE:
 		s = Vector2.ZERO
 	var held := _read_buttons()
+	var extra := _read_presses()
 	var prev_held := _buttons[0] if not _buttons.is_empty() else 0
 	_sticks.push_front(s)
 	_buttons.push_front(held)
@@ -44,8 +52,13 @@ func poll() -> void:
 		_sticks.pop_back()
 		_buttons.pop_back()
 	for b in ALL_BUTTONS:
-		if (held & b) and not (prev_held & b):
+		if ((held & b) and not (prev_held & b)) or (extra & b):
 			_press_tick[b] = tick
+			if b == Btn.JUMP:
+				_jump_from_tap = false
+	if tap_jump and _press_tick[Btn.JUMP] != tick and flick_y() == 1:
+		_press_tick[Btn.JUMP] = tick
+		_jump_from_tap = true
 
 
 # --- Override in subclasses ---------------------------------------------------
@@ -58,6 +71,13 @@ func _read_buttons() -> int:
 	return 0
 
 
+## Buttons newly pressed this tick even though the logical button was already
+## held, e.g. pressing L while R is still held. Lets two physical buttons
+## mapped to one action each give a press (Melee wavedash out of shield).
+func _read_presses() -> int:
+	return 0
+
+
 # --- Queries ------------------------------------------------------------------
 
 ## Stick with +y = up.
@@ -67,8 +87,17 @@ func stick(frames_ago := 0) -> Vector2:
 	return Vector2.ZERO
 
 
+## For JUMP with tap jump, a jump started by the stick stays held while the
+## stick stays up, so holding up gives a full hop.
 func held(b: int) -> bool:
-	return not _buttons.is_empty() and (_buttons[0] & b) != 0
+	if not _buttons.is_empty() and (_buttons[0] & b) != 0:
+		return true
+	return b == Btn.JUMP and _jump_from_tap and stick().y >= TAP_JUMP_HOLD
+
+
+## True if the latest jump press came from tap jump (stick flicked up).
+func jump_from_tap() -> bool:
+	return _jump_from_tap
 
 
 func pressed(b: int) -> bool:

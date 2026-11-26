@@ -655,7 +655,8 @@ func _tick_ledge_hang() -> void:
 		return
 	var s := _stick()
 	var toward_stage := -ledge.facing_out
-	if input.buffered(InputSource.Btn.JUMP, stats.input_buffer):
+	# Tap jump (stick up) on the ledge is a getup, not a ledge jump.
+	if input.buffered(InputSource.Btn.JUMP, stats.input_buffer) and not input.jump_from_tap():
 		input.consume(InputSource.Btn.JUMP)
 		_release_ledge()
 		vel = Vector2(toward_stage * 0.6, stats.ledge_jump)

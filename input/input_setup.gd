@@ -9,12 +9,13 @@ const ACTIONS := {
 	"move_right": {"keys": [KEY_D, KEY_RIGHT], "axis": [JOY_AXIS_LEFT_X, 1.0]},
 	"move_up":    {"keys": [KEY_W, KEY_UP],    "axis": [JOY_AXIS_LEFT_Y, -1.0]},
 	"move_down":  {"keys": [KEY_S, KEY_DOWN],  "axis": [JOY_AXIS_LEFT_Y, 1.0]},
-	# Melee layout: X / Y jump, L / R shield-airdodge, Z grab, A attack, B special.
-	"jump":     {"keys": [KEY_SPACE, KEY_I], "buttons": [JOY_BUTTON_X, JOY_BUTTON_Y]},
+	# Melee layout by position: right (B on Xbox) / top (Y) jump, left (X) special,
+	# bottom (A) attack, L / R shield-airdodge. Stick flick up also jumps (tap jump).
+	"jump":     {"keys": [KEY_SPACE, KEY_I], "buttons": [JOY_BUTTON_B, JOY_BUTTON_Y]},
 	"dodge":    {"keys": [KEY_SHIFT, KEY_O], "buttons": [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER],
 				 "triggers": [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT]},
 	"attack":   {"keys": [KEY_J], "buttons": [JOY_BUTTON_A]},
-	"special":  {"keys": [KEY_K], "buttons": [JOY_BUTTON_B]},
+	"special":  {"keys": [KEY_K], "buttons": [JOY_BUTTON_X]},
 	"grab":     {"keys": [KEY_L], "buttons": []},
 	# Keyboard only: hold to walk instead of dash (a keyboard can't tilt a stick).
 	"walk_mod": {"keys": [KEY_CTRL], "buttons": []},

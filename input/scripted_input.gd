@@ -5,11 +5,15 @@ extends InputSource
 ##
 ## Script format: an array of [frames, {"x": float, "y": float, "jump": bool, "dodge": bool}]
 ## Each step holds those inputs for that many frames. Missing keys = neutral / released.
+## "jump2" / "dodge2" are a second physical button for the same action (like
+## L and R): pressing one while the other is held still counts as a press.
 
 var steps: Array = []
 var _step := 0
 var _left := 0
 var _current := {}
+var _prev_second := 0
+var _presses := 0
 
 
 func _init(script_steps: Array = []) -> void:
@@ -22,6 +26,7 @@ func load_steps(script_steps: Array) -> void:
 	_step = 0
 	_left = 0
 	_current = {}
+	_prev_second = 0
 
 
 func finished() -> bool:
@@ -50,4 +55,13 @@ func _read_buttons() -> int:
 	if _current.get("attack", false): b |= Btn.ATTACK
 	if _current.get("special", false): b |= Btn.SPECIAL
 	if _current.get("grab", false): b |= Btn.GRAB
-	return b
+	var second := 0
+	if _current.get("jump2", false): second |= Btn.JUMP
+	if _current.get("dodge2", false): second |= Btn.DODGE
+	_presses = second & ~_prev_second
+	_prev_second = second
+	return b | second
+
+
+func _read_presses() -> int:
+	return _presses
