@@ -13,6 +13,25 @@
 [ext_resource type="Resource" path="res://combat/moves/brawler/uthrow.tres" id="m_uthrow"]
 [ext_resource type="Resource" path="res://combat/moves/brawler/dthrow.tres" id="m_dthrow"]
 [ext_resource type="Resource" path="res://combat/moves/brawler/getup_attack.tres" id="m_getup_attack"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/ftilt.tres" id="m_ftilt"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/ftilt_up.tres" id="m_ftilt_up"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/ftilt_down.tres" id="m_ftilt_down"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/utilt.tres" id="m_utilt"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/dtilt.tres" id="m_dtilt"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/dash_attack.tres" id="m_dash_attack"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/fsmash.tres" id="m_fsmash"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/fsmash_up.tres" id="m_fsmash_up"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/fsmash_down.tres" id="m_fsmash_down"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/usmash.tres" id="m_usmash"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/dsmash.tres" id="m_dsmash"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/nair.tres" id="m_nair"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/fair.tres" id="m_fair"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/bair.tres" id="m_bair"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/uair.tres" id="m_uair"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/dair.tres" id="m_dair"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/special_up.tres" id="m_special_up"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/special_neutral.tres" id="m_special_neutral"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/special_neutral_air.tres" id="m_special_neutral_air"]
 [ext_resource type="Script" path="res://combat/moveset.gd" id="6_wfj3j"]
 
 [resource]
@@ -29,5 +48,24 @@ moves = Dictionary[StringName, ExtResource("1_y1p3p")]({
 &"bthrow": ExtResource("m_bthrow"),
 &"uthrow": ExtResource("m_uthrow"),
 &"dthrow": ExtResource("m_dthrow"),
-&"getup_attack": ExtResource("m_getup_attack")
+&"getup_attack": ExtResource("m_getup_attack"),
+&"ftilt": ExtResource("m_ftilt"),
+&"ftilt_up": ExtResource("m_ftilt_up"),
+&"ftilt_down": ExtResource("m_ftilt_down"),
+&"utilt": ExtResource("m_utilt"),
+&"dtilt": ExtResource("m_dtilt"),
+&"dash_attack": ExtResource("m_dash_attack"),
+&"fsmash": ExtResource("m_fsmash"),
+&"fsmash_up": ExtResource("m_fsmash_up"),
+&"fsmash_down": ExtResource("m_fsmash_down"),
+&"usmash": ExtResource("m_usmash"),
+&"dsmash": ExtResource("m_dsmash"),
+&"nair": ExtResource("m_nair"),
+&"fair": ExtResource("m_fair"),
+&"bair": ExtResource("m_bair"),
+&"uair": ExtResource("m_uair"),
+&"dair": ExtResource("m_dair"),
+&"special_up": ExtResource("m_special_up"),
+&"special_neutral": ExtResource("m_special_neutral"),
+&"special_neutral_air": ExtResource("m_special_neutral_air")
 })

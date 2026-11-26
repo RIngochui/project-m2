@@ -61,5 +61,10 @@ func _read_buttons() -> int:
 	return int(_frame()[2])
 
 
+func _read_cstick() -> Vector2:
+	var f := _frame()
+	return Vector2(f[4], f[5]) if f.size() >= 6 else Vector2.ZERO
+
+
 func _read_presses() -> int:
 	return int(_frame()[3])

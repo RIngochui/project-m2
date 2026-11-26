@@ -1,0 +1,81 @@
+[gd_resource type="Resource" script_class="MoveData" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://combat/hitbox_data.gd" id="1_hit"]
+[ext_resource type="Script" path="res://combat/move_data.gd" id="2_move"]
+[ext_resource type="Script" path="res://combat/move_motion.gd" id="3_motion"]
+
+[sub_resource type="Resource" id="Clean0"]
+script = ExtResource("1_hit")
+start = 14
+end = 16
+offset = Vector2(8.0, 9.0)
+radius = 5.0778
+damage = 18.0
+angle = 32
+base_knockback = 24.0
+knockback_growth = 100.0
+fixed_knockback = 0.0
+shield_damage = 0.0
+hitlag_mult = 1.5
+group = 0
+priority = 0
+
+[sub_resource type="Resource" id="Clean1"]
+script = ExtResource("1_hit")
+start = 14
+end = 16
+offset = Vector2(4.0, 9.0)
+radius = 3.5154
+damage = 18.0
+angle = 32
+base_knockback = 24.0
+knockback_growth = 100.0
+fixed_knockback = 0.0
+shield_damage = 0.0
+hitlag_mult = 1.5
+group = 0
+priority = 1
+
+[sub_resource type="Resource" id="Late0"]
+script = ExtResource("1_hit")
+start = 17
+end = 30
+offset = Vector2(8.0, 9.0)
+radius = 5.0778
+damage = 6.0
+angle = 361
+base_knockback = 35.0
+knockback_growth = 80.0
+fixed_knockback = 0.0
+shield_damage = 0.0
+hitlag_mult = 1.0
+group = 0
+priority = 0
+
+[sub_resource type="Resource" id="Late1"]
+script = ExtResource("1_hit")
+start = 17
+end = 30
+offset = Vector2(4.0, 9.0)
+radius = 3.5154
+damage = 6.0
+angle = 361
+base_knockback = 35.0
+knockback_growth = 80.0
+fixed_knockback = 0.0
+shield_damage = 0.0
+hitlag_mult = 1.0
+group = 0
+priority = 1
+
+[resource]
+script = ExtResource("2_move")
+id = &"fair"
+total_frames = 39
+hitboxes = Array[ExtResource("1_hit")]([SubResource("Clean0"), SubResource("Clean1"), SubResource("Late0"), SubResource("Late1")])
+usable_on_ground = false
+usable_in_air = true
+iasa = 36
+landing_lag = 9
+autocancel_before = 6
+autocancel_from = 35

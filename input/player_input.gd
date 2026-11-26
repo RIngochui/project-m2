@@ -34,6 +34,11 @@ func _read_stick() -> Vector2:
 	return s
 
 
+## Right stick on a gamepad, or the C-stick keys (see InputSetup).
+func _read_cstick() -> Vector2:
+	return Input.get_vector("cstick_left", "cstick_right", "cstick_down", "cstick_up", DEADZONE)
+
+
 ## Samples every bound source; poll() calls this before _read_presses().
 func _read_buttons() -> int:
 	_sample_buttons()

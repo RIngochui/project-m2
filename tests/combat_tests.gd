@@ -114,6 +114,27 @@ func _run_all() -> void:
 	await _case_throws()
 	await _case_down_throw_combo()
 	await _case_dummy_modes()
+	# Ground moveset (milestone 10)
+	await _case_ground_move_data()
+	await _case_ftilt_angles()
+	await _case_smash_window()
+	await _case_smash_charge()
+	await _case_dash_attack()
+	await _case_cstick_ground()
+	await _case_jumpsquat_usmash()
+	# Aerials (milestone 11)
+	await _case_aerial_data()
+	await _case_aerial_selection()
+	await _case_fair_sweetspot()
+	await _case_dair_spike()
+	await _case_aerial_landing_lag()
+	# Specials (milestone 12)
+	await _case_up_special_ledge()
+	await _case_up_special_angles()
+	await _case_helpless()
+	await _case_neutral_special()
+	await _case_neutral_special_reverse()
+	await _case_neutral_special_air()
 	print("\n".join(results))
 	print("\n%d failed" % failures)
 	quit(failures)
@@ -479,9 +500,9 @@ func _case_move_motion() -> void:
 
 func _case_air_attack_landing_lag() -> void:
 	await _setup(0, -6)
-	# The brawler has no aerials yet: attack in the air does nothing.
+	# Attack in the air plays the brawler's neutral air, never a ground move.
 	await _play([[1, {"jump": true}], [8, {}], [1, {"attack": true}], [40, {}]], 50)
-	var no_aerial := samples.all(func(s): return s.state != &"air_attack" and s.state != &"attack")
+	var no_aerial := samples.any(func(s): return s.state == &"air_attack" and s.move == &"nair") 		and samples.all(func(s): return s.state != &"attack")
 	var m := _test_move(&"test_aerial", 60, [] as Array[HitboxData])
 	m.usable_on_ground = false
 	m.usable_in_air = true
@@ -493,7 +514,7 @@ func _case_air_attack_landing_lag() -> void:
 	var lag := samples.filter(func(s): return s.state == &"landing").size()
 	_check("Aerial plays in the air; landing during it uses the move's landing lag",
 		no_aerial and in_air and lag == m.landing_lag,
-		"no aerial without data %s, aerial played %s, landing lag %d (want %d)" % [no_aerial, in_air, lag, m.landing_lag])
+		"air attack is the neutral air %s, test aerial played %s, landing lag %d (want %d)" % [no_aerial, in_air, lag, m.landing_lag])
 
 
 func _case_determinism() -> void:
@@ -1433,3 +1454,357 @@ func _case_dummy_modes() -> void:
 	dummy.input = dummy_input
 	_check("Dummy modes: 'tech in place' techs its landing, 'hold shield' shields",
 		teched and shielding, "teched %s, shielding %s" % [teched, shielding])
+
+
+# --- Ground moveset (milestone 10) -----------------------------------------------------------
+
+## Plays `slot` straight from the moveset with no input (on the ground, or high
+## in the air). Returns {"active": {frame: highest damage}, "frames": move length}.
+func _move_profile(slot: StringName, in_air: bool) -> Dictionary:
+	var m := base_moveset.get_move(slot)
+	await _setup(0, -6)
+	if in_air:
+		fighter.respawn(Vector3(0, 12, 0))
+		fighter.facing = 1
+		await _frames(1)
+	fighter.start_move(m)
+	await _play([], m.total_frames + 3)
+	var active := {}
+	var count := 1  # frame 1 ran inside start_move, before the first sample
+	for s in samples:
+		if s.move == m.id:
+			count += 1
+			if not s.active_damage.is_empty():
+				active[s.frame] = s.active_damage.max()
+	return {"active": active, "frames": count}
+
+
+## [slot, first active frame, last active frame, highest damage, length,
+##  extra frame to check, highest damage on that frame]: Melee Falcon (SmashWiki).
+const GROUND_MOVES := [
+	[&"ftilt", 9, 11, 11.0, 29, 9, 11.0], [&"ftilt_up", 9, 11, 12.0, 29, 9, 12.0],
+	[&"ftilt_down", 9, 11, 11.0, 29, 9, 11.0], [&"utilt", 17, 21, 13.0, 39, 21, 13.0],
+	[&"dtilt", 10, 15, 12.0, 35, 15, 12.0], [&"dash_attack", 7, 16, 10.0, 39, 10, 7.0],
+	[&"fsmash", 18, 21, 20.0, 64, 18, 20.0], [&"fsmash_up", 18, 21, 21.0, 64, 18, 21.0],
+	[&"fsmash_down", 18, 21, 19.0, 64, 18, 19.0], [&"usmash", 21, 28, 14.0, 54, 27, 13.0],
+	[&"dsmash", 19, 32, 18.0, 49, 29, 16.0],
+]
+const AIR_MOVES := [
+	[&"nair", 7, 29, 7.0, 44, 7, 6.0], [&"fair", 14, 30, 18.0, 39, 17, 6.0],
+	[&"bair", 10, 17, 14.0, 35, 14, 8.0], [&"uair", 6, 13, 13.0, 33, 11, 12.0],
+	[&"dair", 16, 20, 16.0, 44, 16, 16.0],
+]
+
+
+func _check_profiles(name: String, table: Array, in_air: bool) -> void:
+	var bad := PackedStringArray()
+	for row in table:
+		var p := await _move_profile(row[0], in_air)
+		var frames: Array = p.active.keys()
+		frames.sort()
+		var top := 0.0
+		for f in frames:
+			top = maxf(top, p.active[f])
+		var ok: bool = not frames.is_empty() and frames[0] == row[1] and frames[-1] == row[2] \
+			and top == row[3] and p.frames == row[4] and p.active.get(row[5], -1.0) == row[6]
+		if not ok:
+			bad.append("%s: active %s-%s top %.0f, %d frames, frame %d %.0f%%" % [row[0],
+				frames[0] if frames.size() > 0 else -1, frames[-1] if frames.size() > 0 else -1, top, p.frames,
+				row[5], p.active.get(row[5], -1.0)])
+	_check(name, bad.is_empty(), "all match" if bad.is_empty() else "; ".join(bad))
+
+
+func _case_ground_move_data() -> void:
+	await _check_profiles("Ground moves play their Melee frames and damage (tilts, dash attack, smashes)",
+		GROUND_MOVES, false)
+
+
+func _started_from(steps: Array, frames := 40) -> Array:
+	await _setup(0, -6)
+	await _play(steps, frames)
+	return _started()
+
+
+func _case_ftilt_angles() -> void:
+	var up := await _started_from([[1, {"x": 0.6, "y": 0.4, "attack": true}], [40, {}]])
+	var mid := await _started_from([[1, {"x": 0.6, "attack": true}], [40, {}]])
+	var down := await _started_from([[1, {"x": 0.6, "y": -0.4, "attack": true}], [40, {}]])
+	var back := await _started_from([[1, {"x": -0.6, "attack": true}], [40, {}]])
+	var turned := fighter.facing == -1
+	var ut := await _started_from([[1, {"x": 0.2, "y": 0.6, "attack": true}], [40, {}]])
+	var dt := await _started_from([[1, {"y": -0.6, "attack": true}], [40, {}]])
+	_check("Tilts: angled forward tilt picks up / mid / down; back tilt turns around; up and down tilt",
+		up == [&"ftilt_up"] and mid == [&"ftilt"] and down == [&"ftilt_down"] and back == [&"ftilt"] and turned
+			and ut == [&"utilt"] and dt == [&"dtilt"],
+		"up %s, mid %s, down %s, back %s (turned %s), up tilt %s, down tilt %s" % [up, mid, down, back, turned, ut, dt])
+
+
+func _case_smash_window() -> void:
+	var w := world.rules.smash_input_window
+	var inside := await _started_from([[w - 1, {"x": 1.0}], [1, {"x": 1.0, "attack": true}], [70, {}]], 80)
+	var late := await _started_from([[w, {"x": 1.0}], [1, {"x": 1.0, "attack": true}], [70, {}]], 80)
+	var slow := await _started_from([[1, {"x": 0.3}], [1, {"x": 0.5}], [1, {"x": 0.7}], [1, {"x": 0.9, "attack": true}], [40, {}]])
+	var up := await _started_from([[1, {"y": 1.0, "attack": true}], [60, {}]], 60)
+	var down := await _started_from([[w - 1, {"y": -1.0}], [1, {"y": -1.0, "attack": true}], [60, {}]], 60)
+	_check("Smash input: a flick within %d frames of the press smashes; later or slow = not a smash" % w,
+		inside == [&"fsmash"] and late == [&"dash_attack"] and slow == [&"ftilt"] and up == [&"usmash"]
+			and down == [&"dsmash"],
+		"flick + A on its last window frame %s, one frame late %s, slow tilt %s, up %s, down %s"
+			% [inside, late, slow, up, down])
+
+
+func _case_smash_charge() -> void:
+	var r := world.rules
+	var m := base_moveset.get_move(&"fsmash")
+	await _setup(0, 1.2)
+	await _play([[1, {"x": 1.0, "attack": true}], [40, {}]], 41)
+	var plain := dummy.percent
+	await _setup(0, 1.2)
+	await _play([[1, {"x": 1.0, "attack": true}], [100, {"attack": true}], [30, {}]], 131)
+	var held := samples.filter(func(s): return s.move == &"fsmash" and s.frame == m.charge_frame).size()
+	var want := 20.0 * r.smash_charge_mult
+	_check("Smash charge: holding attack pauses at the charge frame up to 60 frames; full charge = x1.3671 damage",
+		_near(plain, 20.0) and held == 1 + r.smash_charge_frames and _near(dummy.percent, want),
+		"uncharged %.2f%%, %d frames on the charge frame (want %d), charged %.3f%% (want %.3f)"
+			% [plain, held, 1 + r.smash_charge_frames, dummy.percent, want])
+
+
+func _case_dash_attack() -> void:
+	var run := await _started_from([[30, {"x": 1.0}], [1, {"x": 1.0, "attack": true}], [45, {}]], 76)
+	var was_run: bool = samples[29].state == &"run"
+	var i := _first_index(&"dash_attack")
+	var slid: float = samples[i + 10].pos.x - samples[i].pos.x if i >= 0 else 0.0
+	_check("Dash attack from a run, carrying the run's momentum", was_run and run == [&"dash_attack"] and slid > 0.5,
+		"from %s: %s, slid %.2f m in 10 frames" % [samples[29].state, run, slid])
+
+
+func _case_cstick_ground() -> void:
+	var r := world.rules
+	var fwd := await _started_from([[1, {"cx": 1.0}], [70, {}]], 70)
+	var back := await _started_from([[1, {"cx": -1.0}], [70, {}]], 70)
+	var turned := fighter.facing == -1
+	var up := await _started_from([[1, {"cy": 1.0}], [60, {}]], 60)
+	var down := await _started_from([[1, {"cy": -1.0}], [60, {}]], 60)
+	var m := base_moveset.get_move(&"fsmash")
+	await _started_from([[1, {"cx": 1.0}], [90, {}]], 90)
+	var no_charge := samples.filter(func(s): return s.move == &"fsmash" and s.frame == m.charge_frame).size()
+	await _started_from([[1, {"cx": 1.0, "attack": true}], [90, {"attack": true}]], 90)
+	var charged := samples.filter(func(s): return s.move == &"fsmash" and s.frame == m.charge_frame).size()
+	_check("C-stick on the ground: smash that way (back turns around); charges only while attack is held",
+		fwd == [&"fsmash"] and back == [&"fsmash"] and turned and up == [&"usmash"] and down == [&"dsmash"]
+			and no_charge == 1 and charged == 1 + r.smash_charge_frames,
+		"forward %s, back %s (turned %s), up %s, down %s, frames on charge frame %d / held %d"
+			% [fwd, back, turned, up, down, no_charge, charged])
+
+
+func _case_jumpsquat_usmash() -> void:
+	var got := await _started_from([[1, {"jump": true}], [1, {"attack": true}], [60, {}]], 60)
+	var never_air := samples.all(func(s): return s.state != &"airborne")
+	_check("Attack during jumpsquat = up smash (jump cancel)", got == [&"usmash"] and never_air,
+		"moves %s, stayed grounded %s" % [got, never_air])
+
+
+# --- Aerials (milestone 11) ---------------------------------------------------------------------
+
+func _case_aerial_data() -> void:
+	await _check_profiles("Aerials play their Melee frames and damage", AIR_MOVES, true)
+
+
+func _case_aerial_selection() -> void:
+	var got := []
+	for stick in [{}, {"x": 1.0}, {"x": -1.0}, {"y": 1.0}, {"y": -1.0}, {"cx": 1.0}, {"cx": -1.0}, {"cy": 1.0}, {"cy": -1.0}]:
+		var press: Dictionary = stick.duplicate()
+		if not (press.has("cx") or press.has("cy")):
+			press["attack"] = true
+		var moves := await _started_from([[12, {"jump": true}], [1, press], [40, {}]], 53)
+		got.append(moves[0] if moves.size() > 0 else &"-")
+	_check("Aerial picked by stick (and C-stick) relative to facing",
+		got == [&"nair", &"fair", &"bair", &"uair", &"dair", &"fair", &"bair", &"uair", &"dair"], "%s" % [got])
+
+
+## Player and dummy both falling from the same height, dummy `dx` m ahead and `dy` m off.
+func _air_duel(dx: float, dy: float, percent: float) -> void:
+	await _setup(0, -6)
+	fighter.respawn(Vector3(0, 10, 0))
+	fighter.facing = 1
+	dummy.respawn(Vector3(dx, 10 + dy, 0))
+	dummy.facing = -1
+	dummy.percent = percent
+	await _frames(1)
+
+
+func _case_fair_sweetspot() -> void:
+	var r := world.rules
+	var m := base_moveset.get_move(&"fair")
+	var clean: HitboxData = m.hitboxes[0]
+	await _air_duel(0.9, 0.0, 50.0)
+	fighter.start_move(m)
+	await _play([], 30)
+	var h1 := dummy.last_hit.duplicate()
+	await _air_duel(0.9, 0.0, 50.0)
+	fighter.start_move(m)
+	dummy.intangible_frames = clean.end  # untouchable through the clean frames
+	await _play([], 30)
+	var h2 := dummy.last_hit.duplicate()
+	var late: HitboxData = m.hitboxes.filter(func(h): return h.start > clean.end)[0]
+	var kb1 := Knockback.knockback(r, 50.0 + clean.damage, clean.damage, dummy.stats.weight, clean.knockback_growth, clean.base_knockback, 0.0)
+	var kb2 := Knockback.knockback(r, 50.0 + late.damage, late.damage, dummy.stats.weight, late.knockback_growth, late.base_knockback, 0.0)
+	_check("Forward air: clean knee (frames 14-16, 18%, 32 deg, electric hitlag) far stronger than the late hit",
+		h1.get("move_frame", 0) == 14 and _near(h1.get("kb", 0.0), kb1) and _near(h1.get("launch_angle", -1.0), 32.0)
+			and h1.get("hitlag", 0) == Knockback.hitlag(r, 18.0, 1.5) and h2.get("move_frame", 0) == late.start
+			and _near(h2.get("kb", 0.0), kb2) and kb1 > kb2 * 1.5,
+		"clean frame %d KB %.2f (want %.2f) at %.0f deg, hitlag %d; late frame %d KB %.2f (want %.2f)"
+			% [h1.get("move_frame", 0), h1.get("kb", 0.0), kb1, h1.get("launch_angle", -1.0), h1.get("hitlag", 0),
+				h2.get("move_frame", 0), h2.get("kb", 0.0), kb2])
+
+
+func _case_dair_spike() -> void:
+	await _air_duel(0.3, -1.0, 30.0)
+	fighter.start_move(base_moveset.get_move(&"dair"))
+	await _play([], 30)
+	var down: bool = samples.any(func(s): return s.dummy_launch.y < 0.0)
+	var angle: float = dummy.last_hit.get("launch_angle", 0.0)
+	_check("Down air spikes an airborne dummy straight down", down and angle >= 260.0 and angle <= 300.0,
+		"launched down %s at %.0f deg" % [down, angle])
+
+
+func _case_aerial_landing_lag() -> void:
+	var st := fighter.stats
+	var m := base_moveset.get_move(&"fair")
+	await _setup(0, -6)
+	await _play([[1, {"jump": true}], [60, {}]], 60)
+	var land := -1
+	for i in samples.size():
+		if samples[i].state == &"landing":
+			land = i + 1  # tick
+			break
+	# Short-hop fair right away: lands mid-move -> the fair's landing lag.
+	await _setup(0, -6)
+	await _play([[1, {"jump": true}], [4, {}], [1, {"x": 1.0, "attack": true}], [60, {}]], 70)
+	var lag_full := samples.filter(func(s): return s.state == &"landing").size()
+	var frame_full: int = 0
+	for i in range(1, samples.size()):
+		if samples[i].state == &"landing" and samples[i - 1].move == &"fair":
+			frame_full = samples[i - 1].frame + 1
+	# Fair 3 frames before landing: lands in the opening autocancel -> normal landing lag.
+	await _setup(0, -6)
+	await _play([[1, {"jump": true}], [land - 5, {}], [1, {"x": 1.0, "attack": true}], [40, {}]], land + 40)
+	var lag_ac := samples.filter(func(s): return s.state == &"landing").size()
+	_check("Aerial landing lag: short-hop fair lands with its (L-cancel-halved) lag, autocancel = normal lag",
+		lag_full == m.landing_lag and frame_full > m.autocancel_before and frame_full < m.autocancel_from
+			and lag_ac == st.landing_lag,
+		"short hop landed tick %d; fair landed on frame %d with %d lag (want %d); autocancelled %d (want %d)"
+			% [land, frame_full, lag_full, m.landing_lag, lag_ac, st.landing_lag])
+
+
+# --- Specials (milestone 12) ----------------------------------------------------------------
+
+func _case_up_special_ledge() -> void:
+	await _setup(0, -6)
+	fighter.respawn(Vector3(8.6, -5.0, 0))
+	fighter.facing = -1
+	await _play([[1, {"special": true, "y": 1.0}], [100, {"y": 1.0}]], 100)
+	var used: bool = samples[0].move == &"special_up"
+	var grabbed := samples.any(func(s): return s.state == &"ledge_hang")
+	_check("Up special from below the stage reaches and grabs the ledge", used and grabbed,
+		"started %s, grabbed the ledge %s (lowest %.2f m)" % [samples[0].move, grabbed,
+			samples.map(func(s): return s.pos.y).min()])
+
+
+func _travel_angle(stick: Vector2) -> float:
+	var m := base_moveset.get_move(&"special_up")
+	await _setup(0, -6)
+	fighter.respawn(Vector3(0, 8, 0))
+	fighter.facing = 1
+	await _frames(1)
+	await _play([[1, {"special": true, "y": 1.0}], [99, {"x": stick.x, "y": stick.y}]], 100)
+	var t := samples.filter(func(s): return s.move == &"special_up" and s.frame >= m.travel_start and s.frame <= m.travel_end)
+	if t.size() < 2:
+		return 999.0
+	var d: Vector3 = t[-1].pos - t[0].pos
+	return rad_to_deg(atan2(d.y, d.x))
+
+
+func _case_up_special_angles() -> void:
+	var got := []
+	var want := [90.0, 0.0, 45.0, 180.0, 90.0]
+	var ok := true
+	var sticks := [Vector2(0, 1), Vector2(1, 0), Vector2(0.7071, 0.7071), Vector2(-1, 0), Vector2.ZERO]
+	for i in sticks.size():
+		var a := await _travel_angle(sticks[i])
+		got.append(snappedf(a, 0.1))
+		ok = ok and absf(angle_difference(deg_to_rad(a), deg_to_rad(want[i]))) < deg_to_rad(1.0)
+	_check("Up special travels in the stick direction at the end of startup (neutral = up)", ok,
+		"up / right / diagonal / left / neutral -> %s deg" % [got])
+
+
+func _case_helpless() -> void:
+	var m := base_moveset.get_move(&"special_up")
+	await _setup(0, -6)
+	fighter.respawn(Vector3(0, 9, 0))  # clear of the top platform (5.4 m) during startup
+	await _frames(1)
+	var mash := [[1, {"special": true, "y": 1.0}], [m.total_frames + 1, {"y": 1.0}]]
+	for i in 120:
+		mash.append([1, {"jump": true, "attack": true, "special": true, "dodge": true}])
+		mash.append([1, {}])
+	await _play(mash, 300)
+	var first := -1
+	for i in samples.size():
+		if samples[i].state == &"helpless":
+			first = i
+			break
+	var stayed := true
+	var landed_at := -1
+	for i in range(maxi(first, 0), samples.size()):
+		if samples[i].state != &"helpless":
+			landed_at = i
+			break
+	stayed = first >= 0 and landed_at > first and samples[landed_at].state == &"landing"
+	var lag := samples.filter(func(s): return s.state == &"landing").size()
+	# Helpless near a ledge still grabs it.
+	await _setup(0, -6)
+	fighter.respawn(Vector3(8.5, -0.9, 0))
+	fighter.facing = -1
+	fighter.change_state(&"helpless")
+	await _play([], 20)
+	var ledge := samples.any(func(s): return s.state == &"ledge_hang")
+	_check("Helpless after the up special: no actions until landing, its landing lag, can grab a ledge",
+		stayed and lag == m.helpless_landing_lag and ledge,
+		"helpless until landing %s, landing lag %d (want %d), grabs ledge %s" % [stayed, lag, m.helpless_landing_lag, ledge])
+
+
+func _case_neutral_special() -> void:
+	var r := world.rules
+	var m := base_moveset.get_move(&"special_neutral")
+	var h0: HitboxData = m.hitboxes[0]
+	await _setup(0, 1.4)
+	await _play([[1, {"special": true}], [m.total_frames + 5, {}]], m.total_frames + 6)
+	var h := dummy.last_hit
+	var kb := Knockback.knockback(r, h0.damage, h0.damage, dummy.stats.weight, h0.knockback_growth, h0.base_knockback, 0.0)
+	_check("Neutral special: hits on frame 52 with its data (27%, 361, BK 30, KBG 102)",
+		hits.size() == 1 and h.get("move", &"") == &"special_neutral" and h.get("move_frame", 0) == 52
+			and _near(dummy.percent, h0.damage) and _near(h.get("kb", 0.0), kb),
+		"%d hits, %s frame %d, percent %.0f, KB %.2f (want %.2f)" % [hits.size(), h.get("move", &""),
+			h.get("move_frame", 0), dummy.percent, h.get("kb", 0.0), kb])
+
+
+func _case_neutral_special_reverse() -> void:
+	await _setup(0, -1.4, 1, 1)
+	await _play([[1, {"special": true}], [3, {}], [1, {"x": -1.0}], [100, {}]], 105)
+	var flipped := fighter.facing == -1
+	var hit: bool = hits.size() == 1 and hits[0].move == &"special_neutral"
+	await _setup(0, -1.4, 1, 1)
+	await _play([[1, {"special": true}], [30, {}], [1, {"x": -1.0}], [80, {}]], 112)
+	var late := fighter.facing == 1 and hits.is_empty()
+	_check("Neutral special turns around on an early back input (and hits behind); a late one doesn't",
+		flipped and hit and late, "flipped %s and hit behind %s, late input ignored %s" % [flipped, hit, late])
+
+
+func _case_neutral_special_air() -> void:
+	var ground := base_moveset.get_move(&"special_neutral")
+	var air := base_moveset.get_move(&"special_neutral_air")
+	var got := await _started_from([[12, {"jump": true}], [1, {"special": true}], [40, {}]], 53)
+	_check("Neutral special in the air uses its own data (BK 40, bigger hitboxes)",
+		got == [&"special_neutral_air"] and air.hitboxes[0].base_knockback == 40.0
+			and ground.hitboxes[0].base_knockback == 30.0 and air.hitboxes[0].radius > ground.hitboxes[0].radius,
+		"moves %s, BK air %.0f / ground %.0f" % [got, air.hitboxes[0].base_knockback, ground.hitboxes[0].base_knockback])

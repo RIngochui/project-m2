@@ -85,4 +85,7 @@ standing dummy, percent and weight, Melee knockback/hitstun/decay/tumble
 (`combat/knockback.gd`, constants in `CombatRules`), hitlag, DI. CombatWorld
 ticks fighters in `fighter_id` order. Jab 1/2/3 (Melee toggle rule) and
 rapid, teching and getups, shieldstun/pushback/pokes/break, grab, pummel,
-throws. Next: tilts, dash attack, smashes, aerials, specials.
+throws, tilts, dash attack, chargeable smashes, C-stick, 5 aerials
+(L-cancelled landing lag, autocancel), up special (charge-and-dash
+recovery) and neutral special. Next: blast-zone KO effect, training room,
+then the combat playtest; side and down specials after it.

@@ -1,0 +1,65 @@
+[gd_resource type="Resource" script_class="MoveData" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://combat/hitbox_data.gd" id="1_hit"]
+[ext_resource type="Script" path="res://combat/move_data.gd" id="2_move"]
+[ext_resource type="Script" path="res://combat/move_motion.gd" id="3_motion"]
+
+[sub_resource type="Resource" id="H0"]
+script = ExtResource("1_hit")
+start = 16
+end = 20
+offset = Vector2(2.0, -1.0)
+radius = 6.6402
+damage = 16.0
+angle = 270
+base_knockback = 40.0
+knockback_growth = 100.0
+fixed_knockback = 0.0
+shield_damage = 0.0
+hitlag_mult = 1.0
+group = 0
+priority = 0
+
+[sub_resource type="Resource" id="H1"]
+script = ExtResource("1_hit")
+start = 16
+end = 20
+offset = Vector2(1.0, 1.5)
+radius = 5.859
+damage = 16.0
+angle = 270
+base_knockback = 40.0
+knockback_growth = 100.0
+fixed_knockback = 0.0
+shield_damage = 0.0
+hitlag_mult = 1.0
+group = 0
+priority = 1
+
+[sub_resource type="Resource" id="H2"]
+script = ExtResource("1_hit")
+start = 16
+end = 20
+offset = Vector2(0.0, 4.0)
+radius = 5.4684
+damage = 16.0
+angle = 290
+base_knockback = 40.0
+knockback_growth = 100.0
+fixed_knockback = 0.0
+shield_damage = 0.0
+hitlag_mult = 1.0
+group = 0
+priority = 2
+
+[resource]
+script = ExtResource("2_move")
+id = &"dair"
+total_frames = 44
+hitboxes = Array[ExtResource("1_hit")]([SubResource("H0"), SubResource("H1"), SubResource("H2")])
+usable_on_ground = false
+usable_in_air = true
+iasa = 38
+landing_lag = 12
+autocancel_before = 3
+autocancel_from = 36

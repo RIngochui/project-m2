@@ -207,8 +207,11 @@ func _overlay_text() -> String:
 	if f.hitlag_frames > 0:
 		paused = "   hitlag %d%s" % [f.hitlag_frames, paused]
 	if f.is_attacking():
-		lines.append("%s %s  frame %d/%d%s" % [String(f.state).to_upper(), f.current_move.id, f.state_frame,
-				f.current_move.total_frames, paused])
+		var charge := ""
+		if f.current_move.charge_frame > 0:
+			charge = "   charge %d/%d (x%.3f)" % [f.charge_frames(), f.rules.smash_charge_frames, f.damage_scale()]
+		lines.append("%s %s  frame %d/%d%s%s" % [String(f.state).to_upper(), f.current_move.id, f.state_frame,
+				f.current_move.total_frames, charge, paused])
 	else:
 		lines.append("%s  frame %d%s" % [String(f.state).to_upper(), f.state_frame, paused])
 	var cont := f.continue_frames_left()
@@ -245,6 +248,9 @@ func _overlay_text() -> String:
 	lines.append("In shield: down = spot dodge, tap left/right = roll, Space = jump out")
 	lines.append("Attack J / A button: tap = jab, again = jab 2, mash a 3rd tap = rapid kicks,")
 	lines.append("    let jab 1 and jab 2 finish before each tap = knee (jab 3); tap again after the knee = rapid")
+	lines.append("    tilt + J = tilts (forward tilt angles with up/down), flick + J = smash (hold J to charge), J in jumpsquat = up smash")
+	lines.append("    in the air: J + direction = aerials. C-stick (right stick / T F G H / numpad 8 4 2 6) = smash or aerial")
+	lines.append("Special K / X: neutral = wind-up punch (back early to turn it), up = flame dash recovery (aim with the stick)")
 	lines.append("Grab L / RB, or attack while shielding. Holding: attack = pummel, stick = throw, grab = hold action")
 	lines.append("Got hit: hold the stick on the last hitlag frame to DI. Tumbling: shield just before landing = tech")
 	lines.append("Lying: up = stand, left/right = roll, attack = getup attack   F5 dummy mode   F6 dummy +%.0f%%" % DUMMY_PERCENT_STEP)

@@ -145,6 +145,13 @@ extends Resource
 @export var walk_threshold := 0.25
 @export var run_hold_threshold := 0.6
 
+@export_group("Attacks")
+## Stick y (up or down) past this angles a forward tilt or forward smash.
+## Placeholder: SmashWiki doesn't give Melee's angle threshold.
+@export var angled_stick := 0.3
+## Air drift while helpless, as a fraction of normal air drift.
+@export var helpless_drift_mult := 0.6
+
 @export_group("Weight")
 ## Weight in Melee's knockback formula: heavier = less knockback. Melee
 ## Captain Falcon is 104 (the design reference). Melee weights run from about 55 to 117.

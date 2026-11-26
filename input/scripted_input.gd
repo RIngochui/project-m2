@@ -4,6 +4,7 @@ extends InputSource
 ## base for recording / replaying inputs while tuning.
 ##
 ## Script format: an array of [frames, {"x": float, "y": float, "jump": bool, "dodge": bool}]
+## ("attack", "special", "grab" too; "cx" / "cy" are the C-stick).
 ## Each step holds those inputs for that many frames. Missing keys = neutral / released.
 ## "jump2" / "dodge2" are a second physical button for the same action (like
 ## L and R): pressing one while the other is held still counts as a press.
@@ -46,6 +47,10 @@ func _advance() -> void:
 func _read_stick() -> Vector2:
 	_advance()
 	return Vector2(_current.get("x", 0.0), _current.get("y", 0.0))
+
+
+func _read_cstick() -> Vector2:
+	return Vector2(_current.get("cx", 0.0), _current.get("cy", 0.0))
 
 
 func _read_buttons() -> int:

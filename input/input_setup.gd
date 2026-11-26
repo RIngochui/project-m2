@@ -18,6 +18,11 @@ const ACTIONS := {
 	"attack":   {"keys": [KEY_J], "buttons": [JOY_BUTTON_A]},
 	"special":  {"keys": [KEY_K], "buttons": [JOY_BUTTON_X]},
 	"grab":     {"keys": [KEY_L], "buttons": [JOY_BUTTON_RIGHT_SHOULDER]},
+	# C-stick: right stick, or T F G H / numpad 8 4 2 6 on a keyboard.
+	"cstick_left":  {"keys": [KEY_F, KEY_KP_4], "axis": [JOY_AXIS_RIGHT_X, -1.0]},
+	"cstick_right": {"keys": [KEY_H, KEY_KP_6], "axis": [JOY_AXIS_RIGHT_X, 1.0]},
+	"cstick_up":    {"keys": [KEY_T, KEY_KP_8], "axis": [JOY_AXIS_RIGHT_Y, -1.0]},
+	"cstick_down":  {"keys": [KEY_G, KEY_KP_2], "axis": [JOY_AXIS_RIGHT_Y, 1.0]},
 	# Keyboard only: hold to walk instead of dash (a keyboard can't tilt a stick).
 	"walk_mod": {"keys": [KEY_CTRL], "buttons": []},
 	# Debug

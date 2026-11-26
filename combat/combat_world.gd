@@ -195,6 +195,8 @@ func _first_hit(attacker: Fighter, target: Fighter, boxes: Array[HitboxData], sh
 func _apply(attacker: Fighter, target: Fighter, h: HitboxData, move_id: StringName, move_frame: int) -> void:
 	var shielded := target.is_shielding() and attacker.hitbox_shape(h).overlaps(target.shield_shape())
 	attacker.mark_hit(target.fighter_id, h.group)
+	# Damage dealt, after smash charge. Knockback, hitlag and shield effects use it.
+	var dmg := h.damage * attacker.damage_scale()
 	var rec := {
 		"tick": tick,
 		"attacker": attacker.fighter_id,
@@ -202,27 +204,27 @@ func _apply(attacker: Fighter, target: Fighter, h: HitboxData, move_id: StringNa
 		"move_frame": move_frame,
 		"priority": h.priority,
 		"group": h.group,
-		"damage": h.damage,
+		"damage": dmg,
 		"shielded": shielded,
-		"hitlag": Knockback.hitlag(rules, h.damage, h.hitlag_mult),
+		"hitlag": Knockback.hitlag(rules, dmg, h.hitlag_mult),
 	}
 	if target.grabbed_by == attacker:
 		# Pummel: damage and hitlag only, the target stays held.
-		target.percent = minf(target.percent + h.damage, rules.max_percent)
+		target.percent = minf(target.percent + dmg, rules.max_percent)
 		target.last_hit = rec
 		target.start_hitlag(rec.hitlag)
 	elif shielded:
-		target.damage_shield((h.damage + h.shield_damage) * rules.shield_damage_mult)
+		target.damage_shield((dmg + h.shield_damage) * rules.shield_damage_mult)
 		target.last_hit = rec
-		target.take_shield_hit(h.damage, attacker.global_position.x, rec.hitlag)
+		target.take_shield_hit(dmg, attacker.global_position.x, rec.hitlag)
 		if attacker.is_grounded():
 			var away := 1.0 if attacker.global_position.x >= target.global_position.x else -1.0
-			attacker.vel.x = away * (h.damage * rules.attacker_push_mult + rules.attacker_push_add)
+			attacker.vel.x = away * (dmg * rules.attacker_push_mult + rules.attacker_push_add)
 	else:
 		# Melee: percent in the formula = floored percent before the hit + damage.
-		var p := floorf(target.percent) + h.damage
-		target.percent = minf(target.percent + h.damage, rules.max_percent)
-		var kb := Knockback.knockback(rules, p, h.damage, target.stats.weight,
+		var p := floorf(target.percent) + dmg
+		target.percent = minf(target.percent + dmg, rules.max_percent)
+		var kb := Knockback.knockback(rules, p, dmg, target.stats.weight,
 				h.knockback_growth, h.base_knockback, h.fixed_knockback)
 		var angle := Knockback.launch_angle(rules, h.angle, kb, target.is_grounded())
 		rec.kb = kb
@@ -231,7 +233,7 @@ func _apply(attacker: Fighter, target: Fighter, h: HitboxData, move_id: StringNa
 		rec.launch_angle = Knockback.world_angle(angle, attacker.facing)  # replaced after DI
 		rec.di = 0.0
 		target.last_hit = rec
-		target.take_hit(kb, angle, attacker.facing, rec.hitlag, h.damage)
-	attacker.start_hitlag(Knockback.hitlag(rules, h.damage))
+		target.take_hit(kb, angle, attacker.facing, rec.hitlag, dmg)
+	attacker.start_hitlag(Knockback.hitlag(rules, dmg))
 	target.hits_taken += 1
 	hit_landed.emit(attacker, target, h, shielded)

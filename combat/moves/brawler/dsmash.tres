@@ -1,0 +1,77 @@
+[gd_resource type="Resource" script_class="MoveData" load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://combat/hitbox_data.gd" id="1_hit"]
+[ext_resource type="Script" path="res://combat/move_data.gd" id="2_move"]
+[ext_resource type="Script" path="res://combat/move_motion.gd" id="3_motion"]
+
+[sub_resource type="Resource" id="A0"]
+script = ExtResource("1_hit")
+start = 19
+end = 22
+offset = Vector2(11.0, 3.0)
+radius = 3.906
+damage = 18.0
+angle = 361
+base_knockback = 30.0
+knockback_growth = 100.0
+fixed_knockback = 0.0
+shield_damage = 0.0
+hitlag_mult = 1.0
+group = 0
+priority = 0
+
+[sub_resource type="Resource" id="A1"]
+script = ExtResource("1_hit")
+start = 19
+end = 22
+offset = Vector2(7.0, 3.5)
+radius = 3.906
+damage = 18.0
+angle = 361
+base_knockback = 30.0
+knockback_growth = 100.0
+fixed_knockback = 0.0
+shield_damage = 0.0
+hitlag_mult = 1.0
+group = 0
+priority = 1
+
+[sub_resource type="Resource" id="B0"]
+script = ExtResource("1_hit")
+start = 29
+end = 32
+offset = Vector2(-11.0, 3.0)
+radius = 3.5154
+damage = 16.0
+angle = 361
+base_knockback = 20.0
+knockback_growth = 100.0
+fixed_knockback = 0.0
+shield_damage = 0.0
+hitlag_mult = 1.0
+group = 1
+priority = 0
+
+[sub_resource type="Resource" id="B1"]
+script = ExtResource("1_hit")
+start = 29
+end = 32
+offset = Vector2(-7.0, 3.5)
+radius = 3.5154
+damage = 16.0
+angle = 361
+base_knockback = 20.0
+knockback_growth = 100.0
+fixed_knockback = 0.0
+shield_damage = 0.0
+hitlag_mult = 1.0
+group = 1
+priority = 1
+
+[resource]
+script = ExtResource("2_move")
+id = &"dsmash"
+total_frames = 49
+hitboxes = Array[ExtResource("1_hit")]([SubResource("A0"), SubResource("A1"), SubResource("B0"), SubResource("B1")])
+iasa = 45
+charge_frame = 14

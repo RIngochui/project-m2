@@ -1,0 +1,155 @@
+[gd_resource type="Resource" script_class="MoveData" load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://combat/hitbox_data.gd" id="1_hit"]
+[ext_resource type="Script" path="res://combat/move_data.gd" id="2_move"]
+[ext_resource type="Script" path="res://combat/move_motion.gd" id="3_motion"]
+
+[sub_resource type="Resource" id="Flame0"]
+script = ExtResource("1_hit")
+start = 20
+end = 20
+offset = Vector2(0.0, 8.0)
+radius = 6.0
+damage = 2.0
+angle = 361
+base_knockback = 30.0
+knockback_growth = 0.0
+fixed_knockback = 0.0
+shield_damage = 0.0
+hitlag_mult = 1.0
+group = 0
+priority = 0
+
+[sub_resource type="Resource" id="Flame1"]
+script = ExtResource("1_hit")
+start = 22
+end = 22
+offset = Vector2(0.0, 8.0)
+radius = 6.0
+damage = 2.0
+angle = 361
+base_knockback = 30.0
+knockback_growth = 0.0
+fixed_knockback = 0.0
+shield_damage = 0.0
+hitlag_mult = 1.0
+group = 1
+priority = 0
+
+[sub_resource type="Resource" id="Flame2"]
+script = ExtResource("1_hit")
+start = 24
+end = 24
+offset = Vector2(0.0, 8.0)
+radius = 6.0
+damage = 2.0
+angle = 361
+base_knockback = 30.0
+knockback_growth = 0.0
+fixed_knockback = 0.0
+shield_damage = 0.0
+hitlag_mult = 1.0
+group = 2
+priority = 0
+
+[sub_resource type="Resource" id="Flame3"]
+script = ExtResource("1_hit")
+start = 26
+end = 26
+offset = Vector2(0.0, 8.0)
+radius = 6.0
+damage = 2.0
+angle = 361
+base_knockback = 30.0
+knockback_growth = 0.0
+fixed_knockback = 0.0
+shield_damage = 0.0
+hitlag_mult = 1.0
+group = 3
+priority = 0
+
+[sub_resource type="Resource" id="Flame4"]
+script = ExtResource("1_hit")
+start = 28
+end = 28
+offset = Vector2(0.0, 8.0)
+radius = 6.0
+damage = 2.0
+angle = 361
+base_knockback = 30.0
+knockback_growth = 0.0
+fixed_knockback = 0.0
+shield_damage = 0.0
+hitlag_mult = 1.0
+group = 4
+priority = 0
+
+[sub_resource type="Resource" id="Flame5"]
+script = ExtResource("1_hit")
+start = 30
+end = 30
+offset = Vector2(0.0, 8.0)
+radius = 6.0
+damage = 2.0
+angle = 361
+base_knockback = 30.0
+knockback_growth = 0.0
+fixed_knockback = 0.0
+shield_damage = 0.0
+hitlag_mult = 1.0
+group = 5
+priority = 0
+
+[sub_resource type="Resource" id="Flame6"]
+script = ExtResource("1_hit")
+start = 32
+end = 32
+offset = Vector2(0.0, 8.0)
+radius = 6.0
+damage = 2.0
+angle = 361
+base_knockback = 30.0
+knockback_growth = 0.0
+fixed_knockback = 0.0
+shield_damage = 0.0
+hitlag_mult = 1.0
+group = 6
+priority = 0
+
+[sub_resource type="Resource" id="Travel"]
+script = ExtResource("1_hit")
+start = 43
+end = 72
+offset = Vector2(0.0, 8.0)
+radius = 3.999744
+damage = 14.0
+angle = 361
+base_knockback = 60.0
+knockback_growth = 60.0
+fixed_knockback = 0.0
+shield_damage = 5.0
+hitlag_mult = 1.0
+group = 7
+priority = 0
+
+[sub_resource type="Resource" id="Startup"]
+script = ExtResource("3_motion")
+start = 1
+end = 42
+velocity = Vector2(0.0, -0.2)
+additive = false
+
+[resource]
+script = ExtResource("2_move")
+id = &"special_up"
+total_frames = 92
+hitboxes = Array[ExtResource("1_hit")]([SubResource("Flame0"), SubResource("Flame1"), SubResource("Flame2"), SubResource("Flame3"), SubResource("Flame4"), SubResource("Flame5"), SubResource("Flame6"), SubResource("Travel")])
+motion = Array[ExtResource("3_motion")]([SubResource("Startup")])
+usable_in_air = true
+landing_lag = 6
+travel_start = 43
+travel_end = 72
+travel_speed = 2.0
+ledge_grab_from = 43
+ends_helpless = true
+helpless_landing_lag = 3

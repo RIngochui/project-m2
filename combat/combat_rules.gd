@@ -40,6 +40,17 @@ extends Resource
 ## doesn't tumble) forces a getup instead of hitstun (jab reset). Melee: 7.
 @export var jab_reset_max_damage := 7.0
 
+@export_group("Smash attacks")
+## A flick of the stick within this many frames of the attack press (the press
+## frame included) makes a smash attack instead of a tilt. Melee: 3 (SmashWiki
+## Forward smash: "3-frame window" after tapping the stick).
+@export var smash_input_window := 3
+## Most frames a smash attack can be held at its charge frame. Melee: 60.
+@export var smash_charge_frames := 60
+## Damage multiplier at full charge, scaling linearly with the frames charged.
+## Melee: 1.3671.
+@export var smash_charge_mult := 1.3671
+
 @export_group("Grab")
 ## Hold length in frames = floor(grab_base_frames + grab_frames_per_percent * percent).
 ## Melee: 76 + 1.6p (no handicap).

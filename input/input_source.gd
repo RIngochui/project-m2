@@ -25,6 +25,8 @@ var tap_jump := false
 
 var tick := 0
 var _sticks: Array[Vector2] = []
+## C-stick history (+y = up), same deadzone as the main stick.
+var _csticks: Array[Vector2] = []
 var _buttons: Array[int] = []
 var _press_tick := {}
 var _consumed_tick := {}
@@ -44,13 +46,18 @@ func poll() -> void:
 	if s.length() < DEADZONE:
 		s = Vector2.ZERO
 	var held := _read_buttons()
+	var c := _read_cstick()
+	if c.length() < DEADZONE:
+		c = Vector2.ZERO
 	var extra := _read_presses()
 	var prev_held := _buttons[0] if not _buttons.is_empty() else 0
 	_sticks.push_front(s)
 	_buttons.push_front(held)
+	_csticks.push_front(c)
 	if _sticks.size() > HISTORY:
 		_sticks.pop_back()
 		_buttons.pop_back()
+		_csticks.pop_back()
 	for b in ALL_BUTTONS:
 		if ((held & b) and not (prev_held & b)) or (extra & b):
 			_press_tick[b] = tick
@@ -69,6 +76,12 @@ func _read_stick() -> Vector2:
 
 func _read_buttons() -> int:
 	return 0
+
+
+## Second stick (C-stick), +y = up. Read after the buttons and before
+## _read_presses(). Default: centered, so existing sources need no change.
+func _read_cstick() -> Vector2:
+	return Vector2.ZERO
 
 
 ## Buttons newly pressed this tick even though the logical button was already
@@ -128,13 +141,44 @@ func flick_y() -> int:
 	return _flick(1)
 
 
-func _flick(axis: int) -> int:
-	var now: float = stick(0)[axis]
-	var prev: float = stick(1)[axis]
+## The most recent flick along `axis` (0 = x, 1 = y) within the last `window`
+## frames, this one included: -1, 1, or 0. Melee smash attacks accept the
+## attack press a few frames after the flick.
+func flicked_within(axis: int, window: int) -> int:
+	for ago in mini(window, HISTORY - SMASH_WINDOW - 1):
+		var f := _flick(axis, ago)
+		if f != 0:
+			return f
+	return 0
+
+
+## C-stick position, +y = up.
+func cstick(frames_ago := 0) -> Vector2:
+	if frames_ago < _csticks.size():
+		return _csticks[frames_ago]
+	return Vector2.ZERO
+
+
+## Melee C-stick: a press in a direction on the frame the C-stick is pushed
+## past SMASH_THRESHOLD (from inside it). Returns the main axis as (+-1, 0) or
+## (0, +-1), or ZERO on other frames.
+func cstick_press() -> Vector2i:
+	var now := cstick(0)
+	var prev := cstick(1)
+	if now.length() < SMASH_THRESHOLD or prev.length() >= SMASH_THRESHOLD:
+		return Vector2i.ZERO
+	if absf(now.x) >= absf(now.y):
+		return Vector2i(int(signf(now.x)), 0)
+	return Vector2i(0, int(signf(now.y)))
+
+
+func _flick(axis: int, ago := 0) -> int:
+	var now: float = stick(ago)[axis]
+	var prev: float = stick(ago + 1)[axis]
 	if absf(now) < SMASH_THRESHOLD or (absf(prev) >= SMASH_THRESHOLD and signf(prev) == signf(now)):
 		return 0
 	for i in range(1, SMASH_WINDOW + 1):
-		var past: float = stick(i)[axis]
+		var past: float = stick(ago + i)[axis]
 		if absf(past) <= SMASH_START_MAX or signf(past) != signf(now):
 			return int(signf(now))
 	return 0

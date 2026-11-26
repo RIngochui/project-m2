@@ -153,6 +153,9 @@ Nintendo move or character. Frame data lives in move resources, not here.
 - **Controller layout by position, like Melee:** right (B) and top (Y) jump,
   left (X) special, bottom (A) attack, L/R triggers and LB shield and
   airdodge, RB grab (Melee's Z). Keyboard: Shift/O shield, L grab.
+- **C-stick:** right stick (keyboard T F G H or numpad 8 4 2 6). Smash on
+  the ground (charges while A or Z is held), aerial in the air.
+- **Smash input:** a flick within 3 frames before or on the attack press.
 - Each physical button counts on its own: holding R and pressing L is a new
   dodge press, so Melee-style wavedash out of shield works.
 - **Input recorder** (test room): F2 starts and stops recording, F3 replays

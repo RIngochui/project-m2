@@ -36,6 +36,33 @@ extends Resource
 @export var intangible_start := 1
 @export var intangible_end := 0
 
+@export_group("Charge, landing, reverse")
+## Smash attacks: while attack is held (or attack / grab with a C-stick smash)
+## the move waits on this frame, up to CombatRules.smash_charge_frames, and its
+## damage grows by up to CombatRules.smash_charge_mult. 0 = can't charge.
+@export var charge_frame := 0
+## Aerials: landing on frames 1..autocancel_before, or from autocancel_from on,
+## autocancels (normal landing lag instead of landing_lag). 0 = no window.
+@export var autocancel_before := 0
+@export var autocancel_from := 0
+## A backward stick on frames 1..reverse_window_end turns the move around
+## (once). 0 = can't reverse.
+@export var reverse_window_end := 0
+
+@export_group("Travel (up special)")
+## On move frame travel_start the stick picks a direction (any angle; neutral
+## = straight up) and the fighter flies that way at travel_speed units/frame
+## until travel_end. 0 = no travel.
+@export var travel_start := 0
+@export var travel_end := 0
+@export var travel_speed := 0.0
+## The fighter can grab a ledge from this move frame on, even while rising. 0 = never.
+@export var ledge_grab_from := 0
+## After the move ends in the air: helpless (special fall) until landing.
+@export var ends_helpless := false
+## Landing lag when landing from that helpless fall.
+@export var helpless_landing_lag := 10
+
 @export_group("Throw")
 ## Throws only: the move frame the held fighter is launched with throw_hit.
 @export var throw_release_frame := 0

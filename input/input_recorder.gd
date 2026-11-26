@@ -4,14 +4,16 @@ extends InputSource
 ## `recording` is on it also logs every tick (stick, held buttons, extra
 ## presses) so ReplayInput can play it back frame for frame.
 ##
-## File format (JSON), version 2:
-##   {"version": 2, "start": {"x", "y", "facing", "others": [...]}, "tap_jump": bool,
-##    "frames": [[stick_x, stick_y, held_bits, extra_press_bits], ...]}
+## File format (JSON), version 3:
+##   {"version": 3, "start": {"x", "y", "facing", "others": [...]}, "tap_jump": bool,
+##    "frames": [[stick_x, stick_y, held_bits, extra_press_bits, cstick_x, cstick_y], ...]}
+## The two C-stick values are new in version 3; older frames (4 values) replay
+## with a centered C-stick.
 ## "others" (new in version 2) holds the starting state of every other fighter
 ## in the room: {"id", "x", "y", "facing", "percent"}. Version 1 files (no
 ## "others") still load.
 
-const VERSION := 2
+const VERSION := 3
 const MIN_VERSION := 1
 const DIR := "user://recordings"
 const LAST_PATH := "user://recordings/last.json"
@@ -23,6 +25,7 @@ var start := {}
 
 var _last_stick := Vector2.ZERO
 var _last_held := 0
+var _last_cstick := Vector2.ZERO
 
 
 func _init(source: InputSource) -> void:
@@ -70,8 +73,13 @@ func _read_buttons() -> int:
 	return _last_held
 
 
+func _read_cstick() -> Vector2:
+	_last_cstick = inner._read_cstick()
+	return _last_cstick
+
+
 func _read_presses() -> int:
 	var presses := inner._read_presses()
 	if recording:
-		frames.append([_last_stick.x, _last_stick.y, _last_held, presses])
+		frames.append([_last_stick.x, _last_stick.y, _last_held, presses, _last_cstick.x, _last_cstick.y])
 	return presses

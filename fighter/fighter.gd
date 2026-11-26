@@ -141,6 +141,18 @@ var _dizzy_frames := 0
 var _roll_side := 1
 ## Throw speed factor: victim weight / 100 for weight-dependent throws, else 1.
 var _throw_scale := 1.0
+## Smash charge: frames charged in the current move, and the buttons whose
+## hold keeps charging (attack; attack or grab for a C-stick smash).
+var _charge := 0
+var _charge_buttons := InputSource.Btn.ATTACK
+## The current move was turned around already (reverse_window_end).
+var _reversed := false
+## Up-special travel direction (unit vector), picked on travel_start.
+var _travel_dir := Vector2(0.0, 1.0)
+## Landing lag of the helpless fall we're in, if a move set one (-1 = stats').
+var _helpless_lag := -1
+## Facing an attack should start with (back tilts and smashes turn around).
+var _route_facing := 1
 
 @onready var _visual: Node3D = get_node_or_null("Visual")
 @onready var _body_mat: StandardMaterial3D = _find_body_material()
@@ -392,10 +404,26 @@ func mark_hit(id: int, group: int) -> void:
 ## Starts `move` on this tick as move frame 1, on the ground or in the air.
 ## Normally reached through input (_try_attack) or a follow-up; public so
 ## tests and AI scripts can play a move directly.
+## Damage multiplier of the current move: smash charge (1 uncharged, up to
+## CombatRules.smash_charge_mult at full charge). CombatWorld scales hits by it.
+func damage_scale() -> float:
+	if current_move == null or current_move.charge_frame <= 0:
+		return 1.0
+	return 1.0 + (rules.smash_charge_mult - 1.0) * float(_charge) / rules.smash_charge_frames
+
+
+## Frames the current smash has charged (for the debug overlay).
+func charge_frames() -> int:
+	return _charge
+
+
 ## `as_state` overrides the state (pummel and throw play moves while holding).
 func start_move(move: MoveData, as_state: StringName = &"") -> void:
 	current_move = move
 	move_instance += 1
+	_charge = 0
+	_charge_buttons = InputSource.Btn.ATTACK
+	_reversed = false
 	_hit_groups.clear()
 	_chain_requested = false
 	_continue_move = null
@@ -618,10 +646,16 @@ func _land() -> void:
 		_landing_lag = stats.wavedash_lag
 	elif state == &"helpless":
 		kind = &"helpless"
-		_landing_lag = stats.helpless_landing_lag
+		_landing_lag = _helpless_lag if _helpless_lag >= 0 else stats.helpless_landing_lag
+		_helpless_lag = -1
 	elif state == &"air_attack":
+		# Landing in an autocancel window: normal landing lag. Otherwise the
+		# aerial's own (short: our design halves Melee's, like an L-cancel).
 		kind = &"aerial"
-		_landing_lag = current_move.landing_lag
+		var m := current_move
+		var auto := (m.autocancel_before > 0 and state_frame <= m.autocancel_before) \
+			or (m.autocancel_from > 0 and state_frame >= m.autocancel_from)
+		_landing_lag = stats.landing_lag if auto else m.landing_lag
 	elif state == &"hitstun":
 		# Melee: landing fast ends hitstun in normal landing lag; landing
 		# slowly carries the hitstun on along the ground.
@@ -670,6 +704,11 @@ func _leave_ground() -> void:
 		change_state(&"hitstun")
 	elif state == &"knockdown":
 		change_state(&"tumble")
+	elif state == &"attack" and current_move != null and current_move.usable_in_air:
+		# A move that works in the air (up special) carries on, same frame.
+		var f := state_frame
+		change_state(&"air_attack")
+		state_frame = f
 	else:
 		change_state(&"airborne")
 
@@ -715,6 +754,8 @@ func _end_action() -> void:
 
 ## Actions available from most grounded states. Returns true if it changed state.
 func _ground_actions() -> bool:
+	if _try_special():
+		return true
 	if _buffered(InputSource.Btn.JUMP, stats.input_buffer):
 		input.consume(InputSource.Btn.JUMP)
 		change_state(&"jumpsquat")
@@ -861,6 +902,14 @@ func _enter_jumpsquat() -> void:
 
 func _tick_jumpsquat() -> void:
 	_apply_traction()
+	# Melee jump cancel: attack in jumpsquat = up smash, grab = standing grab.
+	var us := moveset.get_move(&"usmash") if moveset != null else null
+	if us != null and _buffered(InputSource.Btn.ATTACK, 1):
+		input.consume(InputSource.Btn.ATTACK)
+		_start_fresh(us)
+		return
+	if _buffered(InputSource.Btn.GRAB, 1) and _try_grab():
+		return
 	if _buffered(InputSource.Btn.DODGE, stats.input_buffer):
 		_jumpsquat_dodge = true
 	if state_frame < stats.jump_squat:
@@ -1020,19 +1069,95 @@ func _tick_roll() -> void:
 ## During idle continuable time the press continues the jab string instead
 ## (and keeps its toggle count); any other press starts a fresh string.
 func _try_attack() -> bool:
-	if moveset == null or not _buffered(InputSource.Btn.ATTACK, stats.input_buffer):
+	if moveset == null:
+		return false
+	var c := input.cstick_press()
+	if c != Vector2i.ZERO:
+		return _try_cstick(c)
+	if not _buffered(InputSource.Btn.ATTACK, stats.input_buffer):
 		return false
 	var continuing := _continue_move != null and state == &"idle"
+	_route_facing = facing
 	var slot := _follow_up_slot(_continue_move) if continuing else _attack_slot()
-	var m := moveset.get_move(slot)
-	var in_air := state in AIR_STATES
-	if m == null or not (m.usable_in_air if in_air else m.usable_on_ground):
+	var m := _move_for(slot)
+	if m == null:
 		return false
 	input.consume(InputSource.Btn.ATTACK)
-	if not continuing:
-		jab_toggles = 0
-		jab_toggles_dropped = 0
+	facing = _route_facing
+	if continuing:
+		start_move(m)
+	else:
+		_start_fresh(m)
+	return true
+
+
+## A fresh move from input: new jab string, then the move.
+func _start_fresh(m: MoveData) -> void:
+	jab_toggles = 0
+	jab_toggles_dropped = 0
 	start_move(m)
+
+
+## The usable move in `slot` here: its "_air" variant first when airborne
+## (e.g. special_neutral_air), else the slot itself. Null if none.
+func _move_for(slot: StringName) -> MoveData:
+	if moveset == null or slot == &"":
+		return null
+	var in_air := state in AIR_STATES
+	var m: MoveData = null
+	if in_air:
+		m = moveset.get_move(StringName(String(slot) + "_air"))
+	if m == null:
+		m = moveset.get_move(slot)
+	if m == null or not (m.usable_in_air if in_air else m.usable_on_ground):
+		return null
+	return m
+
+
+## Melee C-stick: a smash that way on the ground (backward turns around), an
+## aerial that way in the air. Charges while attack or grab is held.
+func _try_cstick(c: Vector2i) -> bool:
+	var slot: StringName
+	_route_facing = facing
+	if state in AIR_STATES:
+		slot = _aerial_slot(Vector2(c), false)
+	elif c.y > 0:
+		slot = &"usmash"
+	elif c.y < 0:
+		slot = &"dsmash"
+	else:
+		_route_facing = c.x
+		slot = &"fsmash"
+	var m := _move_for(slot)
+	if m == null:
+		return false
+	facing = _route_facing
+	input.consume(InputSource.Btn.ATTACK)
+	_start_fresh(m)
+	_charge_buttons = InputSource.Btn.ATTACK | InputSource.Btn.GRAB
+	return true
+
+
+## Specials by stick: up, side, down, or neutral (special button, X / K).
+func _try_special() -> bool:
+	if moveset == null or not _buffered(InputSource.Btn.SPECIAL, stats.input_buffer):
+		return false
+	var s := _stick()
+	var slot := &"special_neutral"
+	if s.length() >= stats.walk_threshold:
+		if absf(s.y) >= absf(s.x):
+			slot = &"special_up" if s.y > 0.0 else &"special_down"
+		else:
+			slot = &"special_side"
+	var m := _move_for(slot)
+	if m == null:
+		return false
+	input.consume(InputSource.Btn.SPECIAL)
+	if input.jump_from_tap():
+		input.consume(InputSource.Btn.JUMP)  # up + special with tap jump: no jump
+	if slot == &"special_side":
+		facing = int(signf(s.x))
+	_start_fresh(m)
 	return true
 
 
@@ -1081,43 +1206,118 @@ func continue_frames_left() -> int:
 ## Which moveset slot an attack press means right now. Adding a move is data
 ## plus a slot: fill the slot in the moveset and this routes to it.
 ## Stick under walk_threshold counts as neutral.
+## Sets _route_facing for back tilts and smashes, which turn around.
 func _attack_slot() -> StringName:
 	var s := _stick()
 	var neutral := s.length() < stats.walk_threshold
 	if state in AIR_STATES:
-		if neutral:
-			return &"nair"
-		if absf(s.y) > absf(s.x):
-			return &"uair" if s.y > 0.0 else &"dair"
-		return &"fair" if signf(s.x) == facing else &"bair"
+		return _aerial_slot(s, neutral)
+	# Melee smash input: the stick flicked within smash_input_window frames.
+	var w := rules.smash_input_window
+	var fx := input.flicked_within(0, w)
+	var fy := input.flicked_within(1, w)
+	if fy != 0 and (fx == 0 or absf(s.y) >= absf(s.x)):
+		return &"usmash" if fy > 0 else &"dsmash"
+	if fx != 0:
+		_route_facing = fx
+		return _angled(&"fsmash", s.y)
 	if state == &"dash" or state == &"run":
 		return &"dash_attack"
-	# A flick on the press frame = smash attack.
-	if input.flick_y() == 1:
-		return &"usmash"
-	if input.flick_y() == -1:
-		return &"dsmash"
-	if input.flick_x() != 0:
-		return &"fsmash"
 	if neutral:
 		return &"jab_1"
 	if absf(s.y) > absf(s.x):
 		return &"utilt" if s.y > 0.0 else &"dtilt"
-	return &"ftilt"
+	_route_facing = int(signf(s.x))
+	return _angled(&"ftilt", s.y)
+
+
+func _aerial_slot(s: Vector2, neutral: bool) -> StringName:
+	if neutral:
+		return &"nair"
+	if absf(s.y) > absf(s.x):
+		return &"uair" if s.y > 0.0 else &"dair"
+	return &"fair" if signf(s.x) == facing else &"bair"
+
+
+## Angled variant of a forward tilt / smash: slot_up, slot or slot_down.
+func _angled(slot: StringName, y: float) -> StringName:
+	if y >= stats.angled_stick:
+		return StringName(String(slot) + "_up")
+	if y <= -stats.angled_stick:
+		return StringName(String(slot) + "_down")
+	return slot
 
 
 func _tick_attack() -> void:
+	if _charging():
+		return
+	_move_reverse()
 	_move_intangibility()
 	if _move_step():
+		return
+	if _apply_travel():
 		return
 	_apply_move_motion(true)
 
 
 func _tick_air_attack() -> void:
+	if _charging():
+		return
+	_move_reverse()
+	_move_intangibility()
+	var m := current_move
+	if m.ledge_grab_from > 0 and state_frame >= m.ledge_grab_from and _try_ledge_grab(true):
+		return
 	if _move_step():
+		return
+	if _apply_travel():
 		return
 	_check_fast_fall()
 	_apply_move_motion(true)
+
+
+## Smash charge: while the charge buttons stay held, the move waits on its
+## charge frame (up to rules.smash_charge_frames), standing still.
+func _charging() -> bool:
+	var m := current_move
+	if m.charge_frame <= 0 or state_frame != m.charge_frame + 1 or _charge >= rules.smash_charge_frames:
+		return false
+	var held := false
+	for b in InputSource.ALL_BUTTONS:
+		if (_charge_buttons & b) != 0 and input.held(b):
+			held = true
+	if not held:
+		return false
+	_charge += 1
+	state_frame = m.charge_frame
+	_apply_traction()
+	return true
+
+
+## Turn the move around on a backward stick inside its reverse window (once).
+func _move_reverse() -> void:
+	var m := current_move
+	if _reversed or m.reverse_window_end <= 0 or state_frame > m.reverse_window_end:
+		return
+	if _stick().x * facing <= -stats.walk_threshold:
+		facing = -facing
+		_reversed = true
+
+
+## Up-special travel: pick the direction on travel_start (stick, any angle;
+## neutral = up), then fly that way until travel_end. True while travelling.
+func _apply_travel() -> bool:
+	var m := current_move
+	if m.travel_start <= 0 or state_frame < m.travel_start or state_frame > m.travel_end:
+		return false
+	if state_frame == m.travel_start:
+		var s := _stick()
+		_travel_dir = s.normalized() if s.length() >= stats.walk_threshold else Vector2(0.0, 1.0)  # +y = up
+		if absf(_travel_dir.x) > 0.001:
+			facing = int(signf(_travel_dir.x))
+	vel = _travel_dir * m.travel_speed
+	fastfalling = false
+	return true
 
 
 ## Follow-ups, end of move and IASA. Returns true if the fighter left the move.
@@ -1162,6 +1362,9 @@ func _finish_move(m: MoveData) -> void:
 	var next := moveset.get_move(m.end_slot) if moveset != null and m.end_slot != &"" else null
 	if next != null:
 		start_move(next)
+	elif state == &"air_attack" and m.ends_helpless:
+		_helpless_lag = m.helpless_landing_lag
+		change_state(&"helpless")
 	elif state == &"air_attack":
 		change_state(&"airborne")
 		_tick_airborne()
@@ -1492,6 +1695,8 @@ func _check_fast_fall() -> void:
 ## Double jump, airdodge or aerial. Returns true if it acted (a double jump
 ## stays airborne and skips gravity this frame).
 func _air_actions() -> bool:
+	if _try_special():
+		return true
 	if jumps_left > 0 and _buffered(InputSource.Btn.JUMP, stats.input_buffer):
 		input.consume(InputSource.Btn.JUMP)
 		if state != &"airborne":
@@ -1529,19 +1734,23 @@ func _tick_airdodge() -> void:
 		change_state(&"helpless" if stats.airdodge_helpless else &"airborne")
 
 
+## Helpless (special fall): drift (reduced), fast fall and ledge grabs only,
+## until landing.
 func _tick_helpless() -> void:
 	if _try_ledge_grab():
 		return
+	_check_fast_fall()
 	_apply_gravity()
-	_apply_air_drift(0.6)
+	_apply_air_drift(stats.helpless_drift_mult)
 
 
 # =============================================================================
 # Ledge states
 # =============================================================================
 
-func _try_ledge_grab() -> bool:
-	if vel.y > 0.0:
+## `rising` also allows it while moving up (up special travel).
+func _try_ledge_grab(rising := false) -> bool:
+	if vel.y > 0.0 and not rising:
 		return false
 	var pos := global_position
 	for l: Ledge in get_tree().get_nodes_in_group(&"ledges"):

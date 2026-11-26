@@ -4,9 +4,11 @@ extends Resource
 ## state (see Fighter._attack_slot) and plays the MoveData in it. An empty
 ## slot means that input does nothing yet.
 ##
-## Slots: jab_1, jab_2, jab_3, jab_rapid, ftilt, utilt, dtilt, grab, dash_grab,
-## pummel, fthrow, bthrow, uthrow, dthrow, getup_attack,
-## dash_attack, fsmash, usmash, dsmash, nair, fair, bair, uair, dair.
+## Slots: jab_1, jab_2, jab_3, jab_rapid, ftilt (+ ftilt_up / ftilt_down),
+## utilt, dtilt, dash_attack, fsmash (+ _up / _down), usmash, dsmash, nair, fair,
+## bair, uair, dair, grab, dash_grab, pummel, fthrow, bthrow, uthrow, dthrow,
+## getup_attack, special_neutral, special_side, special_up, special_down.
+## A slot with an "_air" twin (special_neutral_air) uses the twin in the air.
 ## Follow-up moves (jab_2, jab_3, the rapid loop) are reached through MoveData
 ## chain_slot / toggle_chain_slot / end_slot, not straight from input.
 
