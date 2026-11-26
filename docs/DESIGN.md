@@ -71,6 +71,9 @@ Nintendo move or character. Frame data lives in move resources, not here.
   jab 3. Pressing during jab 3 continues into rapid. Holding never starts
   rapid. No finisher: rapid just stops. `toggle_chain_count` in jab_2.tres is
   4 (NTSC); 7 would be PAL, where jab 3 is easy.
+  Kept Melee-exact on purpose after playtest: a short tap on a hit releases
+  inside jab 1's 3-frame freeze and gives jab 3. For rapid, tap faster or
+  hold each press past the freeze.
 - **Tilts:** angled forward kick (stick up/down angles it), rising axe kick
   (up), low sweep kick (down). Dash attack: Falcon's lunge.
 - **Smashes (chargeable):** angled forward elbow, two-hit up kick (front then
