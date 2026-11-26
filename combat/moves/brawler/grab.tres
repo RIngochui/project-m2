@@ -1,0 +1,42 @@
+[gd_resource type="Resource" script_class="MoveData" load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://combat/hitbox_data.gd" id="1_hit"]
+[ext_resource type="Script" path="res://combat/move_data.gd" id="2_move"]
+
+[sub_resource type="Resource" id="Grab_far"]
+script = ExtResource("1_hit")
+start = 7
+end = 8
+offset = Vector2(7.0308, 10.9368)
+radius = 3.906
+damage = 0.0
+angle = 361
+base_knockback = 0.0
+knockback_growth = 100.0
+fixed_knockback = 0.0
+shield_damage = 0.0
+group = 0
+priority = 0
+is_grab = true
+
+[sub_resource type="Resource" id="Grab_near"]
+script = ExtResource("1_hit")
+start = 7
+end = 8
+offset = Vector2(2.3436, 10.9368)
+radius = 3.906
+damage = 0.0
+angle = 361
+base_knockback = 0.0
+knockback_growth = 100.0
+fixed_knockback = 0.0
+shield_damage = 0.0
+group = 0
+priority = 1
+is_grab = true
+
+[resource]
+script = ExtResource("2_move")
+id = &"grab"
+total_frames = 30
+hitboxes = Array[ExtResource("1_hit")]([SubResource("Grab_far"), SubResource("Grab_near")])

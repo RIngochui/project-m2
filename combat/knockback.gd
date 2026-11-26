@@ -11,6 +11,11 @@ extends RefCounted
 ## - Hitstun: https://www.ssbwiki.com/Hitstun  (0.4 frames per unit of KB)
 ## - Sakurai angle: https://www.ssbwiki.com/Sakurai_angle
 ## - Hitlag: https://www.ssbwiki.com/Hitlag  floor(floor(d/3 + 3) * e), max 20
+## - Shield (stun, pushback): https://www.ssbwiki.com/Shield
+## - Shield break stun (400 - p) + 90: https://www.ssbwiki.com/Stun
+## - Grab hold 76 + 1.6p, 6 per mash: https://www.ssbwiki.com/Grab
+## - Throws use weight 100: https://www.ssbwiki.com/Throw
+## - Tech window 20, lockout 40: https://www.ssbwiki.com/Tech
 ## - DI: https://www.ssbwiki.com/Directional_influence (max ~18 degrees,
 ##   stick read on the last hitlag frame); perp^2 * 18 from community
 ##   analysis: https://smashboards.com/threads/the-specifics-of-trajectory-di.437171/
@@ -28,6 +33,16 @@ static func knockback(r: CombatRules, percent_after: float, damage: float, weigh
 	var kb := (p / r.percent_div + p * d / r.damage_div) * r.weight_num / (weight + r.weight_offset)
 	kb = (kb * r.kb_mult + r.kb_add) * growth / 100.0 + base
 	return minf(kb, r.knockback_cap)
+
+
+## Shieldstun frames for a hit of `damage` (Melee, fully pressed shield).
+static func shield_stun(r: CombatRules, damage: float) -> int:
+	return floori((damage * r.shield_stun_mult + r.shield_stun_add) * r.shield_stun_scale)
+
+
+## Dizzy frames after a shield break at `percent`.
+static func shield_break_stun(r: CombatRules, percent: float) -> int:
+	return int(maxf(r.shield_break_stun_base - percent, 0.0) + r.shield_break_stun_add)
 
 
 static func hitstun(r: CombatRules, kb: float) -> int:

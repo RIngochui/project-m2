@@ -315,20 +315,24 @@ func _case_shield_hold_and_release() -> void:
 func _case_shield_break() -> void:
 	var st := fighter.stats
 	await _start_grounded(0)
-	await _play([[300, {"dodge": true}], [200, {}]], 500)
+	# Melee break (Phase 2): pop up, land, dizzy for (400 - percent) + 90 frames
+	# (490 at 0%), then shield health resets. Longer run than the old fixed stun.
+	await _play([[300, {"dodge": true}], [600, {}]], 900)
 	var break_at := _duration(&"shield", &"shield_break")
-	var stun := _duration(&"shield_break", &"idle")
+	var stun := _duration(&"dizzy", &"idle")
+	var want_stun := Knockback.shield_break_stun(fighter.rules, 0.0)
 	var health_after := -1.0
 	for i in range(1, samples.size()):
-		if samples[i - 1].state == &"shield_break" and samples[i].state != &"shield_break":
+		if samples[i - 1].state == &"dizzy" and samples[i].state != &"dizzy":
 			health_after = samples[i].health
 			break
 	var expected_break := st.shield_max / st.shield_drain
-	_check("Shield breaks at 0, stuns, resets health",
-		break_at >= 0 and absf(break_at - expected_break) <= 2.0 and stun == st.shield_break_frames
+	var popped := _max_y() > 0.5
+	_check("Shield breaks at 0, pops up, stuns, resets health",
+		break_at >= 0 and absf(break_at - expected_break) <= 2.0 and popped and stun == want_stun
 			and absf(health_after - st.shield_break_reset) < 0.01,
-		"broke after %d frames (expected ~%.0f), stunned %d (want %d), health after %.2f (want %.1f)"
-			% [break_at, expected_break, stun, st.shield_break_frames, health_after, st.shield_break_reset])
+		"broke after %d frames (expected ~%.0f), popped %.2f m, dizzy %d (want %d), health after %.2f (want %.1f)"
+			% [break_at, expected_break, _max_y(), stun, want_stun, health_after, st.shield_break_reset])
 
 
 func _case_damage_shield() -> void:

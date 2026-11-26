@@ -83,4 +83,6 @@ resources in `combat/moves/brawler/`), one attack state that plays any move,
 the full jab, hitbox view (F4), deterministic hit detection in `CombatWorld`,
 standing dummy, percent and weight, Melee knockback/hitstun/decay/tumble
 (`combat/knockback.gd`, constants in `CombatRules`), hitlag, DI. CombatWorld
-ticks fighters in `fighter_id` order. Next: teching, shield stun/break, grabs.
+ticks fighters in `fighter_id` order. Jab 1/2/3 (Melee toggle rule) and
+rapid, teching and getups, shieldstun/pushback/pokes/break, grab, pummel,
+throws. Next: tilts, dash attack, smashes, aerials, specials.

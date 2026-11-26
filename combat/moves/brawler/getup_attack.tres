@@ -1,0 +1,132 @@
+[gd_resource type="Resource" script_class="MoveData" load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://combat/hitbox_data.gd" id="1_hit"]
+[ext_resource type="Script" path="res://combat/move_data.gd" id="2_move"]
+
+[sub_resource type="Resource" id="H0_front_far"]
+script = ExtResource("1_hit")
+start = 19
+end = 20
+offset = Vector2(11.0, 4.0)
+radius = 4.6872
+damage = 6.0
+angle = 361
+base_knockback = 80.0
+knockback_growth = 50.0
+fixed_knockback = 0.0
+shield_damage = 1.0
+group = 0
+priority = 0
+
+[sub_resource type="Resource" id="H0_back_far"]
+script = ExtResource("1_hit")
+start = 19
+end = 20
+offset = Vector2(-11.0, 4.0)
+radius = 4.6872
+damage = 6.0
+angle = 361
+base_knockback = 80.0
+knockback_growth = 50.0
+fixed_knockback = 0.0
+shield_damage = 1.0
+group = 0
+priority = 1
+
+[sub_resource type="Resource" id="H0_front_near"]
+script = ExtResource("1_hit")
+start = 19
+end = 20
+offset = Vector2(5.5, 4.0)
+radius = 6.2496
+damage = 6.0
+angle = 361
+base_knockback = 80.0
+knockback_growth = 50.0
+fixed_knockback = 0.0
+shield_damage = 1.0
+group = 0
+priority = 2
+
+[sub_resource type="Resource" id="H0_back_near"]
+script = ExtResource("1_hit")
+start = 19
+end = 20
+offset = Vector2(-5.5, 4.0)
+radius = 6.2496
+damage = 6.0
+angle = 361
+base_knockback = 80.0
+knockback_growth = 50.0
+fixed_knockback = 0.0
+shield_damage = 1.0
+group = 0
+priority = 3
+
+[sub_resource type="Resource" id="H1_front_far"]
+script = ExtResource("1_hit")
+start = 28
+end = 29
+offset = Vector2(11.0, 4.0)
+radius = 4.6872
+damage = 6.0
+angle = 361
+base_knockback = 80.0
+knockback_growth = 50.0
+fixed_knockback = 0.0
+shield_damage = 1.0
+group = 1
+priority = 0
+
+[sub_resource type="Resource" id="H1_back_far"]
+script = ExtResource("1_hit")
+start = 28
+end = 29
+offset = Vector2(-11.0, 4.0)
+radius = 4.6872
+damage = 6.0
+angle = 361
+base_knockback = 80.0
+knockback_growth = 50.0
+fixed_knockback = 0.0
+shield_damage = 1.0
+group = 1
+priority = 1
+
+[sub_resource type="Resource" id="H1_front_near"]
+script = ExtResource("1_hit")
+start = 28
+end = 29
+offset = Vector2(5.5, 4.0)
+radius = 6.2496
+damage = 6.0
+angle = 361
+base_knockback = 80.0
+knockback_growth = 50.0
+fixed_knockback = 0.0
+shield_damage = 1.0
+group = 1
+priority = 2
+
+[sub_resource type="Resource" id="H1_back_near"]
+script = ExtResource("1_hit")
+start = 28
+end = 29
+offset = Vector2(-5.5, 4.0)
+radius = 6.2496
+damage = 6.0
+angle = 361
+base_knockback = 80.0
+knockback_growth = 50.0
+fixed_knockback = 0.0
+shield_damage = 1.0
+group = 1
+priority = 3
+
+[resource]
+script = ExtResource("2_move")
+id = &"getup_attack"
+total_frames = 49
+hitboxes = Array[ExtResource("1_hit")]([SubResource("H0_front_far"), SubResource("H0_back_far"), SubResource("H0_front_near"), SubResource("H0_back_near"), SubResource("H1_front_far"), SubResource("H1_back_far"), SubResource("H1_front_near"), SubResource("H1_back_near")])
+intangible_start = 1
+intangible_end = 29

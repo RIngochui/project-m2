@@ -10,13 +10,14 @@ const ACTIONS := {
 	"move_up":    {"keys": [KEY_W, KEY_UP],    "axis": [JOY_AXIS_LEFT_Y, -1.0]},
 	"move_down":  {"keys": [KEY_S, KEY_DOWN],  "axis": [JOY_AXIS_LEFT_Y, 1.0]},
 	# Melee layout by position: right (B on Xbox) / top (Y) jump, left (X) special,
-	# bottom (A) attack, L / R shield-airdodge. Stick flick up also jumps (tap jump).
+	# bottom (A) attack, L / R triggers (and LB) shield-airdodge, RB = Z (grab).
+	# Stick flick up also jumps (tap jump).
 	"jump":     {"keys": [KEY_SPACE, KEY_I], "buttons": [JOY_BUTTON_B, JOY_BUTTON_Y]},
-	"dodge":    {"keys": [KEY_SHIFT, KEY_O], "buttons": [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER],
+	"dodge":    {"keys": [KEY_SHIFT, KEY_O], "buttons": [JOY_BUTTON_LEFT_SHOULDER],
 				 "triggers": [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT]},
 	"attack":   {"keys": [KEY_J], "buttons": [JOY_BUTTON_A]},
 	"special":  {"keys": [KEY_K], "buttons": [JOY_BUTTON_X]},
-	"grab":     {"keys": [KEY_L], "buttons": []},
+	"grab":     {"keys": [KEY_L], "buttons": [JOY_BUTTON_RIGHT_SHOULDER]},
 	# Keyboard only: hold to walk instead of dash (a keyboard can't tilt a stick).
 	"walk_mod": {"keys": [KEY_CTRL], "buttons": []},
 	# Debug
@@ -26,6 +27,8 @@ const ACTIONS := {
 	"debug_record":  {"keys": [KEY_F2], "buttons": []},
 	"debug_replay":  {"keys": [KEY_F3], "buttons": []},
 	"debug_hitboxes": {"keys": [KEY_F4], "buttons": []},
+	"debug_dummy_mode": {"keys": [KEY_F5], "buttons": []},
+	"debug_dummy_percent": {"keys": [KEY_F6], "buttons": []},
 	"debug_reset":   {"keys": [KEY_R], "buttons": [JOY_BUTTON_BACK]},
 }
 

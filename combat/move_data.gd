@@ -31,6 +31,20 @@ extends Resource
 @export var hitboxes: Array[HitboxData] = []
 ## Optional movement windows (lunges). Empty = normal friction or gravity.
 @export var motion: Array[MoveMotion] = []
+## The fighter is intangible on move frames intangible_start..intangible_end
+## (getup attacks, throws). intangible_end 0 = never.
+@export var intangible_start := 1
+@export var intangible_end := 0
+
+@export_group("Throw")
+## Throws only: the move frame the held fighter is launched with throw_hit.
+@export var throw_release_frame := 0
+## Throws only: damage, angle and knockback of the throw itself. Its
+## knockback uses CombatRules.throw_weight instead of the victim's weight.
+@export var throw_hit: HitboxData
+## Melee weight-dependent throws: the release frame and length are multiplied
+## by the victim's weight / 100 (rounded up), so heavy victims are thrown slower.
+@export var weight_scaled_speed := false
 
 @export_group("Follow-up")
 ## Moveset slot an attack press inside the chain window chains into.

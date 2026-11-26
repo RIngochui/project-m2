@@ -8,6 +8,48 @@ extends Resource
 ## Shield health a hit removes = (hitbox damage + hitbox shield_damage) * this.
 ## Melee: 0.7 for a fully pressed shield.
 @export var shield_damage_mult := 0.7
+## Shieldstun frames = floor((damage * shield_stun_mult + shield_stun_add) * shield_stun_scale).
+## Melee: 0.45, 2 and 200/201.
+@export var shield_stun_mult := 0.45
+@export var shield_stun_add := 2.0
+@export var shield_stun_scale := 200.0 / 201.0
+## Defender pushback speed (units/frame, then ground friction) =
+## min((floor(damage) * shield_push_mult + shield_push_add) * shield_push_factor, shield_push_max).
+## Melee: 0.09, 0.4, 0.6 (normal shield; 1 for powershield), max 2.
+@export var shield_push_mult := 0.09
+@export var shield_push_add := 0.4
+@export var shield_push_factor := 0.6
+@export var shield_push_max := 2.0
+## A grounded attacker hitting a shield is pushed back at damage * attacker_push_mult
+## + attacker_push_add units/frame. Melee: 0.07 and 0.02.
+@export var attacker_push_mult := 0.07
+@export var attacker_push_add := 0.02
+## Shield break stun (dizzy) frames = max(shield_break_stun_base - percent, 0)
+## + shield_break_stun_add. Melee: (400 - p) + 90.
+@export var shield_break_stun_base := 400.0
+@export var shield_break_stun_add := 90.0
+
+@export_group("Tech")
+## A shield press opens a tech window this long: touch the ground (or a wall
+## or ceiling) in tumble before it closes to tech. Melee: 20.
+@export var tech_window := 20
+## A shield press within this many frames of the previous one closes the
+## window instead (mashing fails). Counted outside hitlag. Melee: 40.
+@export var tech_lockout := 40
+## A hit on a knocked-down fighter that deals at most this much damage (and
+## doesn't tumble) forces a getup instead of hitstun (jab reset). Melee: 7.
+@export var jab_reset_max_damage := 7.0
+
+@export_group("Grab")
+## Hold length in frames = floor(grab_base_frames + grab_frames_per_percent * percent).
+## Melee: 76 + 1.6p (no handicap).
+@export var grab_base_frames := 76.0
+@export var grab_frames_per_percent := 1.6
+## Frames each mash input (button press or stick flick) takes off. Melee: 6.
+@export var grab_mash_frames := 6.0
+## Weight throws use in the knockback formula, whatever the victim weighs.
+## Melee: 100 (throw speed can still depend on weight, see MoveData).
+@export var throw_weight := 100.0
 
 @export_group("Knockback formula")
 ## KB = ((p/percent_div + p*d/damage_div) * weight_num/(w + weight_offset)

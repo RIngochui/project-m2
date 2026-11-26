@@ -5,6 +5,14 @@
 [ext_resource type="Resource" path="res://combat/moves/brawler/jab_2.tres" id="3_gsmtm"]
 [ext_resource type="Resource" path="res://combat/moves/brawler/jab_rapid.tres" id="4_i5xjf"]
 [ext_resource type="Resource" path="res://combat/moves/brawler/jab_3.tres" id="5_jab3"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/grab.tres" id="m_grab"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/dash_grab.tres" id="m_dash_grab"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/pummel.tres" id="m_pummel"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/fthrow.tres" id="m_fthrow"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/bthrow.tres" id="m_bthrow"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/uthrow.tres" id="m_uthrow"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/dthrow.tres" id="m_dthrow"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/getup_attack.tres" id="m_getup_attack"]
 [ext_resource type="Script" path="res://combat/moveset.gd" id="6_wfj3j"]
 
 [resource]
@@ -13,5 +21,13 @@ moves = Dictionary[StringName, ExtResource("1_y1p3p")]({
 &"jab_1": ExtResource("2_w34dt"),
 &"jab_2": ExtResource("3_gsmtm"),
 &"jab_3": ExtResource("5_jab3"),
-&"jab_rapid": ExtResource("4_i5xjf")
+&"jab_rapid": ExtResource("4_i5xjf"),
+&"grab": ExtResource("m_grab"),
+&"dash_grab": ExtResource("m_dash_grab"),
+&"pummel": ExtResource("m_pummel"),
+&"fthrow": ExtResource("m_fthrow"),
+&"bthrow": ExtResource("m_bthrow"),
+&"uthrow": ExtResource("m_uthrow"),
+&"dthrow": ExtResource("m_dthrow"),
+&"getup_attack": ExtResource("m_getup_attack")
 })

@@ -23,6 +23,10 @@ var _status := ""
 ## gameplay state from _process.
 var _want_record := false
 var _want_replay := false
+var _want_dummy_mode := false
+var _want_dummy_percent := false
+## Percent F6 adds to the dummy.
+const DUMMY_PERCENT_STEP := 30.0
 ## Where the dummy started; it respawns here.
 var dummy_spawn := Vector3.ZERO
 
@@ -42,10 +46,13 @@ func _ready() -> void:
 	camera.global_position = fighter.global_position + Vector3(0, 2.0, 16)
 	if dummy != null:
 		dummy_spawn = dummy.global_position
+		if not (dummy.input is ScriptedInput):  # tests drive the dummy themselves
+			dummy.input = DummyInput.new(dummy)
 
 
 func _physics_process(_delta: float) -> void:
 	_apply_recording_requests()
+	_apply_dummy_requests()
 	if _replay != null and _replay.finished():
 		_replay = null
 		fighter.input = recorder
@@ -56,6 +63,19 @@ func _physics_process(_delta: float) -> void:
 	if dummy != null and _out_of_bounds(dummy):
 		dummy_kos += 1
 		dummy.respawn(dummy_spawn)
+
+
+## F5 cycles the dummy's behaviour, F6 adds percent. Applied in the physics
+## tick like every debug request.
+func _apply_dummy_requests() -> void:
+	if dummy == null:
+		return
+	if _want_dummy_mode and dummy.input is DummyInput:
+		(dummy.input as DummyInput).next_mode()
+	if _want_dummy_percent:
+		dummy.percent = minf(dummy.percent + DUMMY_PERCENT_STEP, dummy.rules.max_percent)
+	_want_dummy_mode = false
+	_want_dummy_percent = false
 
 
 func _out_of_bounds(f: Fighter) -> bool:
@@ -75,6 +95,10 @@ func _process(delta: float) -> void:
 		_want_record = true
 	if Input.is_action_just_pressed("debug_replay"):
 		_want_replay = true
+	if Input.is_action_just_pressed("debug_dummy_mode"):
+		_want_dummy_mode = true
+	if Input.is_action_just_pressed("debug_dummy_percent"):
+		_want_dummy_percent = true
 	if Input.is_action_just_pressed("debug_hitboxes") and hitbox_view != null:
 		hitbox_view.visible = not hitbox_view.visible
 	if Input.is_action_just_pressed("debug_reset"):
@@ -162,9 +186,13 @@ func _step_one_frame() -> void:
 func _hit_text(h: Dictionary) -> String:
 	if h.is_empty():
 		return "none"
+	if not h.has("move"):
+		return "none"
 	var t := "%s hitbox %d on frame %d, %.0f%%, hitlag %d" % [h.move, h.priority, h.move_frame, h.damage, h.hitlag]
 	if h.shielded:
 		return t + " (shield)"
+	if not h.has("kb"):
+		return t + " (pummel)"
 	return t + "
     KB %.1f   hitstun %d   angle %.0f   launch %.1f deg (DI %+.1f)%s" % [
 		h.kb, h.hitstun, h.angle, h.get("launch_angle", 0.0), h.get("di", 0.0),
@@ -206,13 +234,20 @@ func _overlay_text() -> String:
 		lines.append("YOU %.0f%%   DUMMY %.0f%%   dummy %s%s   hits %d   dummy KOs %d" % [
 			f.percent, dummy.percent, String(dummy.state),
 			(" (hitstun %d)" % dummy.hitstun_left) if dummy.hitstun_left > 0 else "", dummy.hits_taken, dummy_kos])
+		var mode := (dummy.input as DummyInput).mode_name() if dummy.input is DummyInput else "scripted"
+		var held := ""
+		if dummy.state == &"grabbed":
+			held = "   held %d frames left" % dummy.grab_timer
+		lines.append("dummy mode: %s (F5)   dummy shield %.1f%s" % [mode, dummy.shield_health, held])
 		lines.append("last hit: " + _hit_text(dummy.last_hit))
 	lines.append("")
 	lines.append("Move WASD/arrows  Jump Space  Airdodge/shield Shift  Walk hold Ctrl")
 	lines.append("In shield: down = spot dodge, tap left/right = roll, Space = jump out")
 	lines.append("Attack J / A button: tap = jab, again = jab 2, mash a 3rd tap = rapid kicks,")
 	lines.append("    let jab 1 and jab 2 finish before each tap = knee (jab 3); tap again after the knee = rapid")
-	lines.append("Got hit: hold the stick on the last hitlag frame to DI (up to 18 deg)")
+	lines.append("Grab L / RB, or attack while shielding. Holding: attack = pummel, stick = throw, grab = hold action")
+	lines.append("Got hit: hold the stick on the last hitlag frame to DI. Tumbling: shield just before landing = tech")
+	lines.append("Lying: up = stand, left/right = roll, attack = getup attack   F5 dummy mode   F6 dummy +%.0f%%" % DUMMY_PERCENT_STEP)
 	lines.append("P pause   . step frame   R reset (clears %%)   F1 hide   F2 record/stop   F3 replay   F4 hitboxes %s"
 			% ("on" if hitbox_view != null and hitbox_view.visible else "off"))
 	if _status != "":

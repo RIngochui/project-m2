@@ -91,6 +91,29 @@ func _run_all() -> void:
 	await _case_toggle_in_hitlag_dropped()
 	await _case_jab3_then_rapid()
 	await _case_hold_never_rapid()
+	# Tech, missed tech, getups (milestone 7)
+	await _case_tech_in_place()
+	await _case_tech_rolls()
+	await _case_tech_too_early()
+	await _case_tech_lockout()
+	await _case_missed_tech_bounce()
+	await _case_getup_options()
+	await _case_jab_reset()
+	await _case_wall_tech()
+	# Shield interactions (milestone 8)
+	await _case_shield_stun_formula()
+	await _case_shield_stun_and_pushback()
+	await _case_shield_break_by_hit()
+	await _case_shield_poke()
+	# Grab, pummel, throws (milestone 9)
+	await _case_grab_range()
+	await _case_shield_grab()
+	await _case_grab_intangible()
+	await _case_grab_mash()
+	await _case_pummel()
+	await _case_throws()
+	await _case_down_throw_combo()
+	await _case_dummy_modes()
 	print("\n".join(results))
 	print("\n%d failed" % failures)
 	quit(failures)
@@ -151,6 +174,7 @@ func _play(steps: Array, frames: int, dummy_steps: Array = []) -> void:
 			"dummy_vel": dummy.vel,
 			"dummy_hitstun": dummy.hitstun_left,
 			"dummy_hitlag": dummy.hitlag_frames,
+			"dummy_move": dummy.current_move.id if dummy.is_attacking() else &"",
 			"hitlag": fighter.hitlag_frames,
 		})
 
@@ -637,7 +661,7 @@ func _case_tumble_threshold() -> void:
 	var below: StringName = dummy.state
 	await _setup(0, 1.2)
 	_with_slot(&"jab_1", _hit_move(1, 80, t, 0))
-	await _play([[1, {"attack": true}], [150, {}]], 151)
+	await _play([[1, {"attack": true}], [259, {}]], 260)
 	var tumbled := samples.any(func(s): return s.dummy_state == &"tumble")
 	var knocked := samples.any(func(s): return s.dummy_state == &"knockdown")
 	var up: StringName = samples[-1].dummy_state
@@ -975,3 +999,437 @@ func _case_hold_never_rapid() -> void:
 	_check("Holding attack never starts the rapid jab (from the first press or after jab 2)",
 		got == [&"jab_1"] and held_j2 == [&"jab_1", &"jab_2"],
 		"hold from the start %s, hold after jab 2 %s" % [got, held_j2])
+
+
+# --- Tech, missed tech, getups (milestone 7) --------------------------------------------
+
+## A copy of the brawler moveset with several slots replaced.
+func _with_slots(slots: Dictionary) -> void:
+	var ms: Moveset = base_moveset.duplicate()
+	ms.moves = base_moveset.moves.duplicate()
+	for k in slots:
+		ms.moves[k] = slots[k]
+	fighter.moveset = ms
+
+
+func _first_dummy(states: Array) -> int:
+	for i in samples.size():
+		if samples[i].dummy_state in states:
+			return i
+	return -1
+
+
+func _dummy_in(state: StringName) -> Array:
+	return samples.filter(func(s): return s.dummy_state == state)
+
+
+## True if the dummy is intangible exactly on frames start..end of `state`.
+func _dummy_window_ok(state: StringName, start: int, end: int) -> bool:
+	var ss := _dummy_in(state)
+	if ss.is_empty():
+		return false
+	for s in ss:
+		if s.dummy_intangible != (s.dummy_frame >= start and s.dummy_frame <= end):
+			return false
+	return true
+
+
+## Hits the dummy (at 1.2 m) into tumble on tick 2. The default KB 80 at 40
+## deg lands well inside its 32 hitstun frames, so a shield press before landing
+## can only be a tech (after hitstun it would airdodge, as in Melee).
+func _tumble_play(dummy_steps: Array, frames := 160, angle := 40, kb := 80.0) -> void:
+	await _setup(0, 1.2)
+	_with_slot(&"jab_1", _hit_move(1, angle, kb, 0))
+	await _play([[1, {"attack": true}], [frames, {}]], frames, dummy_steps)
+
+
+## Tick (1-based) the tumbled dummy touches the ground with no input.
+func _landing_tick() -> int:
+	await _tumble_play([])
+	return _first_dummy([&"knockdown"]) + 1
+
+
+func _press_at(tick: int, extra := {}, hold := {}, after := 150) -> Array:
+	var press := {"dodge": true}
+	press.merge(extra)
+	return [[tick - 1, {}], [1, press], [after, hold]]
+
+
+func _case_tech_in_place() -> void:
+	var st := dummy.stats
+	var land := await _landing_tick()
+	await _tumble_play(_press_at(land - 5))
+	var techs := _dummy_in(&"tech_in_place")
+	var still := techs.all(func(s): return absf(s.dummy_pos.x - techs[0].dummy_pos.x) < 0.001)
+	var after: StringName = samples[_first_dummy([&"tech_in_place"]) + st.tech_frames].dummy_state
+	_check("Tech in place: shield press 5 frames before landing; 26 frames, intangible 1-20, no slide",
+		techs.size() == st.tech_frames and _dummy_window_ok(&"tech_in_place", 1, st.tech_intangible_end)
+			and still and after == &"idle" and _first_dummy([&"knockdown"]) == -1,
+		"landed tick %d, %d tech frames (want %d), window ok %s, still %s, then %s"
+			% [land, techs.size(), st.tech_frames, _dummy_window_ok(&"tech_in_place", 1, st.tech_intangible_end), still, after])
+
+
+func _case_tech_rolls() -> void:
+	var st := dummy.stats
+	var land := await _landing_tick()
+	var moved := []
+	var ok := true
+	for dir in [1.0, -1.0]:
+		await _tumble_play(_press_at(land - 5, {"x": dir}, {"x": dir}))
+		var rolls := _dummy_in(&"tech_roll")
+		ok = ok and rolls.size() == st.tech_roll_frames and _dummy_window_ok(&"tech_roll", 1, st.tech_roll_intangible_end)
+		moved.append(rolls[-1].dummy_pos.x - rolls[0].dummy_pos.x if rolls.size() > 0 else 0.0)
+	var want := st.tech_roll_distance * Fighter.UNIT
+	_check("Tech roll right / left: 40 frames, intangible 1-20, rolls its distance in the stick direction",
+		ok and absf(moved[0] - want) < 0.05 and absf(moved[1] + want) < 0.05,
+		"frames and windows ok %s, moved %+.2f / %+.2f m (want %.2f)" % [ok, moved[0], moved[1], want])
+
+
+func _case_tech_too_early() -> void:
+	var land := await _landing_tick()
+	await _tumble_play(_press_at(land - 25))
+	_check("Shield press outside the 20-frame window: no tech, knockdown",
+		_first_dummy([&"tech_in_place", &"tech_roll"]) == -1 and _first_dummy([&"knockdown"]) >= 0,
+		"pressed %d frames before landing" % 25)
+
+
+func _case_tech_lockout() -> void:
+	var land := await _landing_tick()
+	# Mashing: the first press would cover the landing, the next ones close the window.
+	var mash := []
+	var t := 1
+	for p in [land - 19, land - 14, land - 9, land - 4]:
+		mash.append([p - t, {}])
+		mash.append([1, {"dodge": true}])
+		t = p + 1
+	mash.append([150, {}])
+	await _tumble_play(mash)
+	var mashed := _first_dummy([&"tech_in_place", &"tech_roll"]) == -1
+	# Two presses 25 frames apart: the second is inside the 40-frame lockout.
+	await _tumble_play([[land - 31, {}], [1, {"dodge": true}], [24, {}], [1, {"dodge": true}], [150, {}]])
+	var locked := _first_dummy([&"tech_in_place", &"tech_roll"]) == -1
+	_check("Tech lockout: mashing, or a second press within 40 frames of the last, doesn't tech",
+		mashed and locked, "mashing teched %s, press 25 frames after a press teched %s" % [not mashed, not locked])
+
+
+## No-input missed tech; returns the sample index the dummy starts lying on.
+func _lying_index() -> int:
+	await _tumble_play([], 300, 90, 100.0)
+	return _first_dummy([&"lying"])
+
+
+func _case_missed_tech_bounce() -> void:
+	var st := dummy.stats
+	var lie := await _lying_index()
+	var bounce := _dummy_in(&"knockdown")
+	var lying := _dummy_in(&"lying")
+	var getup := _first_dummy([&"getup"])
+	_check("Missed tech: bounce for 26 frames, lie down, forced getup after the lying timer",
+		bounce.size() == st.knockdown_frames and lying.size() == st.lying_max_frames and getup == lie + st.lying_max_frames
+			and bounce.all(func(s): return not s.dummy_intangible),
+		"bounce %d (want %d), lying %d (want %d), getup on sample %d" % [bounce.size(), st.knockdown_frames,
+			lying.size(), st.lying_max_frames, getup])
+
+
+func _case_getup_options() -> void:
+	var st := dummy.stats
+	var lie := await _lying_index()
+	var at := lie + 3  # tick (1-based) two frames into lying
+	# Stick up: stand.
+	await _tumble_play([[at - 1, {}], [1, {"y": 1.0}], [100, {}]], 300, 90, 100.0)
+	var stand := _dummy_in(&"getup").size() == st.getup_frames and _dummy_window_ok(&"getup", 1, st.getup_intangible_end)
+	# Attack: getup attack from data.
+	await _tumble_play([[at - 1, {}], [1, {"attack": true}], [100, {}]], 300, 90, 100.0)
+	var ga := base_moveset.get_move(&"getup_attack")
+	var atk := samples.filter(func(s): return s.dummy_move == &"getup_attack")
+	var frames := {}
+	for s in atk:
+		frames[s.dummy_frame] = true  # hitlag repeats a frame when it hits the player
+	var atk_ok := frames.size() == ga.total_frames
+	for s in atk:
+		atk_ok = atk_ok and s.dummy_intangible == (s.dummy_frame >= ga.intangible_start and s.dummy_frame <= ga.intangible_end)
+	# Rolls: the dummy faces the attacker (left), so stick left = forward.
+	var rolls := []
+	for dir in [-1.0, 1.0]:
+		await _tumble_play([[at - 1, {}], [1, {"x": dir}], [100, {}]], 300, 90, 100.0)
+		var r := _dummy_in(&"getup_roll")
+		var end_x: float = r[-1].dummy_pos.x - r[0].dummy_pos.x if r.size() > 0 else 0.0
+		var win := st.getup_roll_forward_intangible_end if dir < 0.0 else st.getup_roll_back_intangible_end
+		rolls.append(r.size() == st.getup_roll_frames and _dummy_window_ok(&"getup_roll", 1, win)
+			and signf(end_x) == dir and absf(absf(end_x) - st.getup_roll_distance * Fighter.UNIT) < 0.05)
+	_check("Getup options from lying: stand, getup attack, roll forward, roll back (frames, intangibility, distance)",
+		stand and atk_ok and rolls == [true, true],
+		"stand %s, getup attack %s (%d frames), roll forward %s, back %s" % [stand, atk_ok, frames.size(), rolls[0], rolls[1]])
+
+
+func _case_jab_reset() -> void:
+	var lie := await _lying_index()
+	# Weak hit on the lying dummy (3%, KB under tumble): forced to stand up.
+	await _setup(0, 1.2)
+	_with_slots({&"jab_1": _hit_move(1, 90, 100, 0), &"ftilt": _hit_move(3, 361, 20, 0)})
+	await _play([[1, {"attack": true}], [lie + 1, {}], [1, {"x": 0.5, "attack": true}], [60, {}]], lie + 40)
+	var reset_hit := hits.size() == 2
+	var forced := samples.slice(lie + 2).any(func(s): return s.dummy_state == &"getup")
+	var no_hitstun := samples.slice(lie + 2).all(func(s): return s.dummy_state != &"hitstun_ground" and s.dummy_state != &"hitstun")
+	_check("Jab reset: a weak hit on a lying fighter forces a getup", reset_hit and forced and no_hitstun,
+		"hit while lying %s, forced getup %s, no hitstun %s" % [reset_hit, forced, no_hitstun])
+
+
+func _case_wall_tech() -> void:
+	var st := dummy.stats
+	var results := []
+	for pressed in [true, false]:
+		await _setup(0, 6)
+		dummy.respawn(Vector3(-12.5, 1.0, 0))
+		dummy_input.load_steps([[1, {"dodge": true}] if pressed else [1, {}], [60, {}]])
+		dummy.take_hit(100.0, 0.0, -1, 0)  # launched left into the pillar (right face at x = -14)
+		samples.clear()
+		for i in 50:
+			await physics_frame
+			await process_frame
+			samples.append({"dummy_state": dummy.state, "dummy_frame": dummy.state_frame, "dummy_intangible": dummy.is_intangible()})
+		results.append(_dummy_in(&"wall_tech"))
+	var teched: Array = results[0]
+	var ok := teched.size() == st.wall_tech_frames
+	for s in teched:
+		ok = ok and s.dummy_intangible == (s.dummy_frame >= 1 and s.dummy_frame <= st.wall_tech_intangible_end)
+	_check("Wall tech: shield press before hitting a wall in hitstun; none without it",
+		ok and results[1].is_empty(), "wall tech %d frames (want %d), window ok %s, without press %d"
+			% [teched.size(), st.wall_tech_frames, ok, results[1].size()])
+
+
+# --- Shield interactions (milestone 8) ------------------------------------------------------
+
+func _case_shield_stun_formula() -> void:
+	var r := world.rules
+	var got := [Knockback.shield_stun(r, 2.0), Knockback.shield_stun(r, 9.0), Knockback.shield_stun(r, 13.0), Knockback.shield_stun(r, 20.0)]
+	_check("Shieldstun = floor((d * 0.45 + 2) * 200/201)", got == [2, 6, 7, 10], "d 2, 9, 13, 20 -> %s (want [2, 6, 7, 10])" % [got])
+
+
+## Distance a ground slide covers from speed v with this fighter's traction (traction, then move, per frame).
+func _slide(v: float, st: FighterStats) -> float:
+	var d := 0.0
+	var speed := absf(v)
+	while speed > 0.0:
+		speed = move_toward(speed, 0.0, st.traction * (2.0 if speed > st.walk_max else 1.0))
+		d += speed
+	return d * Fighter.UNIT
+
+
+func _case_shield_stun_and_pushback() -> void:
+	var r := world.rules
+	var st := dummy.stats
+	await _setup(0, 1.2)
+	_with_slot(&"jab_1", _hit_move(9, 45, 60, 0))
+	var x0 := fighter.global_position.x
+	await _play([[3, {}], [1, {"attack": true}], [60, {}]], 64, [[64, {"dodge": true}]])
+	var stun := _dummy_in(&"shield_stun").filter(func(s): return s.dummy_frame >= 1).size()
+	var last_stun := -1
+	for i in samples.size():
+		if samples[i].dummy_state == &"shield_stun":
+			last_stun = i
+	var back: StringName = samples[last_stun + 1].dummy_state if last_stun >= 0 else &""
+	var push := minf((floorf(9.0) * r.shield_push_mult + r.shield_push_add) * r.shield_push_factor, r.shield_push_max)
+	var dummy_moved: float = samples[-1].dummy_pos.x - 1.2
+	var self_moved: float = samples[-1].pos.x - x0
+	var want_dummy := _slide(push, st)
+	var want_self := _slide(9.0 * r.attacker_push_mult + r.attacker_push_add, fighter.stats)
+	_check("Shield hit: shieldstun from the formula, defender and attacker pushed apart",
+		stun == Knockback.shield_stun(r, 9.0) and back == &"shield" and absf(dummy_moved - want_dummy) < 0.005
+			and absf(self_moved + want_self) < 0.005,
+		"stun %d (want %d), then %s, defender +%.3f m (want %.3f), attacker %+.3f m (want -%.3f)"
+			% [stun, Knockback.shield_stun(r, 9.0), back, dummy_moved, want_dummy, self_moved, want_self])
+
+
+func _case_shield_break_by_hit() -> void:
+	var r := world.rules
+	var st := dummy.stats
+	await _setup(0, 1.2)
+	_with_slot(&"jab_1", _hit_move(90, 45, 60, 0))
+	dummy.percent = 100.0
+	# Shield, then mash buttons through the stun: the dummy must not act.
+	var mash := [[30, {"dodge": true}]]
+	for i in 220:
+		mash.append([1, {"jump": true, "attack": true}])
+		mash.append([1, {}])
+	await _play([[3, {}], [1, {"attack": true}], [520, {}]], 520, mash)
+	var popped := _dummy_in(&"shield_break")
+	var rose := 0.0
+	for s in popped:
+		rose = maxf(rose, s.dummy_pos.y)
+	var dizzy := _dummy_in(&"dizzy")
+	var want := maxi(int(r.shield_break_stun_base - 100.0), 0) + int(r.shield_break_stun_add)
+	var end_i := _first_dummy([&"dizzy"]) + dizzy.size()
+	var ended := end_i > 0 and end_i < samples.size()
+	var health: float = samples[end_i].dummy_shield if ended else -1.0
+	_check("A hit that empties the shield breaks it: pop up, dizzy (400 - %) + 90 frames, no actions, shield back to 30",
+		popped.size() > 0 and rose > 0.5 and dizzy.size() == want and ended and samples[end_i].dummy_state != &"dizzy"
+			and absf(health - st.shield_break_reset) < 0.001,
+		"popped %.2f m, dizzy %d frames (want %d at 100%%), shield after %.1f (want %.0f)"
+			% [rose, dizzy.size(), want, health, st.shield_break_reset])
+
+
+func _case_shield_poke() -> void:
+	# A hitbox at head height: blocked by a full shield, pokes the head over a nearly empty one.
+	var poke := _hb(0, 0, 2, 3, Vector2(10, 14.5), 2.5)
+	poke.damage = 4.0
+	var m := _test_move(&"test_poke", 20, [poke] as Array[HitboxData])
+	var shielded := []
+	for wait in [3, 170]:
+		await _setup(0, 1.2)
+		_with_slot(&"jab_1", m)
+		await _play([[wait, {}], [1, {"attack": true}], [20, {}]], wait + 21, [[wait + 30, {"dodge": true}]])
+		shielded.append(hits.size() == 1 and hits[0].shielded)
+	_check("Shield poke: the same high hitbox hits the full shield but pokes through a shrunken one",
+		shielded == [true, false] and dummy.percent == 4.0,
+		"full shield blocked %s, shrunken shield blocked %s, percent %.0f" % [shielded[0], shielded[1], dummy.percent])
+
+
+# --- Grab, pummel, throws (milestone 9) --------------------------------------------------------
+
+func _case_grab_range() -> void:
+	var st := fighter.stats
+	await _setup(0, 1.2)
+	await _play([[1, {"grab": true}], [20, {}]], 21)
+	var caught := dummy.state == &"grabbed" and fighter.state == &"grab_hold" and fighter.grabbed_target == dummy
+	var held_x := absf(dummy.global_position.x - (fighter.global_position.x + fighter.facing * st.grab_hold_offset * Fighter.UNIT)) < 0.001
+	var g := base_moveset.get_move(&"grab")
+	var gi := _first_dummy([&"grabbed"])
+	var catch_frame: int = samples[gi - 1].frame + 1 if gi > 0 else -1
+	await _setup(0, 1.7)
+	await _play([[1, {"grab": true}], [40, {}]], 41)
+	var missed := _first_dummy([&"grabbed"]) == -1 and _count_move(&"grab") == g.total_frames
+	_check("Standing grab: catches a dummy in range on its grab frame, holds it in front; misses out of range",
+		caught and held_x and catch_frame == g.hitboxes[0].start and missed,
+		"caught %s on frame %d, held at offset %s, out of range missed and played %d frames %s"
+			% [caught, catch_frame, held_x, g.total_frames, missed])
+
+
+func _case_shield_grab() -> void:
+	await _setup(0, 1.2)
+	await _play([[6, {"dodge": true}], [1, {"dodge": true, "attack": true}], [20, {}]], 27)
+	var from_shield: bool = samples[5].state == &"shield" and samples[6].move == &"grab"
+	var caught := dummy.state == &"grabbed"
+	await _setup(0, 1.2)
+	await _play([[1, {"dodge": true, "attack": true}], [20, {}]], 21)
+	var held_press: bool = samples[0].move == &"grab" and dummy.state == &"grabbed"
+	_check("Shield grab: attack while shielding (or while pressing shield) grabs instead of jabbing",
+		from_shield and caught and held_press,
+		"grab out of shield %s and caught %s, shield + attack from idle grabs %s" % [from_shield, caught, held_press])
+
+
+func _case_grab_intangible() -> void:
+	await _setup(0, 1.2)
+	# Spot dodge: intangible ticks 3-16; the grab box is out on ticks 7-8.
+	await _play([[1, {"grab": true}], [30, {}]], 31, [[1, {"dodge": true, "y": -1.0}], [40, {}]])
+	var dodged := _first_dummy([&"grabbed"]) == -1
+	# Full hop on tick 1: airborne (but still in reach) when the grab box comes out.
+	await _setup(0, 1.2)
+	await _play([[1, {"grab": true}], [30, {}]], 31, [[12, {"jump": true}], [30, {}]])
+	var air: bool = _first_dummy([&"grabbed"]) == -1 and samples[6].dummy_state == &"airborne"
+	_check("Can't grab an intangible (spot dodging) or airborne target", dodged and air,
+		"spot dodge grabbed %s, airborne grabbed %s" % [not dodged, not air])
+
+
+func _held_frames(percent: float, dummy_steps: Array) -> int:
+	await _setup(0, 1.2)
+	dummy.percent = percent
+	await _play([[1, {"grab": true}], [300, {}]], 300, dummy_steps)
+	return _dummy_in(&"grabbed").size()
+
+
+func _case_grab_mash() -> void:
+	var r := world.rules
+	var plain := await _held_frames(0.0, [])
+	var at50 := await _held_frames(50.0, [])
+	var taps := [[8, {}]]
+	for i in 5:
+		taps.append([1, {"jump": true}])
+		taps.append([1, {}])
+	var mashed := await _held_frames(0.0, taps)
+	var want := floori(r.grab_base_frames)
+	var want50 := floori(r.grab_base_frames + r.grab_frames_per_percent * 50.0)
+	_check("Grab hold lasts floor(76 + 1.6 * percent) frames; each mash input takes 6 off",
+		plain == want and at50 == want50 and mashed == want - 5 * int(r.grab_mash_frames)
+			and dummy.state != &"grabbed",
+		"0%%: %d (want %d), 50%%: %d (want %d), 5 mashes: %d (want %d)"
+			% [plain, want, at50, want50, mashed, want - 5 * int(r.grab_mash_frames)])
+
+
+func _case_pummel() -> void:
+	var pm := base_moveset.get_move(&"pummel")
+	await _setup(0, 1.2)
+	await _play([[1, {"grab": true}], [9, {}], [1, {"attack": true}], [40, {}]], 51)
+	var froze := samples.any(func(s): return s.state == &"pummel" and s.hitlag > 0)
+	var back: bool = samples.slice(_first_index(&"pummel")).any(func(s): return s.state == &"grab_hold")
+	_check("Pummel: attack while holding adds its damage with hitlag, target stays held",
+		_near(dummy.percent, pm.hitboxes[0].damage) and froze and back and dummy.state == &"grabbed",
+		"percent %.0f (want %.0f), hitlag %s, back to holding %s, dummy %s"
+			% [dummy.percent, pm.hitboxes[0].damage, froze, back, dummy.state])
+
+
+func _throw(stick: Dictionary, percent: float) -> void:
+	await _setup(0, 1.2)
+	dummy.percent = percent
+	await _play([[1, {"grab": true}], [8, {}], [1, stick], [80, {}]], 90)
+
+
+func _case_throws() -> void:
+	var r := world.rules
+	var cases := [[&"fthrow", {"x": 1.0}], [&"bthrow", {"x": -1.0}], [&"uthrow", {"y": 1.0}], [&"dthrow", {"y": -1.0}]]
+	var lines := PackedStringArray()
+	var ok := true
+	for c in cases:
+		var m := base_moveset.get_move(c[0])
+		await _throw(c[1], 50.0)
+		var t := m.throw_hit
+		var want_kb := Knockback.knockback(r, 50.0 + t.damage, t.damage, r.throw_weight, t.knockback_growth, t.base_knockback, t.fixed_knockback)
+		var want_angle := Knockback.world_angle(Knockback.launch_angle(r, t.angle, want_kb, true), 1)
+		var release := m.throw_release_frame
+		if m.weight_scaled_speed:
+			release = ceili(release * dummy.stats.weight / 100.0)
+		var h := dummy.last_hit
+		var good: bool = h.get("move", &"") == c[0] and _near(h.get("kb", 0.0), want_kb) \
+			and _near(h.get("launch_angle", -1.0), want_angle) and h.get("move_frame", 0) == release \
+			and _near(dummy.percent, 50.0 + t.damage)
+		ok = ok and good
+		lines.append("%s KB %.2f (want %.2f) angle %.0f (want %.0f) frame %d (want %d)"
+			% [c[0], h.get("kb", 0.0), want_kb, h.get("launch_angle", -1.0), want_angle, h.get("move_frame", 0), release])
+	# Melee throws ignore the victim's weight (treated as 100): forward throw at 50% is 87.714.
+	var fthrow_kb := 87.714
+	_check("Each throw launches with its data at 50% (weight 100, release frame, down throw scaled by weight)",
+		ok and lines[0].begins_with("fthrow KB %.2f" % fthrow_kb), ", ".join(lines))
+
+
+func _case_down_throw_combo() -> void:
+	await _throw({"y": -1.0}, 0.0)
+	var free := -1
+	var started := _first_index(&"dthrow")
+	for i in range(maxi(started, 0), samples.size()):
+		if samples[i].state == &"idle":
+			free = i
+			break
+	var s: Dictionary = samples[free] if free >= 0 else {}
+	var stun: int = s.get("dummy_hitstun", 0)
+	var dx: float = s.dummy_pos.x - s.pos.x if free >= 0 else 99.0
+	var dy: float = s.dummy_pos.y if free >= 0 else 99.0
+	_check("Down throw at 0%: thrower acts while the dummy is still in hitstun, close and not too high",
+		free >= 0 and stun > 0 and absf(dx) < 3.0 and dy < 3.5 and dummy.last_hit.get("kb", 0.0) > 0.0,
+		"KB %.1f at %.0f deg; thrower free with dummy %d hitstun frames left, %.2f m ahead, %.2f m up"
+			% [dummy.last_hit.get("kb", 0.0), dummy.last_hit.get("launch_angle", 0.0), stun, dx, dy])
+
+
+func _case_dummy_modes() -> void:
+	# The test room's F5 dummy behaviours, driven through DummyInput.
+	var di := DummyInput.new(dummy)
+	dummy.input = di
+	di.mode = DummyInput.Mode.TECH
+	await _tumble_play([])
+	var teched := _first_dummy([&"tech_in_place"]) >= 0 and _first_dummy([&"knockdown"]) == -1
+	di.mode = DummyInput.Mode.SHIELD
+	await _setup(0, 3)
+	await _play([], 10)
+	var shielding: bool = samples[-1].dummy_state == &"shield"
+	dummy.input = dummy_input
+	_check("Dummy modes: 'tech in place' techs its landing, 'hold shield' shields",
+		teched and shielding, "teched %s, shielding %s" % [teched, shielding])

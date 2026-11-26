@@ -20,15 +20,26 @@ extends CharacterBody3D
 
 signal state_changed(from: StringName, to: StringName)
 signal landed(kind: StringName)
+## This fighter caught `target` in a grab.
+signal grab_started(target: Fighter)
+## Grab pressed again while holding `target`. Hook for Phase 3 traps (spikes,
+## fans, crushers): a room listens and turns it into a one-use instant KO.
+signal hold_action(target: Fighter)
 
 const UNIT := 0.1  # meters per Melee unit
 const GROUND_STICK := -1.0  # m/s pushed into the floor so the fighter notices walking off edges
 
-const AIR_STATES := [&"airborne", &"airdodge", &"helpless", &"air_attack", &"hitstun", &"tumble"]
+const AIR_STATES := [&"airborne", &"airdodge", &"helpless", &"air_attack", &"hitstun", &"tumble",
+		&"shield_break", &"wall_tech", &"ceiling_tech"]
 const GROUND_STATES := [&"idle", &"walk", &"dash", &"run", &"run_brake", &"run_turn", &"jumpsquat", &"landing",
-		&"shield", &"shield_release", &"shield_break", &"spot_dodge", &"roll", &"attack",
-		&"hitstun_ground", &"knockdown"]
+		&"shield", &"shield_release", &"shield_stun", &"dizzy", &"spot_dodge", &"roll", &"attack",
+		&"hitstun_ground", &"knockdown", &"lying", &"getup", &"getup_roll", &"tech_in_place", &"tech_roll",
+		&"grab_hold", &"pummel", &"throw", &"grab_release"]
 const LEDGE_STATES := [&"ledge_hang", &"ledge_getup", &"ledge_roll"]
+## Held by another fighter: CombatWorld places us, we don't move ourselves.
+const HELD_STATES := [&"grabbed"]
+## States a grab can't catch (Melee: no grabbing knocked-down fighters).
+const UNGRABBABLE_STATES := [&"knockdown", &"lying", &"grab_release", &"grabbed"]
 const EDGE_PROBE := 0.3  # meters above and below the feet that _floor_at() looks for ground
 
 @export var stats: FighterStats
@@ -85,6 +96,16 @@ var rules: CombatRules
 ## and the ones dropped (hitlag, idle continuable time). See _track_toggles.
 var jab_toggles := 0
 var jab_toggles_dropped := 0
+## Grabs. The fighter this one holds, and the one holding it. Phase 3 traps
+## read grabbed_target (see hold_action).
+var grabbed_target: Fighter = null
+var grabbed_by: Fighter = null
+## Held fighter: frames left before breaking free (mashing takes some off).
+var grab_timer := 0
+## Set in our own tick, resolved by CombatWorld after every fighter ticked:
+## a held fighter whose timer ran out, and a thrower on its release frame.
+var wants_release := false
+var throw_pending := false
 
 var _ledge_cooldowns := {}
 var _jumpsquat_dodge := false
@@ -110,6 +131,16 @@ var _attack_was_held := false
 ## starts from idle, and the move frame we've counted up to.
 var _continue_move: MoveData = null
 var _continue_frame := 0
+## Tech input: frames the current tech window stays open, and frames until a
+## new shield press may open one (Melee lockout).
+var _tech_window_left := 0
+var _tech_lockout_left := 0
+var _shield_stun_left := 0
+var _dizzy_frames := 0
+## Direction of a tech roll or getup roll (-1 / 1).
+var _roll_side := 1
+## Throw speed factor: victim weight / 100 for weight-dependent throws, else 1.
+var _throw_scale := 1.0
 
 @onready var _visual: Node3D = get_node_or_null("Visual")
 @onready var _body_mat: StandardMaterial3D = _find_body_material()
@@ -143,9 +174,11 @@ func tick() -> void:
 	input.poll()
 	if hitlag_frames > 0:
 		_track_toggles(true)
+		_track_tech_press(true)
 		_tick_hitlag()
 		return
 	_since_hitlag += 1
+	_track_tech_press(false)
 	state_frame += 1
 	_update_continuation()
 	_track_toggles(false)
@@ -161,12 +194,29 @@ func tick() -> void:
 
 	call(&"_tick_" + state)
 
-	if state in LEDGE_STATES:
+	if state in LEDGE_STATES or state in HELD_STATES:
 		velocity = Vector3.ZERO
 	else:
 		_move()
 		_decay_launch()
 	_update_visual()
+
+
+## Melee tech input: a shield press opens a tech window of rules.tech_window
+## frames, unless another press came within rules.tech_lockout frames (then it
+## closes the window: mashing fails). Both timers only run outside hitlag; a
+## press frozen in hitlag gets a 1-frame window, except on its last frame.
+func _track_tech_press(frozen: bool) -> void:
+	if not frozen:
+		_tech_window_left = maxi(_tech_window_left - 1, 0)
+		_tech_lockout_left = maxi(_tech_lockout_left - 1, 0)
+	if not input.pressed(InputSource.Btn.DODGE):
+		return
+	if _tech_lockout_left > 0:
+		_tech_window_left = 0
+	else:
+		_tech_window_left = rules.tech_window if (not frozen or hitlag_frames == 1) else 1
+	_tech_lockout_left = rules.tech_lockout
 
 
 ## Frozen in hitlag: no state, move or timer advances and no movement. Input
@@ -206,19 +256,95 @@ func is_intangible() -> bool:
 
 ## Hook for combat: true while the shield bubble is up and can take hits.
 func is_shielding() -> bool:
-	return state == &"shield"
+	return state == &"shield" or state == &"shield_stun"
 
 
-## Hook for combat: a hit on the shield. Lowers shield health; if it reaches 0
-## the shield breaks on this fighter's next tick, so the state change still
-## happens inside tick(). Shield stun comes with combat.
+## Hook for combat: lowers shield health. At 0 the shield breaks: right away
+## for a hit (take_shield_hit), or on this fighter's next tick otherwise.
 func damage_shield(amount: float) -> void:
 	shield_health = maxf(shield_health - amount, 0.0)
 
 
+## Bubble size as a fraction of stats.shield_radius (also what's drawn).
+func shield_scale() -> float:
+	return maxf(stats.shield_min_scale, shield_health / stats.shield_max)
+
+
+## The shield bubble in the world (units). Hitboxes touching it hit the
+## shield; ones that only touch a hurtbox outside it poke through.
+func shield_shape() -> CombatShape:
+	var c := stats.shield_center
+	return CombatShape.circle(_units_pos() + Vector2(c.x * facing, c.y), stats.shield_radius * shield_scale())
+
+
+## Hook for combat: a hit landed on the shield (damage already taken off).
+## Empty shield: it breaks. Otherwise shieldstun, pushed away from `from_x`.
+func take_shield_hit(damage: float, from_x: float, hitlag: int) -> void:
+	start_hitlag(hitlag)
+	if shield_health <= 0.0:
+		change_state(&"shield_break")
+		return
+	var push := minf((floorf(damage) * rules.shield_push_mult + rules.shield_push_add) * rules.shield_push_factor,
+			rules.shield_push_max)
+	vel.x = push * (1.0 if global_position.x >= from_x else -1.0)
+	_shield_stun_left = Knockback.shield_stun(rules, damage)
+	change_state(&"shield_stun")
+
+
+## Hook for combat: can a grab box catch us right now?
+func can_be_grabbed() -> bool:
+	return is_grounded() and not is_intangible() and hitlag_frames == 0 and grabbed_by == null \
+		and grabbed_target == null and not (state in UNGRABBABLE_STATES)
+
+
+## Hook for combat: our grab box caught `target`. Both enter the hold.
+func start_grab(target: Fighter) -> void:
+	grabbed_target = target
+	current_move = null
+	vel = Vector2.ZERO
+	change_state(&"grab_hold")
+	target._caught_by(self)
+	grab_started.emit(target)
+
+
+func _caught_by(grabber: Fighter) -> void:
+	_release_ledge()
+	grabbed_by = grabber
+	current_move = null
+	_continue_move = null
+	vel = Vector2.ZERO
+	launch_vel = Vector2.ZERO
+	wants_release = false
+	grab_timer = floori(rules.grab_base_frames + rules.grab_frames_per_percent * percent)
+	change_state(&"grabbed")
+
+
+## Hook for combat: the hold ends without a throw (timer ran out, or the
+## grabber was hit). Slides at `speed` units/frame, then a short release lag.
+func release_from_grab(speed: float) -> void:
+	grabbed_target = null
+	grabbed_by = null
+	wants_release = false
+	throw_pending = false
+	current_move = null
+	vel = Vector2(speed, 0.0)
+	change_state(&"grab_release")
+
+
+func _break_grab_links() -> void:
+	if grabbed_target != null and grabbed_target.grabbed_by == self:
+		grabbed_target.grabbed_by = null
+	if grabbed_by != null and grabbed_by.grabbed_target == self:
+		grabbed_by.grabbed_target = null
+	grabbed_target = null
+	grabbed_by = null
+	wants_release = false
+	throw_pending = false
+
+
 ## True while playing a move (attack on the ground, air_attack in the air).
 func is_attacking() -> bool:
-	return current_move != null and (state == &"attack" or state == &"air_attack")
+	return current_move != null and (state == &"attack" or state == &"air_attack" or state == &"pummel" or state == &"throw")
 
 
 ## Hitboxes of the current move active on this frame, lowest priority first
@@ -266,15 +392,25 @@ func mark_hit(id: int, group: int) -> void:
 ## Starts `move` on this tick as move frame 1, on the ground or in the air.
 ## Normally reached through input (_try_attack) or a follow-up; public so
 ## tests and AI scripts can play a move directly.
-func start_move(move: MoveData) -> void:
+## `as_state` overrides the state (pummel and throw play moves while holding).
+func start_move(move: MoveData, as_state: StringName = &"") -> void:
 	current_move = move
 	move_instance += 1
 	_hit_groups.clear()
 	_chain_requested = false
 	_continue_move = null
-	change_state(&"air_attack" if state in AIR_STATES else &"attack")
+	if as_state == &"":
+		as_state = &"air_attack" if state in AIR_STATES else &"attack"
+	change_state(as_state)
 	state_frame = 1
+	_move_intangibility()
 	_apply_move_motion(false)
+
+
+## The move's intangible frames (getup attack, throws).
+func _move_intangibility() -> void:
+	if current_move.intangible_end > 0:
+		_intangible_window(current_move.intangible_start, current_move.intangible_end)
 
 
 ## Hook for combat: freeze for `frames` of hitlag (attacker and target both).
@@ -290,8 +426,22 @@ func start_hitlag(frames: int) -> void:
 ## Damage state: knockback >= rules.tumble_threshold tumbles. Below it, a
 ## grounded fighter hit along or into the ground (launch with no upward part)
 ## stays grounded and slides (Melee); otherwise non-tumble hitstun in the air.
-func take_hit(kb: float, angle: float, dir_x: int, hitlag: int) -> void:
+##
+## Jab reset (Melee): a weak hit (damage <= rules.jab_reset_max_damage, no
+## tumble) on a knocked-down fighter forces a getup instead.
+func take_hit(kb: float, angle: float, dir_x: int, hitlag: int, damage := 0.0) -> void:
 	var grounded := is_grounded() and not (state in LEDGE_STATES)
+	if grabbed_target != null and grabbed_target.grabbed_by == self:
+		grabbed_target.release_from_grab(float(facing) * stats.grab_release_speed)
+	_break_grab_links()
+	if (state == &"knockdown" or state == &"lying") and kb < rules.tumble_threshold \
+			and damage <= rules.jab_reset_max_damage:
+		vel = Vector2.ZERO
+		launch_vel = Vector2.ZERO
+		facing = -dir_x
+		change_state(&"getup")
+		start_hitlag(hitlag)
+		return
 	_release_ledge()
 	current_move = null
 	_continue_move = null
@@ -383,6 +533,9 @@ func respawn(at: Vector3) -> void:
 	jab_toggles = 0
 	jab_toggles_dropped = 0
 	_attack_was_held = false  # same toggle state for a recording and its replay
+	_break_grab_links()
+	_tech_window_left = 0
+	_tech_lockout_left = 0
 	change_state(&"airborne")
 
 
@@ -400,6 +553,15 @@ func _move() -> void:
 	velocity = motion
 	move_and_slide()
 	global_position.z = 0.0
+
+	# Wall and ceiling techs: shield pressed in the window, still in hitstun.
+	if (state == &"tumble" or state == &"hitstun") and hitstun_left > 0 and _tech_window_left > 0:
+		if is_on_wall():
+			_surface_tech(&"wall_tech")
+			return
+		if is_on_ceiling():
+			_surface_tech(&"ceiling_tech")
+			return
 
 	# Walls and ceilings stop our stored velocity too (wall splats come later).
 	if is_on_wall():
@@ -470,10 +632,23 @@ func _land() -> void:
 			hitstun_left = 0
 			_landing_lag = stats.landing_lag
 	elif state == &"tumble":
-		# Missed tech: knockdown. Teching comes in a later milestone.
 		kind = &"tumble"
 		hitstun_left = 0
-		next = &"knockdown"
+		next = &"knockdown"  # missed tech: bounce, then lie down
+		if _tech_window_left > 0:
+			kind = &"tech"
+			_tech_window_left = 0
+			launch_vel = Vector2.ZERO
+			vel.x = 0.0
+			var sx := _stick().x
+			if absf(sx) >= stats.tech_roll_stick:
+				_roll_side = int(signf(sx))
+				next = &"tech_roll"
+			else:
+				next = &"tech_in_place"
+	elif state == &"shield_break":
+		kind = &"shield_break"
+		next = &"dizzy"
 	else:
 		_landing_lag = stats.landing_lag
 	vel.y = 0.0
@@ -543,6 +718,8 @@ func _ground_actions() -> bool:
 	if _buffered(InputSource.Btn.JUMP, stats.input_buffer):
 		input.consume(InputSource.Btn.JUMP)
 		change_state(&"jumpsquat")
+		return true
+	if _try_grab():
 		return true
 	if _try_attack():
 		return true
@@ -714,7 +891,7 @@ func _tick_landing() -> void:
 
 ## Shield health regenerates whenever the shield isn't up (and isn't broken).
 func _regen_shield() -> void:
-	if state != &"shield" and state != &"shield_break":
+	if not (state in [&"shield", &"shield_stun", &"shield_break", &"dizzy"]):
 		shield_health = minf(shield_health + stats.shield_regen, stats.shield_max)
 
 
@@ -742,6 +919,8 @@ func _shield_options() -> bool:
 		input.consume(InputSource.Btn.JUMP)
 		change_state(&"jumpsquat")  # jump out of shield; wavedash OoS from here
 		return true
+	if _try_grab():  # attack in shield = shield grab
+		return true
 	if _stick().y <= -stats.spot_dodge_stick:  # held down or flicked down
 		change_state(&"spot_dodge")
 		return true
@@ -759,14 +938,44 @@ func _tick_shield_release() -> void:
 		_end_action()
 
 
+## Shieldstun: the shield stays up and keeps draining; no actions. Slides on
+## the pushback. Then back to shield if still held.
+func _tick_shield_stun() -> void:
+	_apply_traction()
+	shield_health = maxf(shield_health - stats.shield_drain, 0.0)
+	if shield_health <= 0.0:
+		change_state(&"shield_break")
+		return
+	if _shield_stun_left <= 0:
+		change_state(&"shield" if input.held(InputSource.Btn.DODGE) else &"shield_release")
+		return
+	_shield_stun_left -= 1
+
+
+## Shield break: pop straight up, fall, then dizzy on landing (Melee).
 func _enter_shield_break() -> void:
 	shield_health = 0.0
-	vel.x = 0.0  # stand still while stunned so the stun can't slide off an edge
+	current_move = null
+	launch_vel = Vector2.ZERO
+	vel = Vector2(0.0, stats.shield_break_pop)
+	on_platform = null
 
 
-## Stunned. Combat will replace the fixed length with Melee's percent-based one.
 func _tick_shield_break() -> void:
-	if state_frame >= stats.shield_break_frames:
+	_apply_gravity()
+
+
+## Dizzy after a shield break: (400 - percent) + 90 frames (CombatRules),
+## no actions, then shield health resets to stats.shield_break_reset.
+## (Melee lets mashing shorten this a little; not modelled.)
+func _enter_dizzy() -> void:
+	vel.x = 0.0
+	_dizzy_frames = Knockback.shield_break_stun(rules, percent)
+
+
+func _tick_dizzy() -> void:
+	_apply_traction()
+	if state_frame >= _dizzy_frames:
 		shield_health = stats.shield_break_reset
 		_end_action()
 
@@ -898,6 +1107,7 @@ func _attack_slot() -> StringName:
 
 
 func _tick_attack() -> void:
+	_move_intangibility()
 	if _move_step():
 		return
 	_apply_move_motion(true)
@@ -1016,7 +1226,7 @@ func _tick_hitstun_ground() -> void:
 
 ## Tumble: no control during hitstun. After it, the fighter can drift, fast
 ## fall, double jump, airdodge, attack or grab a ledge, but landing still means
-## a knockdown unless it acted (Melee). Teching comes later.
+## a knockdown unless it techs (shield in the tech window) or acted (Melee).
 func _tick_tumble() -> void:
 	if hitstun_left > 0:
 		hitstun_left -= 1
@@ -1031,11 +1241,213 @@ func _tick_tumble() -> void:
 	_apply_air_drift()
 
 
-## Missed-tech placeholder: lie down for stats.knockdown_frames, then stand.
-## Tech, getup attack and getup rolls replace this in the teching milestone.
+## Missed tech: bounce for stats.knockdown_frames (hittable: jab resets), then lie.
 func _tick_knockdown() -> void:
 	_apply_traction()
 	if state_frame >= stats.knockdown_frames:
+		change_state(&"lying")
+
+
+func _enter_lying() -> void:
+	launch_vel = Vector2.ZERO
+
+
+## Lying: stick up = stand, stick left / right = getup roll, attack = getup
+## attack (moveset slot getup_attack). Forced to stand after stats.lying_max_frames.
+func _tick_lying() -> void:
+	_apply_traction()
+	var ga := moveset.get_move(&"getup_attack") if moveset != null else null
+	if ga != null and _buffered(InputSource.Btn.ATTACK, stats.input_buffer):
+		input.consume(InputSource.Btn.ATTACK)
+		start_move(ga)
+		return
+	var s := _stick()
+	if s.y >= stats.getup_stick:
+		change_state(&"getup")
+	elif absf(s.x) >= stats.tech_roll_stick:
+		_roll_side = int(signf(s.x))
+		change_state(&"getup_roll")
+	elif state_frame >= stats.lying_max_frames:
+		change_state(&"getup")
+
+
+func _enter_getup() -> void:
+	vel.x = 0.0
+	launch_vel = Vector2.ZERO
+
+
+func _tick_getup() -> void:
+	_intangible_window(1, stats.getup_intangible_end)
+	if state_frame >= stats.getup_frames:
+		_end_action()
+
+
+func _enter_getup_roll() -> void:
+	vel.x = 0.0
+	launch_vel = Vector2.ZERO
+
+
+## Forward (toward facing) or back; back rolls stay intangible longer (Melee).
+func _tick_getup_roll() -> void:
+	var forward := _roll_side == facing
+	_intangible_window(1, stats.getup_roll_forward_intangible_end if forward else stats.getup_roll_back_intangible_end)
+	_roll_motion(_roll_side, stats.getup_roll_distance, stats.getup_roll_move_frames)
+	if state_frame >= stats.getup_roll_frames:
+		_end_action()
+
+
+func _tick_tech_in_place() -> void:
+	_intangible_window(1, stats.tech_intangible_end)
+	if state_frame >= stats.tech_frames:
+		_end_action()
+
+
+func _tick_tech_roll() -> void:
+	_intangible_window(1, stats.tech_roll_intangible_end)
+	_roll_motion(_roll_side, stats.tech_roll_distance, stats.tech_roll_move_frames)
+	if state_frame >= stats.tech_roll_frames:
+		_end_action()
+
+
+## Covers `distance` units evenly over frames 1..move_frames, stopping at edges.
+func _roll_motion(dir: int, distance: float, move_frames: int) -> void:
+	vel.x = 0.0
+	if state_frame >= 1 and state_frame <= move_frames:
+		var speed := dir * distance / move_frames
+		if _floor_at(speed * UNIT):
+			vel.x = speed
+
+
+## Wall / ceiling tech: stop against it, intangible, then fall (no wall-tech jump yet).
+func _surface_tech(s: StringName) -> void:
+	_tech_window_left = 0
+	vel = Vector2.ZERO
+	launch_vel = Vector2.ZERO
+	hitstun_left = 0
+	change_state(s)
+
+
+func _tick_wall_tech() -> void:
+	vel = Vector2.ZERO
+	_intangible_window(1, stats.wall_tech_intangible_end)
+	if state_frame >= stats.wall_tech_frames:
+		change_state(&"airborne")
+
+
+func _tick_ceiling_tech() -> void:
+	vel = Vector2.ZERO
+	_intangible_window(1, stats.ceiling_tech_intangible_end)
+	if state_frame >= stats.ceiling_tech_frames:
+		change_state(&"airborne")
+
+
+# =============================================================================
+# Grabs (CombatWorld catches, places the held fighter, throws and releases)
+# =============================================================================
+
+## Grab button, or attack while shielding / holding shield (Melee shield grab).
+## From a dash or run: dash grab.
+func _try_grab() -> bool:
+	if moveset == null:
+		return false
+	var by_attack := input.held(InputSource.Btn.DODGE) and _buffered(InputSource.Btn.ATTACK, stats.input_buffer)
+	if not (by_attack or _buffered(InputSource.Btn.GRAB, stats.input_buffer)):
+		return false
+	var m := moveset.get_move(&"dash_grab" if state == &"dash" or state == &"run" else &"grab")
+	if m == null:
+		return false
+	input.consume(InputSource.Btn.GRAB)
+	input.consume(InputSource.Btn.ATTACK)
+	start_move(m)
+	return true
+
+
+func _holding() -> bool:
+	return grabbed_target != null and grabbed_target.grabbed_by == self
+
+
+## Holding: attack = pummel, stick = throw that way, grab again = hold_action.
+func _tick_grab_hold() -> void:
+	_apply_traction()
+	if not _holding():
+		grabbed_target = null
+		_end_action()
+		return
+	if _buffered(InputSource.Btn.GRAB, 1):
+		input.consume(InputSource.Btn.GRAB)
+		hold_action.emit(grabbed_target)
+	var pm := moveset.get_move(&"pummel") if moveset != null else null
+	if pm != null and _buffered(InputSource.Btn.ATTACK, stats.input_buffer):
+		input.consume(InputSource.Btn.ATTACK)
+		start_move(pm, &"pummel")
+		return
+	var slot := _throw_slot()
+	var m := moveset.get_move(slot) if moveset != null and slot != &"" else null
+	if m != null:
+		_throw_scale = grabbed_target.stats.weight / 100.0 if m.weight_scaled_speed else 1.0
+		start_move(m, &"throw")
+
+
+func _throw_slot() -> StringName:
+	var s := _stick()
+	if s.length() < stats.walk_threshold:
+		return &""
+	if absf(s.y) > absf(s.x):
+		return &"uthrow" if s.y > 0.0 else &"dthrow"
+	return &"fthrow" if signf(s.x) == facing else &"bthrow"
+
+
+func _tick_pummel() -> void:
+	_apply_traction()
+	if not _holding():
+		grabbed_target = null
+		_end_action()
+	elif state_frame > current_move.total_frames:
+		change_state(&"grab_hold")
+
+
+## Throw frames scaled by the victim's weight for weight-dependent throws.
+func _throw_frame(f: int) -> int:
+	return ceili(f * _throw_scale)
+
+
+func _tick_throw() -> void:
+	_apply_traction()
+	_move_intangibility()
+	if _holding() and state_frame == _throw_frame(current_move.throw_release_frame):
+		throw_pending = true
+	if state_frame > _throw_frame(current_move.total_frames):
+		grabbed_target = null
+		_end_action()
+
+
+## Held: frozen in place by CombatWorld. Each tick takes a frame off the hold,
+## each mash input (any button press or stick flick) rules.grab_mash_frames more.
+func _tick_grabbed() -> void:
+	vel = Vector2.ZERO
+	if grabbed_by == null:
+		_end_action()
+		return
+	grab_timer -= 1 + _mash_inputs() * int(rules.grab_mash_frames)
+	if grab_timer <= 0:
+		wants_release = true
+
+
+func _mash_inputs() -> int:
+	var n := 0
+	for b in InputSource.ALL_BUTTONS:
+		if input.pressed(b):
+			n += 1
+	if input.flick_x() != 0:
+		n += 1
+	if input.flick_y() != 0:
+		n += 1
+	return n
+
+
+func _tick_grab_release() -> void:
+	_apply_traction()
+	if state_frame >= stats.grab_release_frames:
 		_end_action()
 
 
@@ -1260,6 +1672,20 @@ const STATE_COLORS := {
 	&"hitstun_ground": Color(1.0, 0.2, 0.2),
 	&"tumble": Color(0.85, 0.15, 0.45),
 	&"knockdown": Color(0.45, 0.3, 0.3),
+	&"lying": Color(0.45, 0.3, 0.3),
+	&"getup": Color(0.6, 0.6, 0.9),
+	&"getup_roll": Color(0.6, 0.6, 0.9),
+	&"tech_in_place": Color(0.3, 1.0, 1.0),
+	&"tech_roll": Color(0.3, 1.0, 1.0),
+	&"wall_tech": Color(0.3, 1.0, 1.0),
+	&"ceiling_tech": Color(0.3, 1.0, 1.0),
+	&"shield_stun": Color(0.55, 0.7, 0.9),
+	&"dizzy": Color(0.75, 0.35, 1.0),
+	&"grab_hold": Color(0.95, 0.8, 0.4),
+	&"pummel": Color(0.95, 0.8, 0.4),
+	&"throw": Color(0.95, 0.8, 0.4),
+	&"grabbed": Color(0.8, 0.5, 0.2),
+	&"grab_release": Color(0.7, 0.7, 0.5),
 }
 const HITLAG_COLOR := Color(1.0, 1.0, 1.0)
 const SHIELD_FULL_COLOR := Color(0.35, 0.75, 1.0, 0.35)
@@ -1293,7 +1719,7 @@ func _update_visual() -> void:
 	if _shield_bubble:
 		_shield_bubble.visible = is_shielding()
 		var health := shield_health / stats.shield_max
-		_shield_bubble.scale = Vector3.ONE * maxf(stats.shield_min_scale, health)
+		_shield_bubble.scale = Vector3.ONE * shield_scale()
 		if _shield_mat:
 			_shield_mat.albedo_color = SHIELD_LOW_COLOR.lerp(SHIELD_FULL_COLOR, health)
 	if _body_mat:

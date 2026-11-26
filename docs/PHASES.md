@@ -65,9 +65,9 @@ To do:
 - [x] Damage %, weight, Melee knockback formula, hitstun, knockback decay
 - [x] Hitstop on hit, scaled by damage
 - [x] DI (stick changes launch angle)
-- [ ] Tech on landing: in place, roll left, roll right; missed tech, getup options
-- [ ] Shield interactions: shield stun, shield damage, shield break
-- [ ] Grab, pummel, forward/back/up/down throws
+- [x] Tech on landing: in place, roll left, roll right; missed tech, getup options
+- [x] Shield interactions: shield stun, shield damage, shield break
+- [x] Grab, pummel, forward/back/up/down throws
 - [ ] Moveset, ground: jab combo, 3 tilts, dash attack, 3 chargeable smashes
 - [ ] Moveset, air: 5 aerials with landing lag
 - [ ] Moveset, specials: start with up and neutral, add side and down after playtesting

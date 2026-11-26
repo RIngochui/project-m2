@@ -1,13 +1,14 @@
 class_name HitboxView
 extends Node3D
-## Debug drawing of hitboxes (translucent red) and hurtboxes (yellow; blue
-## while intangible) for every fighter in the room.
+## Debug drawing of hitboxes (translucent red), grab boxes (purple) and
+## hurtboxes (yellow; blue while intangible) for every fighter in the room.
 ##
 ## Visual only: it reads the same shapes hit detection uses
 ## (Fighter.active_hitboxes / hitbox_shape / hurtbox_shapes) in _process and
 ## never writes gameplay state. Toggle by setting `visible` (F4 in the test room).
 
 const HITBOX_COLOR := Color(1.0, 0.15, 0.1, 0.45)
+const GRABBOX_COLOR := Color(0.7, 0.2, 1.0, 0.45)
 const HURTBOX_COLOR := Color(1.0, 0.85, 0.2, 0.28)
 const INTANGIBLE_COLOR := Color(0.3, 0.55, 1.0, 0.28)
 
@@ -16,6 +17,7 @@ var _capsules: Array[MeshInstance3D] = []
 var _sphere_mesh := SphereMesh.new()
 var _capsule_meshes := {}  # "radius:height" (meters) -> CapsuleMesh
 var _hit_mat := _make_material(HITBOX_COLOR)
+var _grab_mat := _make_material(GRABBOX_COLOR)
 var _hurt_mat := _make_material(HURTBOX_COLOR)
 var _intangible_mat := _make_material(INTANGIBLE_COLOR)
 var _hit_count := 0
@@ -28,6 +30,7 @@ func _ready() -> void:
 	_sphere_mesh.radial_segments = 20
 	_sphere_mesh.rings = 10
 	_hit_mat.render_priority = 1  # hitboxes draw over hurtboxes
+	_grab_mat.render_priority = 1
 
 
 func _process(_delta: float) -> void:
@@ -44,7 +47,7 @@ func refresh() -> void:
 		for s in f.hurtbox_shapes():
 			_draw_capsule(s, hurt_mat)
 		for h in f.active_hitboxes():
-			_draw_hitbox(f.hitbox_shape(h))
+			_draw_hitbox(f.hitbox_shape(h), _grab_mat if h.is_grab else _hit_mat)
 	for i in range(_hit_count, _spheres.size()):
 		_spheres[i].visible = false
 	for i in range(_hurt_count, _capsules.size()):
@@ -69,12 +72,13 @@ func _fighters() -> Array[Fighter]:
 	return out
 
 
-func _draw_hitbox(s: CombatShape) -> void:
+func _draw_hitbox(s: CombatShape, mat: StandardMaterial3D) -> void:
 	if _hit_count >= _spheres.size():
 		_spheres.append(_new_instance(_sphere_mesh, _hit_mat))
 	var mi := _spheres[_hit_count]
 	_hit_count += 1
 	mi.visible = true
+	mi.material_override = mat
 	mi.global_position = Vector3(s.a.x, s.a.y, 0.0) * Fighter.UNIT
 	mi.scale = Vector3.ONE * s.radius * Fighter.UNIT
 

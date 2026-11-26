@@ -39,7 +39,9 @@ in the commit message.
   drains while held and when hit; the bubble shrinks with it and regrows
   after release. At zero the shield breaks and the fighter is stunned.
 - **No shield tilt.** The bubble always covers the fighter evenly.
-- Shield stun, shield damage from hits and shield break come with combat (Phase 2).
+- Combat (Phase 2, built): Melee shieldstun and pushback, shield pokes
+  against the drawn bubble size, shield break pops the fighter up and leaves
+  it dizzy for (400 - percent) + 90 frames, then health resets to 30.
 
 ## Combat (Phase 2)
 
@@ -98,10 +100,21 @@ Nintendo move or character. Frame data lives in move resources, not here.
   tech window, shield stun and shield damage, shield break stun scaled by
   percent, grab release mash, hitstop.
 
+### Teching and grabs (built)
+
+- Melee teching: 20-frame window, 40-frame lockout; tech in place / roll,
+  wall tech; missed tech bounces, lies, then stand, getup attack or getup
+  rolls; jab reset. Frame data from Melee's near-universal values.
+- Grab (Z / RB, or attack in shield), dash grab, pummel, Falcon's four
+  throws (weight 100 for throw knockback; down throw speed scales with the
+  victim's weight). Hold time floor(76 + 1.6 * percent) minus 6 per mash.
+  `hold_action` (grab pressed while holding) is the Phase 3 trap hook.
+
 ### Training room (decided)
 
-- Dummies stand still. Recorder-driven dummies are deferred until a test or
-  playtest needs them.
+- Dummies stand still by default. F5 cycles dummy modes (stand, hold shield,
+  tech in place, mash out of grabs), F6 adds 30%. Recorder-driven dummies
+  are deferred until a test or playtest needs them.
 - Hitbox view on while testing (toggle), plus % display, reset and frame data.
 
 ## Enemies (Phase 3)
@@ -138,7 +151,8 @@ Nintendo move or character. Frame data lives in move resources, not here.
   full hop). A slow tilt up never jumps, so up-tilts stay possible. On the
   ledge, stick up is still a getup. Tests and AI have it off unless they opt in.
 - **Controller layout by position, like Melee:** right (B) and top (Y) jump,
-  left (X) special, bottom (A) attack, L/R shield and airdodge.
+  left (X) special, bottom (A) attack, L/R triggers and LB shield and
+  airdodge, RB grab (Melee's Z). Keyboard: Shift/O shield, L grab.
 - Each physical button counts on its own: holding R and pressing L is a new
   dodge press, so Melee-style wavedash out of shield works.
 - **Input recorder** (test room): F2 starts and stops recording, F3 replays

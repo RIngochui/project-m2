@@ -1,6 +1,7 @@
 class_name FighterStats
 extends Resource
-## Every tunable movement number for one fighter, plus weight and hurtboxes.
+## Every tunable movement number for one fighter, plus weight, tech and getup
+## timings, grab hold numbers and hurtboxes.
 ##
 ## Speeds and accelerations use Melee's units per frame, and timings are in
 ## frames at 60 fps, so community frame data can be compared directly.
@@ -90,14 +91,22 @@ extends Resource
 @export var shield_regen := 0.07
 ## Lag after letting go of the shield before you can act (Melee 15).
 @export var shield_release_frames := 15
-## Frames stunned after the shield breaks. Melee scales this with percent;
-## that comes with combat in Phase 2.
-@export var shield_break_frames := 120
+## Upward speed (units/frame) when the shield breaks: the fighter pops up,
+## falls, then is dizzy for CombatRules' percent-based stun. Placeholder: Melee
+## sets this per character and SmashWiki doesn't list it.
+@export var shield_break_pop := 2.5
 ## Shield health right after recovering from a break (Melee 30).
 @export var shield_break_reset := 30.0
-## Smallest bubble size (fraction of full) so a nearly broken shield stays visible.
-## Visual only.
+## Smallest bubble size (fraction of full) so a nearly broken shield stays
+## visible. The bubble's size is also its hit area: hitboxes outside it reach
+## the hurtboxes (shield pokes).
 @export var shield_min_scale := 0.25
+## Full shield bubble radius in units and its center from the feet. Matches the
+## drawn bubble (0.95 m at 0.8 m in fighter.tscn). Bubble scale =
+## max(shield_min_scale, health / shield_max). (Melee's own size formula is
+## (HP * 0.5 / 60) * 0.85 + 0.15; not used, to keep the drawn bubble.)
+@export var shield_radius := 9.5
+@export var shield_center := Vector2(0.0, 8.0)
 ## Allow shielding during the initial dash. Melee doesn't (only run, walk,
 ## idle and so on); on here because dashing in and shielding is friendlier
 ## against crowds. Turn off for strict Melee.
@@ -136,13 +145,59 @@ extends Resource
 @export var walk_threshold := 0.25
 @export var run_hold_threshold := 0.6
 
-@export_group("Weight and knockdown")
+@export_group("Weight")
 ## Weight in Melee's knockback formula: heavier = less knockback. Melee
 ## Captain Falcon is 104 (the design reference). Melee weights run from about 55 to 117.
 @export var weight := 104.0
-## Placeholder for a missed tech: frames lying down after landing in tumble,
-## then standing up. Replaced by tech and getup options later.
-@export var knockdown_frames := 40
+
+@export_group("Tech and getups")
+## Stick x past this when a tech lands = tech roll that way; also picks a getup roll.
+@export var tech_roll_stick := 0.5
+## Tech in place: length and last intangible frame (Melee 26, 1-20).
+@export var tech_frames := 26
+@export var tech_intangible_end := 20
+## Tech roll: length and last intangible frame (Melee 40, 1-20).
+@export var tech_roll_frames := 40
+@export var tech_roll_intangible_end := 20
+## Tech roll distance in units, covered over frames 1..tech_roll_move_frames.
+## Placeholder (SmashWiki gives no distance): same as the ground roll.
+@export var tech_roll_distance := 17.0
+@export var tech_roll_move_frames := 24
+## Wall tech: length and last intangible frame (Melee 31, 1-14).
+@export var wall_tech_frames := 31
+@export var wall_tech_intangible_end := 14
+## Ceiling tech: length and last intangible frame (Melee 26, 1-17).
+@export var ceiling_tech_frames := 26
+@export var ceiling_tech_intangible_end := 17
+## Missed tech: bounce on the ground, hittable, before lying (Melee 26).
+@export var knockdown_frames := 26
+## Frames lying before a forced getup. Placeholder: SmashWiki only says "a
+## few seconds".
+@export var lying_max_frames := 120
+## Stick y past this while lying = stand up.
+@export var getup_stick := 0.5
+## Getup (stand): length and last intangible frame (Melee 30, 1-23).
+@export var getup_frames := 30
+@export var getup_intangible_end := 23
+## Getup roll: length (Melee 35) and last intangible frame forward / back
+## (Melee 1-19 / 1-29).
+@export var getup_roll_frames := 35
+@export var getup_roll_forward_intangible_end := 19
+@export var getup_roll_back_intangible_end := 29
+## Getup roll distance in units over frames 1..getup_roll_move_frames.
+## Placeholder (not on SmashWiki): same as the ground roll.
+@export var getup_roll_distance := 17.0
+@export var getup_roll_move_frames := 24
+
+@export_group("Grab")
+## A held fighter is kept this far in front of the grabber, in units.
+## Placeholder (Melee holds by a bone; not on SmashWiki).
+@export var grab_hold_offset := 8.0
+## Grab release (hold timer ran out): both fighters slide apart at this speed
+## (units/frame) and can't act for grab_release_frames. Placeholders: SmashWiki
+## doesn't give Melee's release animations.
+@export var grab_release_speed := 1.0
+@export var grab_release_frames := 30
 
 @export_group("Hurtboxes")
 ## Where this fighter can be hit: capsules in units from the feet, +x forward
