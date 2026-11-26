@@ -40,6 +40,18 @@ func _run_all() -> void:
 	await _case_ledge_dash()
 	await _case_ledge_cancel()
 	await _case_run_off_no_grab()
+	await _case_shield_hold_and_release()
+	await _case_shield_break()
+	await _case_damage_shield()
+	await _case_no_air_shield()
+	await _case_shield_after_landing_lag()
+	await _case_spot_dodge()
+	await _case_spot_dodge_hold_down()
+	await _case_forward_roll()
+	await _case_back_roll()
+	await _case_roll_stops_at_edge()
+	await _case_jump_out_of_shield()
+	await _case_wavedash_out_of_shield()
 	print("\n".join(results))
 	print("\n%d failed" % failures)
 	quit(failures)
@@ -75,6 +87,10 @@ func _play(steps: Array, frames: int) -> void:
 			"grounded": fighter.is_grounded(),
 			"platform": fighter.on_platform != null,
 			"fastfall": fighter.fastfalling,
+			"intangible": fighter.is_intangible(),
+			"facing": fighter.facing,
+			"health": fighter.shield_health,
+			"bubble": _bubble_scale(),
 		})
 
 
@@ -96,6 +112,35 @@ func _visited(state: StringName) -> int:
 		if samples[i].state == state:
 			return i
 	return -1
+
+
+## Shield bubble scale if it's showing, else 0.
+func _bubble_scale() -> float:
+	var b := fighter.get_node_or_null("Shield") as Node3D
+	return b.scale.x if b != null and b.visible else 0.0
+
+
+func _samples_in(state: StringName) -> Array:
+	return samples.filter(func(s): return s.state == state)
+
+
+## Frames the fighter spent in `from` before switching to `to`, or -1.
+func _duration(from: StringName, to: StringName) -> int:
+	for t in transitions:
+		if t[0] == from and t[1] == to:
+			return t[2]
+	return -1
+
+
+## True if, for every sample in `state`, intangibility matches the start..end frame window.
+func _intangible_window_ok(state: StringName, start: int, end: int) -> bool:
+	var ss := _samples_in(state)
+	if ss.is_empty():
+		return false
+	for s in ss:
+		if s.intangible != (s.frame >= start and s.frame <= end):
+			return false
+	return true
 
 
 func _check(name: String, ok: bool, detail: String) -> void:
@@ -235,3 +280,167 @@ func _case_run_off_no_grab() -> void:
 	await _play([[50, {"x": 1.0}]], 50)
 	_check("Running off forward doesn't snap to the ledge", _visited(&"ledge_hang") == -1 and samples[-1].pos.x > 8.5,
 		"ended %s at x %.2f" % [samples[-1].state, samples[-1].pos.x])
+
+
+# --- Shield, spot dodge, roll, out of shield ----------------------------------------
+
+func _case_shield_hold_and_release() -> void:
+	var st := fighter.stats
+	await _start_grounded(0)
+	await _play([[30, {"dodge": true}], [40, {}]], 70)
+	var held: Dictionary = samples[29]
+	# Frame 0 raises the shield; frames 1..29 drain.
+	var expected := st.shield_max - 29 * st.shield_drain
+	_check("Hold dodge to shield, health drains",
+		samples[0].state == &"shield" and held.state == &"shield" and absf(held.health - expected) <= st.shield_drain + 0.001,
+		"frame-0 state %s, health %.2f after 30 frames (expected %.2f)" % [samples[0].state, held.health, expected])
+	var lag := _duration(&"shield_release", &"idle")
+	var regen: float = samples[-1].health - samples[-2].health
+	_check("Release shield: lag, then health regenerates",
+		lag == st.shield_release_frames and absf(regen - st.shield_regen) < 0.0001,
+		"release lag %d (want %d), regen %.3f/frame" % [lag, st.shield_release_frames, regen])
+	var want_scale := maxf(st.shield_min_scale, held.health / st.shield_max)
+	_check("Shield bubble shows while held and shrinks with health",
+		absf(held.bubble - want_scale) < 0.001 and held.bubble < 1.0 and samples[-1].bubble == 0.0,
+		"held scale %.3f (want %.3f), after release %.3f" % [held.bubble, want_scale, samples[-1].bubble])
+
+
+func _case_shield_break() -> void:
+	var st := fighter.stats
+	await _start_grounded(0)
+	await _play([[300, {"dodge": true}], [200, {}]], 500)
+	var break_at := _duration(&"shield", &"shield_break")
+	var stun := _duration(&"shield_break", &"idle")
+	var health_after := -1.0
+	for i in range(1, samples.size()):
+		if samples[i - 1].state == &"shield_break" and samples[i].state != &"shield_break":
+			health_after = samples[i].health
+			break
+	var expected_break := st.shield_max / st.shield_drain
+	_check("Shield breaks at 0, stuns, resets health",
+		break_at >= 0 and absf(break_at - expected_break) <= 2.0 and stun == st.shield_break_frames
+			and absf(health_after - st.shield_break_reset) < 0.01,
+		"broke after %d frames (expected ~%.0f), stunned %d (want %d), health after %.2f (want %.1f)"
+			% [break_at, expected_break, stun, st.shield_break_frames, health_after, st.shield_break_reset])
+
+
+func _case_damage_shield() -> void:
+	var st := fighter.stats
+	await _start_grounded(0)
+	await _play([[5, {"dodge": true}]], 5)
+	var before := fighter.shield_health
+	fighter.damage_shield(10.0)
+	var dropped := absf(fighter.shield_health - (before - 10.0)) < 0.001
+	fighter.damage_shield(st.shield_max)
+	await _play([[5, {"dodge": true}]], 5)
+	_check("damage_shield() lowers health and can break the shield",
+		dropped and samples[0].state == &"shield_break",
+		"dropped by 10: %s, state after a big hit %s" % [dropped, samples[0].state])
+
+
+func _case_no_air_shield() -> void:
+	await _start_grounded(0)
+	await _play([[12, {"jump": true}], [6, {}], [20, {"dodge": true}]], 38)
+	_check("Dodge in the air airdodges, never shields",
+		_visited(&"airdodge") >= 0 and _visited(&"shield") == -1,
+		"airdodge at %d, shield at %d" % [_visited(&"airdodge"), _visited(&"shield")])
+
+
+func _case_shield_after_landing_lag() -> void:
+	var st := fighter.stats
+	await _start_grounded(-4)
+	await _play([[1, {"jump": true}], [2, {}], [1, {"x": 1.0, "y": -0.3, "dodge": true}],
+		[3, {"x": 1.0, "y": -0.3, "dodge": true}], [20, {"dodge": true}]], 27)
+	var lag := _duration(&"landing", &"idle")
+	var up := _duration(&"idle", &"shield")
+	_check("Shield held through a wavedash comes up on the first free frame",
+		lag == st.wavedash_lag and up == 0,
+		"landing lag %d (want %d), shield after %d idle frames" % [lag, st.wavedash_lag, up])
+
+
+func _case_spot_dodge() -> void:
+	var st := fighter.stats
+	await _start_grounded(0)
+	await _play([[5, {"dodge": true}], [1, {"dodge": true, "y": -1.0}], [40, {}]], 46)
+	var ss := _samples_in(&"spot_dodge")
+	var x_min := INF
+	var x_max := -INF
+	for s in samples:
+		x_min = minf(x_min, s.pos.x)
+		x_max = maxf(x_max, s.pos.x)
+	_check("Shield + down: spot dodge in place",
+		_duration(&"shield", &"spot_dodge") >= 0 and ss.size() == st.spot_dodge_frames and x_max - x_min < 0.05,
+		"%d frames (want %d), x range %.3f m" % [ss.size(), st.spot_dodge_frames, x_max - x_min])
+	_check("Spot dodge intangible on its frame window",
+		_intangible_window_ok(&"spot_dodge", st.spot_dodge_intangible_start, st.spot_dodge_intangible_end),
+		"window %d-%d" % [st.spot_dodge_intangible_start, st.spot_dodge_intangible_end])
+
+
+func _case_spot_dodge_hold_down() -> void:
+	await _start_grounded(0)
+	await _play([[4, {"y": -1.0}], [1, {"y": -1.0, "dodge": true}], [35, {}]], 40)
+	_check("Holding down and pressing shield spot dodges", _visited(&"spot_dodge") >= 0,
+		"spot dodge at sample %d" % _visited(&"spot_dodge"))
+
+
+func _roll_case(name: String, start_facing: int, flick: float) -> void:
+	var st := fighter.stats
+	await _start_grounded(0, start_facing)
+	await _play([[5, {"dodge": true}], [1, {"dodge": true, "x": flick}], [45, {}]], 51)
+	var rs := _samples_in(&"roll")
+	var dist: float = samples[-1].pos.x - samples[0].pos.x
+	var want := flick * st.roll_distance * Fighter.UNIT
+	var end_facing: int = samples[-1].facing
+	_check(name + " moves its distance and faces away",
+		rs.size() == st.roll_frames and absf(dist - want) < 0.05 and end_facing == -int(flick) and samples[-1].grounded,
+		"%d frames (want %d), moved %.2f m (want %.2f), facing %d" % [rs.size(), st.roll_frames, dist, want, end_facing])
+	_check(name + " intangible on its frame window",
+		_intangible_window_ok(&"roll", st.roll_intangible_start, st.roll_intangible_end),
+		"window %d-%d" % [st.roll_intangible_start, st.roll_intangible_end])
+
+
+func _case_forward_roll() -> void:
+	await _roll_case("Forward roll", 1, 1.0)
+
+
+func _case_back_roll() -> void:
+	await _roll_case("Back roll", 1, -1.0)
+
+
+func _case_roll_stops_at_edge() -> void:
+	await _start_grounded(7.0, -1)
+	await _play([[5, {"dodge": true}], [1, {"dodge": true, "x": 1.0}], [45, {}]], 51)
+	var always_grounded := true
+	for s in samples:
+		always_grounded = always_grounded and s.grounded
+	var last: Dictionary = samples[-1]
+	_check("Back roll toward the edge stops on the stage",
+		_visited(&"roll") >= 0 and always_grounded and last.state == &"idle" and last.pos.x <= 8.0 and last.pos.x > 7.5,
+		"grounded throughout %s, ended %s at x %.2f (edge 8.0)" % [always_grounded, last.state, last.pos.x])
+
+
+func _case_jump_out_of_shield() -> void:
+	await _start_grounded(0)
+	await _play([[1, {"dodge": true}], [12, {"jump": true}], [60, {}]], 73)
+	var full_h := _max_y()
+	var full_ok := _duration(&"shield", &"jumpsquat") >= 0 and _visited(&"airdodge") == -1
+	await _start_grounded(0)
+	await _play([[6, {"dodge": true}], [1, {"dodge": true, "jump": true}], [70, {"dodge": true}]], 77)
+	var short_h := _max_y()
+	var short_ok := _duration(&"shield", &"jumpsquat") >= 0 and _visited(&"airdodge") == -1
+	_check("Jump out of shield: short and full hop leave the ground",
+		full_ok and short_ok and short_h > 0.5 and full_h > short_h * 1.5,
+		"full hop OoS %s peak %.2f m, short hop OoS %s peak %.2f m" % [full_ok, full_h, short_ok, short_h])
+
+
+func _case_wavedash_out_of_shield() -> void:
+	await _start_grounded(-4)
+	await _play([[6, {"dodge": true}], [1, {"jump": true}], [2, {}], [1, {"x": 1.0, "y": -0.3, "dodge": true}],
+		[3, {"x": 1.0, "y": -0.3}], [40, {}]], 53)
+	var land_i := _visited(&"landing")
+	var dist: float = samples[-1].pos.x - (-4.0)
+	var peak := _max_y()
+	var from_shield: bool = samples[0].state == &"shield" and _duration(&"shield", &"jumpsquat") >= 0
+	_check("Wavedash out of shield slides along the ground",
+		from_shield and _duration(&"airdodge", &"landing") >= 0 and land_i >= 0 and land_i < 16 and dist > 1.5 and peak < 0.3,
+		"from shield %s, landed sample %d, slide %.2f m, peak %.2f m" % [from_shield, land_i, dist, peak])

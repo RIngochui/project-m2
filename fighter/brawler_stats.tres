@@ -4,3 +4,20 @@
 
 [resource]
 script = ExtResource("1_stats")
+shield_max = 60.0
+shield_drain = 0.28
+shield_regen = 0.07
+shield_release_frames = 15
+shield_break_frames = 120
+shield_break_reset = 30.0
+shield_min_scale = 0.25
+shield_from_dash = true
+spot_dodge_stick = 0.7
+spot_dodge_frames = 27
+spot_dodge_intangible_start = 2
+spot_dodge_intangible_end = 15
+roll_frames = 32
+roll_intangible_start = 4
+roll_intangible_end = 19
+roll_distance = 17.0
+roll_move_frames = 24

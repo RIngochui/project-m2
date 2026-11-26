@@ -81,6 +81,49 @@ extends Resource
 @export var ledge_getup_distance := 0.7
 @export var ledge_roll_distance := 2.0
 
+@export_group("Shield")
+## Shield health when full (Melee 60). The bubble shrinks as it drops.
+@export var shield_max := 60.0
+## Shield health lost per frame while the shield is held (Melee 0.28).
+@export var shield_drain := 0.28
+## Shield health regained per frame while not shielding (Melee 0.07).
+@export var shield_regen := 0.07
+## Lag after letting go of the shield before you can act (Melee 15).
+@export var shield_release_frames := 15
+## Frames stunned after the shield breaks. Melee scales this with percent;
+## that comes with combat in Phase 2.
+@export var shield_break_frames := 120
+## Shield health right after recovering from a break (Melee 30).
+@export var shield_break_reset := 30.0
+## Smallest bubble size (fraction of full) so a nearly broken shield stays visible.
+## Visual only.
+@export var shield_min_scale := 0.25
+## Allow shielding during the initial dash. Melee doesn't (only run, walk,
+## idle and so on); on here because dashing in and shielding is friendlier
+## against crowds. Turn off for strict Melee.
+@export var shield_from_dash := true
+## Stick down past this while shielding = spot dodge. A down flick passes it
+## too, and so does holding down when you press shield.
+@export var spot_dodge_stick := 0.7
+
+@export_group("Spot dodge and roll")
+## Total frames of a spot dodge (Melee about 27).
+@export var spot_dodge_frames := 27
+## First and last spot dodge frames you're intangible on (Melee about 2-15).
+@export var spot_dodge_intangible_start := 2
+@export var spot_dodge_intangible_end := 15
+## Total frames of a roll, forward or back (Melee about 30-35).
+@export var roll_frames := 32
+## First and last roll frames you're intangible on (Melee about 4-19).
+@export var roll_intangible_start := 4
+@export var roll_intangible_end := 19
+## Distance a roll covers, in units (17 = 1.7 m). Rolls stop at stage edges
+## and walls instead of going off.
+@export var roll_distance := 17.0
+## The roll covers roll_distance evenly over frames 1..this, then stands
+## still for the rest of roll_frames.
+@export var roll_move_frames := 24
+
 @export_group("Platforms")
 ## Frames platforms are ignored after dropping through one.
 @export var platform_drop_frames := 10

@@ -67,12 +67,14 @@ func _overlay_text() -> String:
 		"ready" if f.airdodge_available else "used"])
 	lines.append("fastfall %s   intangible %d   facing %s" % [
 		"yes" if f.fastfalling else "no", f.intangible_frames, "R" if f.facing > 0 else "L"])
+	lines.append("shield %.1f / %.0f" % [f.shield_health, f.stats.shield_max])
 	lines.append("stick (%+.2f, %+.2f)   KOs %d" % [s.x, s.y, kos])
 	var hist := PackedStringArray()
 	for h in f.history:
 		hist.append("%s %d" % [h[0], h[1]])
 	lines.append("prev: " + "  <  ".join(hist))
 	lines.append("")
-	lines.append("Move WASD/arrows  Jump Space  Airdodge Shift  Walk hold Ctrl")
+	lines.append("Move WASD/arrows  Jump Space  Airdodge/shield Shift  Walk hold Ctrl")
+	lines.append("In shield: down = spot dodge, tap left/right = roll, Space = jump out")
 	lines.append("P pause   . step frame   R reset   F1 hide")
 	return "\n".join(lines)

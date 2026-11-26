@@ -17,8 +17,10 @@ const UNIT := 0.1  # meters per Melee unit
 const GROUND_STICK := -1.0  # m/s pushed into the floor so the fighter notices walking off edges
 
 const AIR_STATES := [&"airborne", &"airdodge", &"helpless"]
-const GROUND_STATES := [&"idle", &"walk", &"dash", &"run", &"run_brake", &"run_turn", &"jumpsquat", &"landing"]
+const GROUND_STATES := [&"idle", &"walk", &"dash", &"run", &"run_brake", &"run_turn", &"jumpsquat", &"landing",
+		&"shield", &"shield_release", &"shield_break", &"spot_dodge", &"roll"]
 const LEDGE_STATES := [&"ledge_hang", &"ledge_getup", &"ledge_roll"]
+const EDGE_PROBE := 0.3  # meters above and below the feet that _floor_at() looks for ground
 
 @export var stats: FighterStats
 @export_enum("Left:-1", "Right:1") var facing := 1
@@ -37,6 +39,8 @@ var on_platform: Platform = null
 var platform_drop_timer := 0
 var ledge: Ledge = null
 var touched_ground_since_ledge := true
+## Shield health, 0..stats.shield_max. Drains while shielding, regenerates otherwise.
+var shield_health := 0.0
 var history: Array = []  # recent [state, frames] pairs for the debug overlay
 
 var _ledge_cooldowns := {}
@@ -45,9 +49,12 @@ var _landing_lag := 0
 var _move_from := Vector3.ZERO
 var _move_to := Vector3.ZERO
 var _turned := false
+var _roll_dir := 1
 
 @onready var _visual: Node3D = get_node_or_null("Visual")
 @onready var _body_mat: StandardMaterial3D = _find_body_material()
+@onready var _shield_bubble: MeshInstance3D = get_node_or_null("Shield")
+@onready var _shield_mat: StandardMaterial3D = _find_shield_material()
 
 
 func _ready() -> void:
@@ -56,6 +63,7 @@ func _ready() -> void:
 	if input == null and use_player_input:
 		input = PlayerInput.new()
 	jumps_left = stats.air_jumps
+	shield_health = stats.shield_max
 	floor_snap_length = 0.25
 	floor_stop_on_slope = true
 	floor_max_angle = deg_to_rad(50)
@@ -79,6 +87,7 @@ func tick() -> void:
 		_ledge_cooldowns[l] -= 1
 		if _ledge_cooldowns[l] <= 0:
 			_ledge_cooldowns.erase(l)
+	_regen_shield()
 
 	call(&"_tick_" + state)
 
@@ -93,8 +102,22 @@ func is_grounded() -> bool:
 	return is_on_floor() or on_platform != null
 
 
+## Hook for combat: hits pass through while true (airdodge, spot dodge, roll,
+## ledge grab and ledge roll set it).
 func is_intangible() -> bool:
 	return intangible_frames > 0
+
+
+## Hook for combat: true while the shield bubble is up and can take hits.
+func is_shielding() -> bool:
+	return state == &"shield"
+
+
+## Hook for combat: a hit on the shield. Lowers shield health; if it reaches 0
+## the shield breaks on this fighter's next tick, so the state change still
+## happens inside tick(). Shield stun comes with combat.
+func damage_shield(amount: float) -> void:
+	shield_health = maxf(shield_health - amount, 0.0)
 
 
 func feet_y() -> float:
@@ -123,6 +146,8 @@ func respawn(at: Vector3) -> void:
 	fastfalling = false
 	jumps_left = stats.air_jumps
 	airdodge_available = true
+	intangible_frames = 0
+	shield_health = stats.shield_max
 	change_state(&"airborne")
 
 
@@ -219,6 +244,32 @@ func _stick() -> Vector2:
 	return input.stick()
 
 
+## True if there is ground under the fighter's center after moving dx meters.
+## A one-way platform is checked against its bounds (no physics); solid ground
+## with a short ray down. Used to stop rolls at edges.
+func _floor_at(dx: float) -> bool:
+	var x := global_position.x + dx
+	if on_platform != null:
+		return x >= on_platform.left() and x <= on_platform.right()
+	var from := global_position + Vector3(dx, EDGE_PROBE, 0.0)
+	var to := global_position + Vector3(dx, -EDGE_PROBE, 0.0)
+	var query := PhysicsRayQueryParameters3D.create(from, to, collision_mask, [get_rid()])
+	return not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+## Call every frame of a state: makes the fighter intangible on state frames
+## start..end inclusive.
+func _intangible_window(start: int, end: int) -> void:
+	if state_frame == start:
+		intangible_frames = end - start + 1
+
+
+## Back to idle, acting on this same frame (no dead frame between actions).
+func _end_action() -> void:
+	change_state(&"idle")
+	_tick_idle()
+
+
 # =============================================================================
 # Ground states
 # =============================================================================
@@ -228,6 +279,10 @@ func _ground_actions() -> bool:
 	if input.buffered(InputSource.Btn.JUMP, stats.input_buffer):
 		input.consume(InputSource.Btn.JUMP)
 		change_state(&"jumpsquat")
+		return true
+	if input.held(InputSource.Btn.DODGE) and (state != &"dash" or stats.shield_from_dash):
+		change_state(&"shield")
+		_shield_options()  # spot dodge / roll on the shield's first frame
 		return true
 	if on_platform != null and input.flick_y() == -1:
 		platform_drop_timer = stats.platform_drop_frames
@@ -376,8 +431,99 @@ func _tick_jumpsquat() -> void:
 func _tick_landing() -> void:
 	_apply_traction()
 	if state_frame >= _landing_lag:
-		change_state(&"idle")
-		_tick_idle()  # act on the first free frame
+		_end_action()
+
+
+# =============================================================================
+# Shield, spot dodge, roll
+# =============================================================================
+
+## Shield health regenerates whenever the shield isn't up (and isn't broken).
+func _regen_shield() -> void:
+	if state != &"shield" and state != &"shield_break":
+		shield_health = minf(shield_health + stats.shield_regen, stats.shield_max)
+
+
+func _enter_shield() -> void:
+	# The press that raised the shield must not also count as an airdodge
+	# press if we jump out of shield right away.
+	input.consume(InputSource.Btn.DODGE)
+
+
+func _tick_shield() -> void:
+	_apply_traction()
+	shield_health = maxf(shield_health - stats.shield_drain, 0.0)
+	if shield_health <= 0.0:
+		change_state(&"shield_break")
+		return
+	if _shield_options():
+		return
+	if not input.held(InputSource.Btn.DODGE):
+		change_state(&"shield_release")
+
+
+## Out-of-shield options. Returns true if it changed state.
+func _shield_options() -> bool:
+	if input.buffered(InputSource.Btn.JUMP, stats.input_buffer):
+		input.consume(InputSource.Btn.JUMP)
+		change_state(&"jumpsquat")  # jump out of shield; wavedash OoS from here
+		return true
+	if _stick().y <= -stats.spot_dodge_stick:  # held down or flicked down
+		change_state(&"spot_dodge")
+		return true
+	var fx := input.flick_x()
+	if fx != 0:
+		_roll_dir = fx
+		change_state(&"roll")
+		return true
+	return false
+
+
+func _tick_shield_release() -> void:
+	_apply_traction()
+	if state_frame >= stats.shield_release_frames:
+		_end_action()
+
+
+func _enter_shield_break() -> void:
+	shield_health = 0.0
+	vel.x = 0.0  # stand still while stunned so the stun can't slide off an edge
+
+
+## Stunned. Combat will replace the fixed length with Melee's percent-based one.
+func _tick_shield_break() -> void:
+	if state_frame >= stats.shield_break_frames:
+		shield_health = stats.shield_break_reset
+		_end_action()
+
+
+func _enter_spot_dodge() -> void:
+	vel.x = 0.0
+
+
+func _tick_spot_dodge() -> void:
+	_intangible_window(stats.spot_dodge_intangible_start, stats.spot_dodge_intangible_end)
+	if state_frame >= stats.spot_dodge_frames:
+		_end_action()
+
+
+func _enter_roll() -> void:
+	vel.x = 0.0
+
+
+## Covers roll_distance evenly over frames 1..roll_move_frames, stopping at
+## edges (and at walls, through move_and_slide). Ends facing away from the
+## roll direction, as in Melee.
+func _tick_roll() -> void:
+	_intangible_window(stats.roll_intangible_start, stats.roll_intangible_end)
+	vel.x = 0.0
+	if state_frame <= stats.roll_move_frames:
+		var speed := _roll_dir * stats.roll_distance / stats.roll_move_frames
+		if _floor_at(speed * UNIT):
+			vel.x = speed
+	if state_frame >= stats.roll_frames:
+		facing = -_roll_dir
+		_end_action()
 
 
 # =============================================================================
@@ -434,8 +580,7 @@ func _start_airdodge() -> void:
 
 
 func _tick_airdodge() -> void:
-	if state_frame == stats.airdodge_intangible_start:
-		intangible_frames = stats.airdodge_intangible_end - stats.airdodge_intangible_start + 1
+	_intangible_window(stats.airdodge_intangible_start, stats.airdodge_intangible_end)
 	if state_frame <= stats.airdodge_move_frames:
 		vel *= stats.airdodge_decay
 	else:
@@ -579,8 +724,12 @@ const STATE_COLORS := {
 	&"helpless": Color(0.5, 0.5, 0.5),
 	&"dash": Color(0.5, 1.0, 0.6),
 	&"run": Color(0.4, 0.85, 0.5),
+	&"shield_release": Color(0.55, 0.7, 0.9),
+	&"shield_break": Color(0.75, 0.35, 1.0),
 }
 const BASE_COLOR := Color(0.85, 0.85, 0.88)
+const SHIELD_FULL_COLOR := Color(0.35, 0.75, 1.0, 0.35)
+const SHIELD_LOW_COLOR := Color(1.0, 0.3, 0.25, 0.45)
 
 
 func _find_body_material() -> StandardMaterial3D:
@@ -592,9 +741,27 @@ func _find_body_material() -> StandardMaterial3D:
 	return mat
 
 
+## Each fighter gets its own bubble material so tinting one doesn't tint all.
+func _find_shield_material() -> StandardMaterial3D:
+	if _shield_bubble == null:
+		return null
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_shield_bubble.material_override = mat
+	return mat
+
+
 func _update_visual() -> void:
 	if _visual:
 		_visual.scale.x = facing
+	if _shield_bubble:
+		_shield_bubble.visible = is_shielding()
+		var health := shield_health / stats.shield_max
+		_shield_bubble.scale = Vector3.ONE * maxf(stats.shield_min_scale, health)
+		if _shield_mat:
+			_shield_mat.albedo_color = SHIELD_LOW_COLOR.lerp(SHIELD_FULL_COLOR, health)
 	if _body_mat:
 		var c: Color = STATE_COLORS.get(state, BASE_COLOR)
 		if is_intangible():

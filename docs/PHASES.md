@@ -42,9 +42,9 @@ Done in the prototype:
 
 To do:
 - [x] **Decide:** shield style (Melee shield with shrinking shield health, or a simpler block)
-- [ ] Shield: hold dodge on the ground; drops when released
-- [ ] Spot dodge (shield + down) and forward/back rolls (shield + left/right), with intangible frames
-- [ ] Out of shield: jump, wavedash
+- [x] Shield: hold dodge on the ground; drops when released
+- [x] Spot dodge (shield + down) and forward/back rolls (shield + left/right), with intangible frames
+- [x] Out of shield: jump, wavedash
 - [ ] Input recorder: record inputs to a file and replay them, for tuning and bug reports
 - [ ] Tests for every new action
 - [ ] **(playtest)** Tuning pass from your notes: jump heights, dash speed, wavedash length, air drift

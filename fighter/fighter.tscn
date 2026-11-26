@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://fighter/fighter.gd" id="1_fighter"]
 [ext_resource type="Resource" path="res://fighter/brawler_stats.tres" id="2_stats"]
@@ -16,6 +16,12 @@ size = Vector3(0.28, 0.16, 0.3)
 
 [sub_resource type="StandardMaterial3D" id="Mat_nose"]
 albedo_color = Color(0.15, 0.15, 0.2, 1)
+
+[sub_resource type="SphereMesh" id="Mesh_shield"]
+radius = 0.95
+height = 1.9
+radial_segments = 24
+rings = 12
 
 [node name="Fighter" type="CharacterBody3D"]
 process_mode = 1
@@ -38,3 +44,9 @@ mesh = SubResource("Mesh_body")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.38, 1.25, 0)
 mesh = SubResource("Mesh_nose")
 surface_material_override/0 = SubResource("Mat_nose")
+
+[node name="Shield" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+visible = false
+cast_shadow = 0
+mesh = SubResource("Mesh_shield")
