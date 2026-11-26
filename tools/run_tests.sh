@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Runs every headless test suite in tests/. Exit code = total failed cases.
-# Set GODOT to your Godot 4.5 binary if it isn't on PATH as `godot`.
+# Set GODOT to your Godot 4.7 binary if it isn't on PATH as `godot`.
 set -u
 cd "$(dirname "$0")/.."
 GODOT_BIN="${GODOT:-godot}"
 if ! command -v "$GODOT_BIN" >/dev/null 2>&1; then
-  echo "Godot not found. Set GODOT=/path/to/Godot_v4.5.x or put 'godot' on PATH." >&2
+  echo "Godot not found. Set GODOT=/path/to/Godot_v4.7.x or put 'godot' on PATH." >&2
   exit 127
 fi
 

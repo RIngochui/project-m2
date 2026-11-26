@@ -1,9 +1,9 @@
 # Project M² — Phase 1: Fighter Movement
 
-Godot 4.5 prototype of the first fighter's movement: a gray capsule in a
+Godot 4.7 prototype of the first fighter's movement: a gray capsule in a
 Battlefield-style test room. No attacks yet; this phase is about feel.
 
-Open the folder in Godot 4.5 (Import → select `project.godot`) and press Play.
+Open the folder in Godot 4.7 (Import → select `project.godot`) and press Play.
 
 ## Controls
 

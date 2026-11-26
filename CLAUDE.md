@@ -1,6 +1,6 @@
 # Project M²
 
-A Godot 4.5 platform-fighter roguelike metroidvania. Movement like Super Smash
+A Godot 4.7 platform-fighter roguelike metroidvania. Movement like Super Smash
 Bros. Melee (simplified), Dead Cells-style runs, Hades-style story told across
 runs. Every fight should feel like a 1v4 in Smash, with the environment as a
 weapon. Full design: `docs/DESIGN.md`. Agent roster and workflow: `AGENTS.md`.
@@ -9,7 +9,7 @@ weapon. Full design: `docs/DESIGN.md`. Agent roster and workflow: `AGENTS.md`.
 
 ## Commands
 
-- Run the game: open `project.godot` in Godot 4.5 and press Play (main scene `scenes/test_room.tscn`).
+- Run the game: open `project.godot` in Godot 4.7 and press Play (main scene `scenes/test_room.tscn`).
 - Run tests: `tools/run_tests.sh` (uses `$GODOT` if set, else `godot` on PATH).
   Exit code = failed cases. **Run before and after every change.**
 - Godot needs `--headless --fixed-fps 60` for tests so they run faster than real time.
@@ -47,7 +47,7 @@ weapon. Full design: `docs/DESIGN.md`. Agent roster and workflow: `AGENTS.md`.
 
 ## GDScript style
 
-- Godot 4.5 GDScript, static typing everywhere (`var x := 1`, typed params and returns).
+- Godot 4.7 GDScript, static typing everywhere (`var x := 1`, typed params and returns).
 - `class_name` for reusable scripts. `StringName` literals (`&"idle"`) for states.
 - Doc comments (`##`) on classes and on every exported stat explaining its effect.
 - Small, readable functions. No autoload singletons for gameplay state; the

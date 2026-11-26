@@ -14,7 +14,7 @@ in the commit message.
 
 ## Platform and art
 
-- Godot 4.5, GDScript.
+- Godot 4.7, GDScript.
 - 3D characters made in Blender; gameplay locked to a 2D plane (like Melee).
 - Animations are visual only; frame data and hitboxes are separate data.
 - No Nintendo assets. Placeholder: gray capsule, then blockout animations.
