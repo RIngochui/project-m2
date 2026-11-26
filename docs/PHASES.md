@@ -1,0 +1,171 @@
+# Project M² Phases
+
+The roadmap. `/phase <number>` works through one phase, one milestone at a
+time, and ticks boxes here as they're done. This file is the source of truth
+for progress; `AGENTS.md` only summarizes it.
+
+**Time estimates** assume part-time work (about 10–15 hours a week), with
+Claude Code writing most of the code and you doing the playtesting, Blender
+animation and story writing. Your art and playtest time sets the pace more
+than the code does. Ranges are rough; revise them as real speed shows up.
+
+Each milestone ends with tests passing. Milestones marked **(playtest)** stop
+and wait for your verdict on feel before the next one starts.
+
+---
+
+## Phase 0: Setup
+
+**Time:** 1 day. **Status:** done.
+
+- [x] Godot 4.7.2 installed, `GODOT` path set
+- [x] Project opens and plays
+- [x] `tools/run_tests.sh` passes on the dev PC
+- [x] Repo on GitHub
+- [ ] Docs updated from Godot 4.5 to 4.7
+
+---
+
+## Phase 1: Fighter movement
+
+**Time:** 1–2 weeks. **Agents:** fighter-controller, test-runner.
+**Goal:** the gray capsule is fun to move with keyboard and controller.
+
+Done in the prototype:
+- [x] Walk, dash, dash dance, run, run brake, skid turn
+- [x] Short hop, full hop, double jump, fast fall, air drift
+- [x] 8-way airdodge (no helpless fall), wavedash, waveland
+- [x] Pass-through platforms, drop through
+- [x] Ledge grab, getup, roll, jump, drop, regrab rules
+- [x] Ledge dash, ledge cancel
+- [x] Debug overlay, frame advance, 12 movement tests
+
+To do:
+- [ ] **Decide:** shield style (Melee shield with shrinking shield health, or a simpler block)
+- [ ] Shield: hold dodge on the ground; drops when released
+- [ ] Spot dodge (shield + down) and forward/back rolls (shield + left/right), with intangible frames
+- [ ] Out of shield: jump, wavedash
+- [ ] Input recorder: record inputs to a file and replay them, for tuning and bug reports
+- [ ] Tests for every new action
+- [ ] **(playtest)** Tuning pass from your notes: jump heights, dash speed, wavedash length, air drift
+
+**Done when:** you're happy with how movement feels on both keyboard and controller.
+
+---
+
+## Phase 2: Combat
+
+**Time:** 5–8 weeks. **Agents:** combat, fighter-controller, test-runner.
+**Goal:** hitting a training dummy around feels like Melee.
+
+- [ ] **Decide:** the brawler's moveset (jab, tilts, smashes, aerials, specials, throws)
+- [ ] Move data format: one resource per move with frame-by-frame hitboxes, active frames, landing lag, and the frame you can act again
+- [ ] Attack state that plays any move from data; hitbox debug drawing
+- [ ] Hurtboxes, hit detection, no double hits, hit priority
+- [ ] Damage %, weight, Melee knockback formula, hitstun, knockback decay
+- [ ] Hitstop on hit, scaled by damage
+- [ ] DI (stick changes launch angle)
+- [ ] Tech on landing: in place, roll left, roll right; missed tech, getup options
+- [ ] Shield interactions: shield stun, shield damage, shield break
+- [ ] Grab, pummel, forward/back/up/down throws
+- [ ] Moveset, ground: jab combo, 3 tilts, dash attack, 3 chargeable smashes
+- [ ] Moveset, air: 5 aerials with landing lag
+- [ ] Moveset, specials: start with 2, add the other 2 after playtesting
+- [ ] Blast-zone KO with KO effect and respawn
+- [ ] Training room: dummies, % display, reset, hitbox view, frame data readout
+- [ ] **(playtest)** Combos, knockback growth, KO percents
+
+**Done when:** combos flow, hits feel heavy, and KOs land at sensible percents.
+
+---
+
+## Phase 3: Crowds and first art
+
+**Time:** 8–12 weeks. Animation is the bottleneck; start the Blender work during Phase 2.
+**Agents:** enemy-ai, combat, blender-pipeline, test-runner.
+**Goal:** a 1v4 in a gray-box room feels like Smash.
+
+- [ ] Enemies as fighters driven by an AI input source
+- [ ] Attack tokens: only 2–3 enemies attack at once; the rest space and wait
+- [ ] 2–3 light grunt types (KO around 30–60%) and 1 heavier elite
+- [ ] Launched enemies hit and launch other enemies
+- [ ] Wall splats at high knockback; out-of-bounds KOs
+- [ ] Trap framework: grab an enemy near a trap, press grab again for a one-use KO
+- [ ] 3 traps: spike wall, fan, crusher
+- [ ] Juice: screen shake, KO flash, slow motion on the last enemy
+- [ ] Camera follows you and zooms to fit nearby enemies; camera bounds become blast lines
+- [ ] Blender pipeline: animation naming, export settings, playback synced to the fighter's frame count
+- [ ] **Art (you):** brawler model and 40–60 animations, blocked out first, polished later
+- [ ] **Art (you):** grunt and elite models with basic animations
+- [ ] Capsule replaced by the model; tests still pass
+- [ ] **(playtest)** Crowd fights: fair, readable, satisfying
+
+**Done when:** fighting four enemies at once is the best part of the game.
+
+---
+
+## Phase 4: Runs and story
+
+**Time:** 8–12 weeks, plus your writing time.
+**Agents:** run-systems, story-dialogue, ui-hud, enemy-ai, test-runner.
+**Goal:** the full loop works: hub, run, die or win, story moves on, run again.
+
+- [ ] **Decide:** setting, premise, main cast, how bosses can be KO'd
+- [ ] Room format: hand-built rooms with doors, ability requirements, enemy spawns, traps
+- [ ] Run generator: seeded room stitching; every layout reachable with the abilities it hands out
+- [ ] Loot framework and pickups
+- [ ] Move swaps (replace a special or aerial)
+- [ ] Passive modifiers (weight, fall speed, knockback)
+- [ ] Movement abilities that also open routes (extra jump, wall jump, longer airdodge)
+- [ ] Active items on a cooldown
+- [ ] Run flow: start, death, run summary, back to hub
+- [ ] Hub scene between runs
+- [ ] Story flags recorded from run events
+- [ ] Dialogue data with conditions; the game picks the most relevant unseen line
+- [ ] Dialogue box with portraits
+- [ ] Save file for story progress (versioned)
+- [ ] HUD: %, items, run map
+- [ ] First biome: 10–15 rooms and 1 boss
+- [ ] **(playtest)** 5 full runs: pacing, loot variety, difficulty
+
+**Done when:** you want to start another run right after dying.
+
+---
+
+## Phase 5: Content and polish
+
+**Time:** 6–12 months.
+**Agents:** all, as needed.
+**Goal:** a finished offline game with a 5–10 hour story.
+
+- [ ] 3–4 more biomes, each with rooms, new enemies and a boss
+- [ ] Story: write and implement the full 5–10 hours of dialogue (you write, agents implement)
+- [ ] More loot, balance passes
+- [ ] GameCube controller support: adapter detection, stick deadzones and notches, analog triggers
+- [ ] Button remapping and options menu
+- [ ] Sound effects and music
+- [ ] Visual effects and final animations
+- [ ] Menus, title screen, accessibility options
+- [ ] Performance pass; Windows build
+- [ ] Outside playtesters
+- [ ] Optional: more fighters
+
+**Done when:** version 1.0 ships.
+
+---
+
+## Future: Online co-op
+
+**Time:** 3–6 months. Not scheduled.
+
+- [ ] Determinism refactor (fixed-point math or deterministic collision)
+- [ ] Full game state save/restore every frame
+- [ ] Rollback netcode; netcode agent on opus or fable
+- [ ] Lobby and matchmaking
+
+---
+
+## Totals
+
+- First playable loop (end of Phase 4): about 6–8 months
+- Finished offline game (end of Phase 5): about 1–1.5 years
