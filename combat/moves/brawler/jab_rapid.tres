@@ -33,4 +33,3 @@ chain_window_start = 1
 chain_window_end = 8
 chain_frame = 8
 chain_on_hold = true
-end_slot = &"jab_rapid_end"

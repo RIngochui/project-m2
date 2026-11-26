@@ -338,15 +338,13 @@ func _case_rapid_loop() -> void:
 	var rapid := _starts(&"jab_rapid")
 	var during := rapid.filter(func(i): return i < release).size()
 	var after := rapid.filter(func(i): return i >= release).size()
-	var fin := _starts(&"jab_rapid_end")
-	var last_rapid: int = rapid[-1] if not rapid.is_empty() else -1
 	var ended: bool = samples[-1].state == &"idle"
-	var rm := base_moveset.get_move(&"jab_rapid")
-	_check("Rapid loop repeats while attack is held, finisher after release",
-		during >= 6 and after <= 1 and fin.size() == 1 and fin[0] > last_rapid
-			and fin[0] - release <= 2 * rm.total_frames and ended,
-		"%d loops while held, %d after release, finisher %d frames after release, ends %s"
-			% [during, after, (fin[0] - release) if fin.size() > 0 else -1, samples[-1].state])
+	# Melee's rapid jab has no finisher: it just stops when attack stops.
+	var no_finisher := base_moveset.get_move(&"jab_rapid").end_slot == &"" and samples.all(func(x): return x.get("move", &"") != &"jab_rapid_end")
+	_check("Rapid loop repeats while attack is held, stops with no finisher after release",
+		during >= 6 and after <= 1 and no_finisher and ended,
+		"%d loops while held, %d after release, no finisher %s, ends %s"
+			% [during, after, no_finisher, samples[-1].state])
 
 
 # --- Hit detection -----------------------------------------------------------------
@@ -475,7 +473,7 @@ func _case_determinism() -> void:
 		moves[h.move] = true
 	_check("Same jab script twice: identical hits on identical frames",
 		first.size() >= 5 and first == hits and moves.has(&"jab_1") and moves.has(&"jab_2")
-			and moves.has(&"jab_rapid") and moves.has(&"jab_rapid_end"),
+			and moves.has(&"jab_rapid"),
 		"%d hits then %d, moves %s" % [first.size(), hits.size(), moves.keys()])
 
 

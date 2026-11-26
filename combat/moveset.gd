@@ -4,7 +4,7 @@ extends Resource
 ## state (see Fighter._attack_slot) and plays the MoveData in it. An empty
 ## slot means that input does nothing yet.
 ##
-## Slots: jab_1, jab_2, jab_rapid, jab_rapid_end, ftilt, utilt, dtilt,
+## Slots: jab_1, jab_2, jab_rapid, ftilt, utilt, dtilt,
 ## dash_attack, fsmash, usmash, dsmash, nair, fair, bair, uair, dair.
 ## Follow-up moves (jab_2, the rapid loop) are reached through MoveData
 ## chain_slot / end_slot, not straight from input.

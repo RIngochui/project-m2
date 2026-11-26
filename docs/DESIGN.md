@@ -62,7 +62,8 @@ Nintendo move or character. Frame data lives in move resources, not here.
 - **Feel:** fast, aggressive combo character like Falcon, but **keeps the
   current gravity and fall speed** (not a fast faller). Expect combo timing
   to differ from Falcon's because of that; tune knockback, not gravity.
-- **Jab:** two-hit jab, then a rapid-kick finisher (Falcon's).
+- **Jab:** two-hit jab, then rapid kicks while attack is held or mashed
+  (Falcon's). No finisher: the rapid kicks just stop, as in Melee.
 - **Tilts:** angled forward kick (stick up/down angles it), rising axe kick
   (up), low sweep kick (down). Dash attack: Falcon's lunge.
 - **Smashes (chargeable):** angled forward elbow, two-hit up kick (front then
