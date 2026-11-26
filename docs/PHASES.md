@@ -58,7 +58,7 @@ To do:
 **Time:** 5–8 weeks. **Agents:** combat, fighter-controller, test-runner.
 **Goal:** hitting a training dummy around feels like Melee.
 
-- [ ] **Decide:** the brawler's moveset (jab, tilts, smashes, aerials, specials, throws)
+- [x] **Decide:** the brawler's moveset (jab, tilts, smashes, aerials, specials, throws)
 - [ ] Move data format: one resource per move with frame-by-frame hitboxes, active frames, landing lag, and the frame you can act again
 - [ ] Attack state that plays any move from data; hitbox debug drawing
 - [ ] Hurtboxes, hit detection, no double hits, hit priority
@@ -70,7 +70,7 @@ To do:
 - [ ] Grab, pummel, forward/back/up/down throws
 - [ ] Moveset, ground: jab combo, 3 tilts, dash attack, 3 chargeable smashes
 - [ ] Moveset, air: 5 aerials with landing lag
-- [ ] Moveset, specials: start with 2, add the other 2 after playtesting
+- [ ] Moveset, specials: start with up and neutral, add side and down after playtesting
 - [ ] Blast-zone KO with KO effect and respawn
 - [ ] Training room: dummies, % display, reset, hitbox view, frame data readout
 - [ ] **(playtest)** Combos, knockback growth, KO percents

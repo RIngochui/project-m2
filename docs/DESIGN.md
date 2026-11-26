@@ -52,6 +52,47 @@ in the commit message.
 - Juice: hitstop scaled by knockback, KO flash at the blast line, short slow-mo
   on the last enemy of a fight.
 
+### Brawler moveset (decided)
+
+Reference: Melee Captain Falcon's public frame data, hitbox timing and
+knockback, studied for tuning only. Move names, the character and the art are
+original (hard rule 8): nothing in code, files or the game is named after a
+Nintendo move or character. Frame data lives in move resources, not here.
+
+- **Feel:** fast, aggressive combo character like Falcon, but **keeps the
+  current gravity and fall speed** (not a fast faller). Expect combo timing
+  to differ from Falcon's because of that; tune knockback, not gravity.
+- **Jab:** two-hit jab, then a rapid-kick finisher (Falcon's).
+- **Tilts:** angled forward kick (stick up/down angles it), rising axe kick
+  (up), low sweep kick (down). Dash attack: Falcon's lunge.
+- **Smashes (chargeable):** angled forward elbow, two-hit up kick (front then
+  back), down kicks front then back.
+- **Aerials:** two-hit neutral kick; forward knee with a small strong
+  sweetspot at the start and a weak sourspot; backhand back air; flipping up
+  kick; down stomp that spikes.
+- **Specials:**
+  - Neutral: big slow wind-up punch, reversible, huge KO power.
+  - Side: lunging uppercut on the ground, downward meteor version in the air.
+  - Down: flaming dash kick on the ground, diagonal-down kick in the air.
+  - Up: Fox-style charge-and-dash. Charges in place with a burning hitbox,
+    then dashes in the chosen stick direction (any angle) with a hitbox, then
+    helpless fall.
+- **Throws:** Falcon's four. Down throw is the low-percent combo starter.
+- **Order:** specials start with up (recovery) and neutral; side and down come
+  after the first playtest, as in PHASES.md.
+
+### Combat rules (decided)
+
+- Melee defaults everywhere: knockback formula, hitstun, knockback decay,
+  tech window, shield stun and shield damage, shield break stun scaled by
+  percent, grab release mash, hitstop.
+
+### Training room (decided)
+
+- Dummies stand still. Recorder-driven dummies are deferred until a test or
+  playtest needs them.
+- Hitbox view on while testing (toggle), plus % display, reset and frame data.
+
 ## Enemies (Phase 3)
 
 - Enemies are fighters driven by AI input sources.
@@ -105,6 +146,5 @@ in the commit message.
 
 ## Open questions
 
-- Fighter's specials and full moveset.
 - Do bosses die only by blast zone, or by special finishers?
 - Setting, tone and story premise.
