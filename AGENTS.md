@@ -37,8 +37,13 @@ on code that depends on unfinished systems wastes work.
 
 ## Phases
 
-1. **Fighter movement** (current). Gray capsule, test room, movement tests.
-2. **Combat.** Attack data format, jab/tilts/smashes/aerials, shield, grab,
+The roadmap and progress tracker is `docs/PHASES.md` (the source of truth);
+`/phase <number>` works through a phase one milestone at a time. Summary:
+
+0. **Setup** (done). Godot 4.7, test runner, repo.
+1. **Fighter movement** (current). Gray capsule, test room, movement tests,
+   shield, spot dodge, rolls, input recorder.
+2. **Combat.** Attack data format, jab/tilts/smashes/aerials, shield hits, grab,
    pummel, throws, knockback and DI, hitstop, KO effects. Training dummies.
 3. **Crowds and art.** Enemies as AI-driven fighters, attack tokens (2–3
    attackers at once), launched enemies damage others, wall splats,

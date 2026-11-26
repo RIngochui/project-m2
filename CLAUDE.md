@@ -4,6 +4,7 @@ A Godot 4.7 platform-fighter roguelike metroidvania. Movement like Super Smash
 Bros. Melee (simplified), Dead Cells-style runs, Hades-style story told across
 runs. Every fight should feel like a 1v4 in Smash, with the environment as a
 weapon. Full design: `docs/DESIGN.md`. Agent roster and workflow: `AGENTS.md`.
+Roadmap and progress tracker: `docs/PHASES.md` (`/phase <number>` works through it).
 
 @AGENTS.md
 

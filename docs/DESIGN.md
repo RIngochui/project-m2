@@ -33,6 +33,14 @@ in the commit message.
 - Stats use Melee units/frame and frames. First fighter: medium-weight
   all-round brawler, medium/snappy air feel (between Mario and Falcon).
 
+## Shield (Phase 1, decided)
+
+- **Melee shield.** Hold dodge on the ground to raise a bubble. Shield health
+  drains while held and when hit; the bubble shrinks with it and regrows
+  after release. At zero the shield breaks and the fighter is stunned.
+- **No shield tilt.** The bubble always covers the fighter evenly.
+- Shield stun, shield damage from hits and shield break come with combat (Phase 2).
+
 ## Combat (Phase 2)
 
 - **Pure Melee percent.** No HP for anyone. Higher percent = more knockback.
@@ -88,5 +96,4 @@ in the commit message.
 
 - Fighter's specials and full moveset.
 - Do bosses die only by blast zone, or by special finishers?
-- Shield design (Melee shield with shield pressure, or simpler).
 - Setting, tone and story premise.

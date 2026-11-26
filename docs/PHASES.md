@@ -22,7 +22,7 @@ and wait for your verdict on feel before the next one starts.
 - [x] Project opens and plays
 - [x] `tools/run_tests.sh` passes on the dev PC
 - [x] Repo on GitHub
-- [ ] Docs updated from Godot 4.5 to 4.7
+- [x] Docs updated from Godot 4.5 to 4.7
 
 ---
 
@@ -41,7 +41,7 @@ Done in the prototype:
 - [x] Debug overlay, frame advance, 12 movement tests
 
 To do:
-- [ ] **Decide:** shield style (Melee shield with shrinking shield health, or a simpler block)
+- [x] **Decide:** shield style (Melee shield with shrinking shield health, or a simpler block)
 - [ ] Shield: hold dodge on the ground; drops when released
 - [ ] Spot dodge (shield + down) and forward/back rolls (shield + left/right), with intangible frames
 - [ ] Out of shield: jump, wavedash
