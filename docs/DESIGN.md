@@ -89,6 +89,10 @@ in the commit message.
   left (X) special, bottom (A) attack, L/R shield and airdodge.
 - Each physical button counts on its own: holding R and pressing L is a new
   dodge press, so Melee-style wavedash out of shield works.
+- **Input recorder** (test room): F2 starts and stops recording, F3 replays
+  the last one. Recordings are JSON in `user://recordings/` (`last.json` is
+  the newest), versioned, logged per tick. Recording starts with a respawn in
+  place so a replay begins from the same state.
 - Keyboard and standard gamepads now. GameCube controller (via adapter) in a
   later phase: analog triggers, deadzones tuned to GC sticks. All input goes
   through `InputSource`, so this only touches `input/`.

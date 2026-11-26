@@ -45,8 +45,8 @@ To do:
 - [x] Shield: hold dodge on the ground; drops when released
 - [x] Spot dodge (shield + down) and forward/back rolls (shield + left/right), with intangible frames
 - [x] Out of shield: jump, wavedash
-- [ ] Input recorder: record inputs to a file and replay them, for tuning and bug reports
-- [ ] Tests for every new action
+- [x] Input recorder: record inputs to a file and replay them, for tuning and bug reports
+- [x] Tests for every new action
 - [ ] **(playtest)** Tuning pass from your notes: jump heights, dash speed, wavedash length, air drift
 
 **Done when:** you're happy with how movement feels on both keyboard and controller.

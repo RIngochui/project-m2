@@ -58,6 +58,7 @@ func _run_all() -> void:
 	await _case_tap_jump_off()
 	await _case_tap_jump_double_jump()
 	await _case_second_jump_button()
+	await _case_record_and_replay()
 	print("\n".join(results))
 	print("\n%d failed" % failures)
 	quit(failures)
@@ -510,3 +511,50 @@ func _case_second_jump_button() -> void:
 	await _play([[28, {"jump": true}], [10, {"jump": true, "jump2": true}], [50, {}]], 88)
 	_check("Second jump button double jumps while the first is held", _max_y() > 4.0,
 		"peak %.2f m" % _max_y())
+
+
+# --- Input recorder ---------------------------------------------------------------
+
+func _case_record_and_replay() -> void:
+	# A mix of everything: dash, wavedash out of shield (second trigger), tap
+	# jump double jump, fast fall, shield, roll.
+	var steps := [[6, {}], [8, {"x": 1.0}], [4, {}], [6, {"dodge": true}], [1, {"dodge": true, "jump": true}],
+		[2, {"dodge": true}], [4, {"x": -1.0, "y": -0.3, "dodge": true, "dodge2": true}], [20, {}],
+		[12, {"jump": true}], [10, {}], [1, {"y": 1.0}], [24, {}], [3, {"y": -1.0}], [30, {}],
+		[8, {"dodge": true}], [2, {"x": 1.0, "dodge": true}], [40, {}]]
+	var frames := 180
+	await _start_grounded(-2)
+	var start := fighter.global_position
+	var recorder := InputRecorder.new(input)
+	recorder.tap_jump = true
+	fighter.input = recorder
+	fighter.respawn(start)
+	recorder.begin(start, fighter.facing)
+	await _play(steps, frames)
+	recorder.recording = false
+	var recorded := samples.duplicate()
+	var recorded_transitions := transitions.duplicate()
+
+	# Round-trip through JSON, like the real file.
+	var data: Dictionary = JSON.parse_string(JSON.stringify(recorder.to_dict()))
+	var replay := ReplayInput.new(data)
+	fighter.facing = -1  # must be restored by the replay
+	fighter.input = replay
+	fighter.respawn(replay.start_position())
+	fighter.facing = replay.start_facing()
+	await _play([], frames)
+	fighter.input = input
+
+	var mismatch := -1
+	for i in frames:
+		var a: Dictionary = recorded[i]
+		var b: Dictionary = samples[i]
+		if a.state != b.state or a.frame != b.frame or a.pos.distance_to(b.pos) > 0.0001:
+			mismatch = i
+			break
+	var visited := PackedStringArray()
+	for st in [&"dash", &"airdodge", &"shield", &"roll"]:
+		if recorded_transitions.any(func(t): return t[1] == st):
+			visited.append(st)
+	_check("Recorded inputs replay frame for frame", mismatch == -1 and visited.size() == 4 		and recorder.frames.size() == frames,
+		"first mismatch at %d, %d frames logged, covered %s" % [mismatch, recorder.frames.size(), ", ".join(visited)])

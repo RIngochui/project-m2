@@ -59,7 +59,8 @@ Roadmap and progress tracker: `docs/PHASES.md` (`/phase <number>` works through 
 ## Layout
 
 ```
-input/      Bindings (InputSetup), InputSource base, PlayerInput, ScriptedInput
+input/      Bindings (InputSetup), InputSource base, PlayerInput, ScriptedInput,
+            InputRecorder / ReplayInput
 fighter/    Fighter state machine + movement, FighterStats, fighter.tscn
 stage/      Platform, Ledge, room scripts
 scenes/     Playable scenes (test_room.tscn)
@@ -76,5 +77,6 @@ Planned folders as phases start: `combat/`, `enemies/`, `run/`, `story/`, `ui/`.
 **Phase 1: fighter movement.** Done: walk, dash, dash dance, run, skid turn,
 short/full hop, double jump, fast fall, airdodge, wavedash, platforms, ledge
 grab/getup/roll/jump/drop, ledge dash, ledge cancel, Melee-style shield
-(health, shrink, break), spot dodge, rolls, jump/wavedash out of shield.
-Next: input recorder, then a tuning playtest, then the attack system (Phase 2).
+(health, shrink, break), spot dodge, rolls, jump/wavedash out of shield,
+tap jump, input recorder (F2 record, F3 replay). Next: the tuning playtest,
+then the attack system (Phase 2).
