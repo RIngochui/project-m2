@@ -15,10 +15,11 @@ with pose markers on hit / IASA / intangible frames (Action Editor > View >
 Show Pose Markers). Don't re-run `make_jax.py` once you've started: it
 overwrites the file.
 
-`tools/blender/pose_jax.py` keys blockout poses into those 30 actions (hit
+`tools/blender/pose_jax.py` keys blockout poses into all 83 actions in
+`docs/ANIMATIONS.md`, creating the 53 that `make_jax.py` doesn't (hit
 poses on the hit frames), written as readable controls (crouch, lean, twist,
 arm raise/elbow, leg kick/knee, with leg IK keeping planted feet on the
-floor). Re-running it replaces the keys in those 30 actions only:
+floor). Re-running it replaces the keys in its own actions only:
 
 ```
 blender --background assets/blender/jax.blend --python tools/blender/pose_jax.py -- --save

@@ -3,8 +3,8 @@
     blender --background assets/blender/jax.blend --python tools/blender/pose_jax.py -- \
         [--save] [--preview DIR]
 
-Every action from the "Blockout first" list gets a few key poses timed to the
-frame data in docs/ANIMATIONS.md (hit poses land on the hit frames). It's a
+Every action in docs/ANIMATIONS.md gets a few key poses timed to the frame data
+there (hit poses land on the hit frames). It's a
 blockout: readable silhouettes from the game camera (Jax's right side), not
 final animation. Re-running replaces the keys in these actions only; actions
 you add yourself are left alone.
@@ -155,6 +155,202 @@ ACTIONS = {
                     (18, STANCE.but(lean=26, twist=15, stance=(0.28, -0.14), arm_l=(95, -8, 0), arm_r=(95, -8, 0))),
                     (25, STANCE.but(lean=22, twist=12, stance=(0.28, -0.14), arm_l=(90, -8, 10), arm_r=(90, -8, 10))), (39, STANCE)]),
 }
+
+
+# --- The rest of docs/ANIMATIONS.md ----------------------------------------------------
+
+GRAB_HOLD = STANCE.but(lean=12, twist=0, arm_l=(80, -10, 45), arm_r=(80, -10, 45))
+SHIELD = STANCE.but(crouch=0.1, lean=14, head=6, arm_l=(85, -20, 125), arm_r=(80, -20, 130))
+HELPLESS = Pose(lean=-12, head=-20, arm_l=(150, 35, 30), arm_r=(140, 40, 30), leg_l=(15, 40), leg_r=(-10, 50))
+# Hanging: the ledge is 0.4 m in front of and 1.4 m above the feet (Fighter._hang_position).
+HANG = Pose(lean=5, head=-12, arm_l=(112, 10, 10), arm_r=(112, 10, 10), leg_l=(15, 25), leg_r=(5, 15))
+PULL_UP = Pose(lean=25, head=-5, arm_l=(35, 15, 40), arm_r=(35, 15, 40), leg_l=(100, 120), leg_r=(20, 40))
+FTILT_CHAMBER = STANCE.but(lean=-8, leg_r=(75, 105), twist=-5)
+
+
+def ftilt_variant(kick, lean, head, crouch=0.07):
+    hit = STANCE.but(crouch=crouch, lean=lean, head=head, leg_r=kick, arm_l=(40, 30, 60), arm_r=(-20, 30, 30))
+    return (29, [(1, STANCE), (6, FTILT_CHAMBER), (9, hit), (11, hit),
+                 (20, STANCE.but(lean=-5, leg_r=(60, 90))), (29, STANCE)])
+
+
+def fsmash_variant(raise_, lean):
+    hit = STANCE.but(crouch=0.14, lean=lean, twist=45, stance=(0.34, -0.16), head=-20,
+                     arm_r=(raise_, 0, 120), arm_l=(-35, 25, 50))
+    return (64, [(1, STANCE), (10, STANCE.but(crouch=0.12, lean=-10, twist=-50, arm_r=(-55, 30, 95), arm_l=(85, 10, 80))),
+                 (17, STANCE.but(crouch=0.13, lean=-12, twist=-55, arm_r=(-60, 30, 100), arm_l=(88, 10, 80))),
+                 (18, hit), (21, hit.but(lean=lean + 2, twist=48)),
+                 (45, STANCE.but(crouch=0.1, lean=18, twist=10, stance=(0.25, -0.13))), (64, STANCE)])
+
+
+def roll(length, spins, start, end_crouch=CROUCH, finish=STANCE):
+    """A curled roll: `spins` are the 90-degree hips keys (sign = direction)."""
+    keys = [(1, start)]
+    for frame, spin in spins:
+        keys.append((frame, TUCK.but(crouch=0.42, spin=spin)))
+    last = spins[-1][1] + (90 if spins[-1][1] > spins[0][1] else -90)
+    keys += [(spins[-1][0] + 5, end_crouch.but(crouch=0.22, spin=last)), (length, finish.but(spin=last))]
+    return (length, keys)
+
+
+def neutral_special(base, wind_extra, hit_extra, end):
+    wind = base.but(crouch=0.14, twist=-60, lean=-12, arm_r=(-70, 30, 90), arm_l=(85, 10, 70), **wind_extra)
+    hit = base.but(crouch=0.12, lean=32, twist=45, head=-18, arm_r=(90, 0, 0), arm_l=(-40, 25, 40), **hit_extra)
+    return (99, [(1, base), (15, wind), (40, wind.but(crouch=0.16, twist=-65)), (51, wind.but(crouch=0.16, twist=-66)),
+                 (52, hit), (56, hit.but(lean=34)), (75, base.but(lean=18, twist=15, arm_r=(80, 5, 30))), (99, end)])
+
+
+UPPERCUT = Pose(lean=-10, twist=30, head=-15, arm_r=(165, 0, 20), arm_l=(-30, 30, 40), leg_l=(40, 60), leg_r=(-20, 30))
+METEOR = Pose(lean=40, head=-20, arm_r=(45, 0, 0), arm_l=(-30, 40, 30), leg_l=(-30, 40), leg_r=(-10, 30))
+SLIDE_KICK = Pose(crouch=0.5, lean=-35, head=20, leg_r=(80, 0), leg_l=(30, 110), arm_l=(-30, 40, 20), arm_r=(-20, 40, 20))
+AIR_KICK = Pose(lean=-25, head=10, leg_r=(65, 0), leg_l=(90, 120), arm_l=(100, 50, 20), arm_r=(80, 50, 20))
+DASH_FIST = Pose(lean=70, head=-50, jet=-10, arm_r=(170, 10, 0), arm_l=(150, 25, 30), leg_l=(-10, 10), leg_r=(-20, 25))
+CHARGE = STANCE.but(crouch=0.2, lean=20, head=10, twist=0, arm_l=(30, -10, 120), arm_r=(30, -10, 120))
+
+ACTIONS.update({
+    # Movement
+    "run_brake": (18, [(1, Pose(lean=-15, crouch=0.14, stance=(0.3, 0.05), arm_l=(50, 45, 30), arm_r=(40, 45, 30))),
+                       (8, Pose(lean=-12, crouch=0.15, stance=(0.3, 0.05), arm_l=(55, 45, 30), arm_r=(45, 45, 30))),
+                       (18, STANCE)]),
+    "fastfall": (31, [(1, Pose(arm_l=(150, 30, 20), arm_r=(140, 35, 20), leg_l=(10, 15), leg_r=(0, 10))),
+                      (16, Pose(arm_l=(155, 34, 22), arm_r=(145, 38, 22), leg_l=(12, 20), leg_r=(2, 14))), (31, LOOP)]),
+    "landing_heavy": (10, [(1, CROUCH.but(crouch=0.26, lean=30, arm_l=(10, 30, 30), arm_r=(5, 30, 30))),
+                           (6, CROUCH.but(crouch=0.25, lean=28, arm_l=(10, 30, 30), arm_r=(5, 30, 30))),
+                           (10, CROUCH.but(crouch=0.15))]),
+    "ledge_jump": (20, [(1, Pose(lean=-10, jet=-20, arm_l=(160, 25, 15), arm_r=(150, 30, 15), leg_l=(60, 90), leg_r=(40, 100))),
+                        (10, AIR.but(arm_l=(80, 35, 30), arm_r=(70, 35, 30))), (20, AIR)]),
+    # Defence
+    "shield_release": (15, [(1, SHIELD), (15, STANCE)]),
+    "shield_stun": (8, [(1, SHIELD.but(crouch=0.13, lean=4, hip_x=-0.04, head=-4)), (8, SHIELD)]),
+    "shield_break": (30, [(1, Pose(lean=-25, head=-30, arm_l=(160, 50, 20), arm_r=(150, 60, 20), leg_l=(20, 40), leg_r=(-10, 50))),
+                          (15, Pose(lean=-20, head=-25, arm_l=(150, 60, 30), arm_r=(160, 50, 30), leg_l=(10, 50), leg_r=(0, 40))),
+                          (30, Pose(lean=-15, head=-20, arm_l=(140, 55, 30), arm_r=(145, 55, 30), leg_l=(15, 45), leg_r=(-5, 45)))]),
+    "dizzy": (61, [(1, Pose(crouch=0.1, lean=25, head=25, twist=15, arm_l=(5, 15, 10), arm_r=(10, 15, 10))),
+                   (31, Pose(crouch=0.12, lean=28, head=28, twist=-15, arm_l=(10, 15, 10), arm_r=(5, 15, 10))), (61, LOOP)]),
+    "roll_back": roll(32, [(4, 0), (9, -90), (14, -180), (19, -270)], CROUCH),
+    "getup_roll": roll(35, [(8, -90), (14, -180), (20, -270)], LYING),
+    "tech_roll": roll(40, [(4, 0), (10, 90), (16, 180), (22, 270)], CROUCH.but(crouch=0.3)),
+    "tech_in_place": (26, [(1, CROUCH.but(crouch=0.4, lean=40, arm_l=(-30, 40, 20), arm_r=(-30, 40, 20))),
+                           (12, CROUCH.but(crouch=0.28)), (26, STANCE)]),
+    "wall_tech": (31, [(1, Pose(lean=-10, leg_l=(-40, 90), leg_r=(-30, 100), arm_l=(70, 30, 30), arm_r=(60, 30, 30))),
+                       (6, TUCK), (14, AIR.but(arm_l=(60, 50, 20), arm_r=(50, 55, 20))), (31, AIR)]),
+    "ceiling_tech": (26, [(1, Pose(arm_l=(170, 20, 10), arm_r=(170, 20, 10), leg_l=(50, 80), leg_r=(40, 90))),
+                          (8, TUCK), (26, AIR)]),
+    # Ledge
+    "ledge_catch": (7, [(1, Pose(lean=-5, arm_l=(150, 15, 10), arm_r=(150, 15, 10), leg_l=(20, 30), leg_r=(10, 20))),
+                        (4, HANG.but(leg_l=(35, 45), leg_r=(25, 35))), (7, HANG)]),
+    "ledge_hang": (61, [(1, HANG), (31, HANG.but(leg_l=(12, 28), leg_r=(8, 18), head=-10)), (61, LOOP)]),
+    "ledge_getup": (30, [(1, HANG), (8, PULL_UP), (15, CROUCH.but(crouch=0.22, lean=25, arm_l=(30, 20, 30), arm_r=(30, 20, 30))),
+                         (30, STANCE)]),
+    "ledge_roll": (40, [(1, HANG), (10, PULL_UP), (20, TUCK.but(crouch=0.42, spin=90)), (25, TUCK.but(crouch=0.42, spin=180)),
+                        (30, TUCK.but(crouch=0.42, spin=270)), (35, CROUCH.but(crouch=0.22, spin=360)), (40, STANCE.but(spin=360))]),
+    # Getting hit
+    "hitstun_ground": (20, [(1, STANCE.but(crouch=0.12, lean=-18, head=-25, twist=10, arm_l=(40, 30, 60), arm_r=(30, 30, 60))),
+                            (6, STANCE.but(crouch=0.14, lean=-22, head=-28, twist=12, arm_l=(45, 35, 55), arm_r=(35, 35, 55))),
+                            (20, STANCE.but(crouch=0.1, lean=-8, head=-12))]),
+    "lying": (61, [(1, LYING), (31, LYING.but(head=16, leg_l=(8, 14), leg_r=(18, 30))), (61, LOOP)]),
+    "wall_splat": (30, [(1, Pose(lean=-5, head=-10, arm_l=(20, 80, 10), arm_r=(20, 85, 10), leg_l=(5, 5), leg_r=(-5, 10))),
+                        (10, Pose(lean=-4, head=-8, arm_l=(25, 78, 15), arm_r=(25, 82, 15), leg_l=(8, 10), leg_r=(-2, 15))),
+                        (30, Pose(lean=20, head=20, arm_l=(10, 40, 20), arm_r=(10, 45, 20), leg_l=(10, 30), leg_r=(0, 35)))]),
+    "grabbed": (61, [(1, STANCE.but(crouch=0.04, lean=-10, head=-15, twist=10, arm_l=(60, 40, 90), arm_r=(50, 45, 80))),
+                     (31, STANCE.but(crouch=0.05, lean=-12, head=-18, twist=-5, arm_l=(55, 45, 85), arm_r=(60, 40, 90))), (61, LOOP)]),
+    "thrown": (20, [(1, TUCK.but(lean=20, arm_l=(100, 60, 30), arm_r=(110, 55, 30))),
+                    (20, Pose(lean=-30, head=-25, arm_l=(90, 50, 30), arm_r=(100, 45, 25), leg_l=(35, 40), leg_r=(50, 25)))]),
+    "grab_release": (30, [(1, STANCE.but(lean=-20, hip_x=-0.05, arm_l=(60, 50, 30), arm_r=(50, 50, 30))),
+                          (10, STANCE.but(lean=-25, crouch=0.12, stance=(0.05, -0.3), arm_l=(70, 55, 30), arm_r=(60, 55, 30))),
+                          (30, STANCE)]),
+    # Ground attacks
+    "jab_3": (31, [(1, STANCE.but(twist=-5)), (3, STANCE.but(lean=0, leg_r=(40, 110))),
+                   (5, STANCE.but(lean=10, twist=0, leg_r=(95, 120), arm_l=(-20, 20, 60), arm_r=(-25, 20, 60))),
+                   (11, STANCE.but(lean=12, twist=0, leg_r=(97, 122), arm_l=(-20, 20, 60), arm_r=(-25, 20, 60))),
+                   (20, STANCE.but(leg_r=(40, 90))), (31, STANCE)]),
+    "jab_rapid": (9, [(1, STANCE.but(lean=-10, leg_r=(50, 100))), (4, STANCE.but(lean=-18, leg_r=(85, 5))),
+                      (5, STANCE.but(lean=-18, leg_r=(88, 5))), (9, LOOP)]),
+    "ftilt_up": ftilt_variant((118, 5), -32, 18),
+    "ftilt_down": ftilt_variant((62, 5), -8, 0, crouch=0.1),
+    "utilt": (39, [(1, STANCE), (10, STANCE.but(lean=-5, leg_r=(60, 90))),
+                   (17, STANCE.but(lean=-30, head=10, leg_r=(160, 10), arm_l=(-20, 40, 30), arm_r=(-25, 40, 30))),
+                   (21, STANCE.but(lean=-30, head=10, leg_r=(158, 10), arm_l=(-20, 40, 30), arm_r=(-25, 40, 30))),
+                   (30, STANCE.but(lean=5, leg_r=(40, 60))), (39, STANCE)]),
+    "dtilt": (35, [(1, STANCE), (6, CROUCH.but(crouch=0.3, lean=30, leg_r=(20, 60))),
+                   (10, CROUCH.but(crouch=0.3, lean=30, leg_r=(75, 0), arm_l=(20, 30, 20), arm_r=(25, 30, 20))),
+                   (15, CROUCH.but(crouch=0.3, lean=30, leg_r=(78, 0), arm_l=(20, 30, 20), arm_r=(25, 30, 20))),
+                   (25, CROUCH.but(crouch=0.25)), (35, STANCE)]),
+    "fsmash_up": fsmash_variant(125, 20),
+    "fsmash_down": fsmash_variant(65, 42),
+    "usmash": (54, [(1, STANCE), (8, CROUCH.but(crouch=0.2, arm_l=(10, 30, 40), arm_r=(5, 30, 40))),
+                    (14, CROUCH.but(crouch=0.21, arm_l=(10, 30, 40), arm_r=(5, 30, 40))),
+                    (21, STANCE.but(lean=-25, leg_r=(150, 5), arm_l=(-30, 40, 20), arm_r=(-35, 40, 20))),
+                    (22, STANCE.but(lean=-26, leg_r=(152, 5), arm_l=(-30, 40, 20), arm_r=(-35, 40, 20))),
+                    (27, STANCE.but(lean=30, leg_l=(-110, 5), arm_l=(40, 40, 20), arm_r=(45, 40, 20))),
+                    (28, STANCE.but(lean=31, leg_l=(-112, 5), arm_l=(40, 40, 20), arm_r=(45, 40, 20))),
+                    (40, STANCE.but(crouch=0.1)), (54, STANCE)]),
+    "dsmash": (49, [(1, STANCE), (14, CROUCH.but(crouch=0.2, twist=0)),
+                    (19, Pose(crouch=0.3, lean=25, leg_r=(80, 5), arm_l=(30, 40, 30), arm_r=(20, 40, 30))),
+                    (22, Pose(crouch=0.3, lean=25, leg_r=(82, 5), arm_l=(30, 40, 30), arm_r=(20, 40, 30))),
+                    (29, Pose(crouch=0.3, lean=40, leg_l=(-75, 5), arm_l=(60, 40, 30), arm_r=(50, 40, 30))),
+                    (32, Pose(crouch=0.3, lean=40, leg_l=(-77, 5), arm_l=(60, 40, 30), arm_r=(50, 40, 30))),
+                    (45, CROUCH), (49, STANCE)]),
+    "dash_grab": (40, [(1, Pose(lean=26, head=-15, leg_l=(30, 30), leg_r=(-30, 80), arm_l=(-20, 12, 85), arm_r=(30, 12, 90))),
+                       (11, Pose(lean=32, head=-18, arm_l=(95, -12, 5), arm_r=(95, -12, 5), leg_l=(55, 40), leg_r=(-40, 50))),
+                       (12, Pose(lean=32, head=-18, arm_l=(95, -12, 5), arm_r=(95, -12, 5), leg_l=(55, 40), leg_r=(-40, 50))),
+                       (25, STANCE.but(lean=15, arm_l=(75, -5, 70), arm_r=(75, -5, 70))), (40, STANCE)]),
+    "getup_attack": (49, [(1, LYING),
+                          (10, Pose(crouch=0.5, spin=-35, arm_l=(-20, 30, 20), arm_r=(-20, 30, 20), leg_l=(80, 110), leg_r=(70, 120))),
+                          (19, Pose(crouch=0.45, spin=-20, leg_r=(85, 0), leg_l=(40, 110), arm_l=(-40, 40, 20), arm_r=(-40, 40, 20))),
+                          (20, Pose(crouch=0.45, spin=-20, leg_r=(87, 0), leg_l=(40, 110), arm_l=(-40, 40, 20), arm_r=(-40, 40, 20))),
+                          (28, Pose(crouch=0.45, spin=15, lean=20, leg_l=(-80, 0), leg_r=(60, 110), arm_l=(40, 40, 20), arm_r=(40, 40, 20))),
+                          (29, Pose(crouch=0.45, spin=15, lean=20, leg_l=(-82, 0), leg_r=(60, 110), arm_l=(40, 40, 20), arm_r=(40, 40, 20))),
+                          (40, CROUCH), (49, STANCE)]),
+    # Aerials
+    "bair": (35, [(1, AIR), (6, AIR.but(twist=40, arm_r=(60, -20, 110))),
+                  (10, AIR.but(twist=-50, lean=10, arm_r=(-95, 15, 0), arm_l=(40, 30, 60))),
+                  (17, AIR.but(twist=-52, lean=10, arm_r=(-97, 15, 0), arm_l=(40, 30, 60))),
+                  (29, AIR.but(arm_r=(-40, 20, 40))), (35, AIR)]),
+    "uair": (33, [(1, AIR), (4, AIR.but(spin=-45, leg_r=(100, 60))),
+                  (6, Pose(spin=-90, leg_r=(160, 5), leg_l=(30, 70), arm_l=(-20, 50, 20), arm_r=(-20, 50, 20))),
+                  (9, Pose(spin=-180, leg_r=(160, 5), leg_l=(30, 70), arm_l=(-20, 50, 20), arm_r=(-20, 50, 20))),
+                  (13, Pose(spin=-270, leg_r=(150, 10), leg_l=(40, 80), arm_l=(-10, 50, 30), arm_r=(-10, 50, 30))),
+                  (18, TUCK.but(spin=-340)), (24, AIR.but(spin=-360)), (33, AIR.but(spin=-360))]),
+    "dair": (44, [(1, AIR), (10, TUCK.but(lean=0, leg_l=(100, 130), leg_r=(100, 130), arm_l=(130, 40, 40), arm_r=(130, 40, 40))),
+                  (16, Pose(lean=-5, leg_l=(-5, 0), leg_r=(5, 0), arm_l=(150, 30, 10), arm_r=(150, 30, 10))),
+                  (20, Pose(lean=-5, leg_l=(-5, 2), leg_r=(5, 2), arm_l=(152, 30, 10), arm_r=(152, 30, 10))),
+                  (30, AIR.but(leg_l=(40, 60), leg_r=(30, 60))), (44, AIR)]),
+    # Grab game
+    "pummel": (24, [(1, GRAB_HOLD), (5, GRAB_HOLD.but(lean=5, leg_r=(85, 120))), (12, GRAB_HOLD), (24, GRAB_HOLD)]),
+    "bthrow": (49, [(1, GRAB_HOLD), (10, GRAB_HOLD.but(twist=30, lean=-5)),
+                    (20, STANCE.but(twist=-70, lean=-20, stance=(0.1, -0.3), arm_l=(-60, 30, 10), arm_r=(-70, 30, 10))),
+                    (30, STANCE.but(twist=-60, lean=-15, stance=(0.1, -0.3), arm_l=(-50, 30, 20), arm_r=(-55, 30, 20))),
+                    (49, STANCE)]),
+    "uthrow": (43, [(1, GRAB_HOLD), (8, GRAB_HOLD.but(crouch=0.16, lean=20, arm_l=(40, -10, 90), arm_r=(40, -10, 90))),
+                    (15, STANCE.but(crouch=0.0, lean=-15, head=-25, twist=0, arm_l=(170, -5, 10), arm_r=(170, -5, 10))),
+                    (25, STANCE.but(crouch=0.02, lean=-12, head=-20, twist=0, arm_l=(165, -5, 15), arm_r=(165, -5, 15))),
+                    (43, STANCE)]),
+    "dthrow": (39, [(1, GRAB_HOLD), (10, GRAB_HOLD.but(lean=-10, arm_l=(150, -5, 30), arm_r=(150, -5, 30))),
+                    (20, STANCE.but(crouch=0.25, lean=40, head=10, twist=0, arm_l=(40, -10, 10), arm_r=(40, -10, 10))),
+                    (28, STANCE.but(crouch=0.24, lean=38, head=8, twist=0, arm_l=(42, -10, 12), arm_r=(42, -10, 12))),
+                    (39, STANCE)]),
+    # Specials
+    "special_neutral": neutral_special(STANCE, dict(stance=(0.15, -0.25)), dict(stance=(0.38, -0.18)), STANCE),
+    "special_neutral_air": neutral_special(AIR, dict(leg_l=(40, 70), leg_r=(-20, 60)), dict(leg_l=(20, 30), leg_r=(-35, 40)), AIR),
+    "special_side": (79, [(1, STANCE), (10, CROUCH.but(crouch=0.2, lean=25, twist=-30, arm_r=(-30, 30, 100))),
+                          (15, UPPERCUT), (33, UPPERCUT.but(arm_r=(170, 0, 15), lean=-14)),
+                          (50, STANCE.but(lean=5, arm_r=(100, 10, 60))), (79, STANCE)]),
+    "special_side_air": (79, [(1, AIR), (12, AIR.but(lean=-15, arm_r=(160, 20, 90), leg_l=(70, 100), leg_r=(60, 110))),
+                              (18, METEOR), (33, METEOR.but(lean=42)), (50, HELPLESS.but(lean=-5)), (79, HELPLESS)]),
+    "special_side_hit": (24, [(1, UPPERCUT), (10, Pose(lean=-20, arm_r=(175, 0, 10), arm_l=(-40, 40, 30), leg_l=(60, 80), leg_r=(-10, 40))),
+                              (24, STANCE.but(lean=5))]),
+    "special_side_hit_air": (44, [(1, METEOR), (10, METEOR.but(lean=50, arm_r=(20, 0, 0))), (25, TUCK), (44, HELPLESS)]),
+    "special_down": (69, [(1, STANCE), (8, CROUCH.but(crouch=0.25, lean=15)), (14, SLIDE_KICK),
+                          (32, SLIDE_KICK.but(lean=-33)), (45, CROUCH.but(crouch=0.25)), (69, STANCE)]),
+    "special_down_air": (58, [(1, AIR), (8, TUCK), (15, AIR_KICK), (29, AIR_KICK.but(lean=-13)), (45, AIR), (58, AIR)]),
+    "special_down_land": (45, [(1, CROUCH.but(crouch=0.3, lean=30, arm_l=(-20, 50, 20), arm_r=(-20, 50, 20))),
+                               (2, CROUCH.but(crouch=0.3, lean=30, arm_l=(-20, 50, 20), arm_r=(-20, 50, 20))),
+                               (15, CROUCH), (45, STANCE)]),
+    "special_up": (92, [(1, STANCE), (12, CHARGE), (20, CHARGE.but(twist=8, crouch=0.21)), (32, CHARGE.but(twist=-8)),
+                        (42, CHARGE.but(crouch=0.25, arm_l=(-40, 30, 20), arm_r=(-40, 30, 20))),
+                        (43, DASH_FIST), (72, DASH_FIST.but(lean=68)), (80, HELPLESS.but(lean=-5)), (92, HELPLESS)]),
+})
 
 
 # --- Pose -> bone transforms --------------------------------------------------------
