@@ -4,6 +4,17 @@ Animations are visual only. The game decides timing from frame data; the model
 just shows the right pose for the fighter's frame. Anything here can change
 without touching balance.
 
+## 0. Starter file
+
+`assets/blender/jax.blend` is a ready-made starting point built by
+`tools/blender/make_jax.py` from the concept art and `docs/STYLE.md`: a
+low-poly Jet-Jax (about 2,000 triangles, flat colors, each part rigid on one
+bone), a 21-bone rig with `.L`/`.R` names for pose mirroring, and the 30
+"Blockout first" actions already at the right length, keyed in the rest pose,
+with pose markers on hit / IASA / intangible frames (Action Editor > View >
+Show Pose Markers). Open it and start posing. Don't re-run `make_jax.py` once
+you've started: it overwrites the file.
+
 ## 1. Set up the .blend
 
 Source files go in `assets/blender/` (for example `assets/blender/jax.blend`).
