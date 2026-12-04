@@ -68,7 +68,7 @@ tests/      Headless scripted tests
 tools/      Scripts (test runner; Blender export scripts later)
 assets/     blender/ (source .blend), models/ (exported .glb)
 combat/     Move data, hit detection (CombatWorld), hitbox view, moves/
-docs/       DESIGN.md, PHASES.md
+docs/       DESIGN.md, PHASES.md, STYLE.md (art bible)
 ```
 
 Planned folders as phases start: `enemies/`, `run/`, `story/`, `ui/`.
