@@ -1,4 +1,4 @@
-[gd_scene load_steps=24 format=3]
+[gd_scene load_steps=26 format=3]
 
 [ext_resource type="Script" path="res://stage/test_room.gd" id="1_room"]
 [ext_resource type="PackedScene" path="res://fighter/fighter.tscn" id="2_fighter"]
@@ -12,6 +12,8 @@
 [ext_resource type="Script" path="res://traps/electric_fence.gd" id="9_fence"]
 [ext_resource type="Script" path="res://traps/vent_fan.gd" id="10_fan"]
 [ext_resource type="Script" path="res://traps/trash_compactor.gd" id="11_compactor"]
+[ext_resource type="Script" path="res://fighter/fighter_visual.gd" id="13_visual"]
+[ext_resource type="PackedScene" path="res://assets/models/jax.glb" id="14_jax"]
 
 [sub_resource type="Environment" id="Env"]
 background_mode = 1
@@ -184,6 +186,11 @@ trap_id = 3
 [node name="Fighter" parent="." instance=ExtResource("2_fighter")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
 fighter_id = 0
+
+[node name="ModelVisual" type="Node3D" parent="Fighter"]
+script = ExtResource("13_visual")
+model_scene = ExtResource("14_jax")
+placeholder_paths = Array[NodePath]([NodePath("Visual/Body"), NodePath("Visual/Nose")])
 
 [node name="Dummy" parent="." instance=ExtResource("2_fighter")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 1, 0)

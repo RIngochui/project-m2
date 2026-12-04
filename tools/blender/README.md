@@ -12,8 +12,23 @@ low-poly Jet-Jax (about 2,000 triangles, flat colors, each part rigid on one
 bone), a 21-bone rig with `.L`/`.R` names for pose mirroring, and the 30
 "Blockout first" actions already at the right length, keyed in the rest pose,
 with pose markers on hit / IASA / intangible frames (Action Editor > View >
-Show Pose Markers). Open it and start posing. Don't re-run `make_jax.py` once
-you've started: it overwrites the file.
+Show Pose Markers). Don't re-run `make_jax.py` once you've started: it
+overwrites the file.
+
+`tools/blender/pose_jax.py` keys blockout poses into those 30 actions (hit
+poses on the hit frames), written as readable controls (crouch, lean, twist,
+arm raise/elbow, leg kick/knee, with leg IK keeping planted feet on the
+floor). Re-running it replaces the keys in those 30 actions only:
+
+```
+blender --background assets/blender/jax.blend --python tools/blender/pose_jax.py -- --save
+blender --background assets/blender/jax.blend --python tools/blender/export_glb.py -- --out assets/models/jax.glb
+```
+
+The player in `scenes/test_room.tscn` already plays `assets/models/jax.glb`
+through a `ModelVisual` node (section 5). Once you hand-edit poses in the
+.blend, stop running `pose_jax.py` on those actions, or remove them from its
+`ACTIONS` table.
 
 ## 1. Set up the .blend
 

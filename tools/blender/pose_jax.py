@@ -1,0 +1,322 @@
+"""Key blockout poses into the Jet-Jax actions in assets/blender/jax.blend.
+
+    blender --background assets/blender/jax.blend --python tools/blender/pose_jax.py -- \
+        [--save] [--preview DIR]
+
+Every action from the "Blockout first" list gets a few key poses timed to the
+frame data in docs/ANIMATIONS.md (hit poses land on the hit frames). It's a
+blockout: readable silhouettes from the game camera (Jax's right side), not
+final animation. Re-running replaces the keys in these actions only; actions
+you add yourself are left alone.
+
+Poses are written as a few readable controls (see `Pose`) instead of raw bone
+rotations. All angles are degrees, in the armature's axes (+X forward, +Y Jax's
+left, +Z up), relative to the rest A-pose:
+  crouch      hips drop, meters (grounded poses keep feet planted with leg IK)
+  hip_x       hips forward shift, meters
+  lean        torso pitch forward (+) / back (-), split over spine and chest
+  twist       torso turn toward Jax's left (+) / right (-)
+  head        head pitch forward (+) on top of the lean compensation
+  stance      (left foot x, right foot x) offsets of the planted feet, meters
+  arm_l/arm_r (raise forward, out to the side, elbow bend); raise is relative
+              to hanging straight down, so 90 points the arm forward
+  leg_l/leg_r (thigh forward, knee bend): set one to switch that leg from IK
+              to FK (kicks, air poses)
+  spin        whole-body pitch around the hips (rolls, tumble, lying down)
+  jet         jetpack pitch
+"""
+import math
+import os
+import sys
+
+import bpy
+from mathutils import Euler, Matrix, Quaternion, Vector
+
+LOOP = object()  # marker: last key repeats the first
+
+
+class Pose(dict):
+    def __init__(self, **kw):
+        base = dict(crouch=0.0, hip_x=0.0, lean=0.0, twist=0.0, head=0.0, stance=(0.0, 0.0),
+                    arm_l=(0, 22, 0), arm_r=(0, 22, 0), leg_l=None, leg_r=None, spin=0.0, jet=0.0)
+        base.update(kw)
+        super().__init__(base)
+
+    def but(self, **kw):
+        p = Pose(**self)
+        p.update(kw)
+        return p
+
+
+# --- Base poses -------------------------------------------------------------------
+STANCE = Pose(crouch=0.07, lean=10, twist=-12, head=-4, stance=(0.1, -0.12),
+              arm_l=(70, 10, 105), arm_r=(55, 12, 115))
+STANCE_LOW = STANCE.but(crouch=0.085, lean=12)
+AIR = Pose(lean=6, twist=-8, arm_l=(35, 30, 45), arm_r=(25, 35, 40), leg_l=(35, 55), leg_r=(10, 35))
+CROUCH = STANCE.but(crouch=0.2, lean=20, arm_l=(40, 15, 70), arm_r=(30, 15, 70))
+TUCK = Pose(lean=30, twist=0, head=10, arm_l=(60, 15, 120), arm_r=(60, 15, 120), leg_l=(95, 120), leg_r=(95, 120))
+LYING = Pose(crouch=0.62, spin=-88, head=12, arm_l=(10, 45, 20), arm_r=(10, 45, 20), leg_l=(5, 10), leg_r=(15, 25))
+
+# --- Actions: name -> (length, [(frame, Pose) ...]) ----------------------------------
+# Lengths and key frames come from docs/ANIMATIONS.md.
+
+def run_cycle(n_frames, lean, stride, knee_back, arm_swing):
+    a, b = (stride, 15), (-stride, knee_back)
+    q = n_frames // 4
+    p = Pose(crouch=0.04, lean=lean, head=-lean * 0.6, twist=0)
+    return [
+        (1, p.but(leg_l=a, leg_r=b, arm_l=(-arm_swing, 12, 80), arm_r=(arm_swing, 12, 80))),
+        (1 + q, p.but(crouch=0.0, leg_l=(5, 25), leg_r=(stride * 0.5, knee_back + 20), arm_l=(0, 12, 85), arm_r=(0, 12, 85))),
+        (1 + 2 * q, p.but(leg_l=b, leg_r=a, arm_l=(arm_swing, 12, 80), arm_r=(-arm_swing, 12, 80))),
+        (1 + 3 * q, p.but(crouch=0.0, leg_l=(stride * 0.5, knee_back + 20), leg_r=(5, 25), arm_l=(0, 12, 85), arm_r=(0, 12, 85))),
+        (n_frames, LOOP),
+    ]
+
+
+ACTIONS = {
+    "idle": (61, [(1, STANCE), (31, STANCE_LOW.but(arm_l=(72, 10, 108), arm_r=(57, 12, 118))), (61, LOOP)]),
+    "walk": (61, run_cycle(60, 6, 28, 35, 15)),
+    "dash": (13, [(1, CROUCH.but(lean=30)),
+                  (5, Pose(lean=30, head=-18, leg_l=(55, 40), leg_r=(-45, 60), arm_l=(-40, 12, 80), arm_r=(60, 12, 90))),
+                  (13, Pose(lean=26, head=-15, leg_l=(20, 25), leg_r=(-35, 80), arm_l=(-20, 12, 85), arm_r=(40, 12, 90)))]),
+    "run": (41, run_cycle(40, 24, 45, 95, 45)),
+    "run_turn": (20, [(1, Pose(lean=-18, crouch=0.12, stance=(0.28, 0.12), arm_l=(40, 40, 30), arm_r=(20, 45, 30))),
+                      (9, Pose(lean=-22, crouch=0.16, stance=(0.3, 0.15), arm_l=(50, 50, 30), arm_r=(30, 50, 30))),
+                      (11, CROUCH.but(lean=25)),
+                      (20, Pose(lean=22, head=-14, leg_l=(30, 30), leg_r=(-30, 70), arm_l=(-20, 12, 85), arm_r=(30, 12, 90)))]),
+    "jumpsquat": (4, [(1, STANCE), (4, CROUCH.but(crouch=0.24, lean=22, arm_l=(-30, 20, 30), arm_r=(-35, 20, 30)))]),
+    "jump": (20, [(1, Pose(lean=-4, arm_l=(60, 25, 30), arm_r=(50, 25, 30), leg_l=(0, 5), leg_r=(-5, 10))),
+                  (10, AIR.but(leg_l=(55, 80), leg_r=(30, 60))),
+                  (20, AIR)]),
+    "double_jump": (20, [(1, Pose(lean=24, jet=-15, arm_l=(-45, 30, 30), arm_r=(-45, 30, 30), leg_l=(70, 100), leg_r=(60, 110))),
+                         (8, Pose(lean=12, jet=-8, arm_l=(70, 40, 30), arm_r=(60, 45, 30), leg_l=(20, 30), leg_r=(-10, 40))),
+                         (20, AIR)]),
+    "fall": (31, [(1, AIR.but(arm_l=(30, 45, 30), arm_r=(20, 50, 30))),
+                  (16, AIR.but(arm_l=(36, 52, 34), arm_r=(26, 56, 34), leg_l=(30, 50), leg_r=(14, 40))), (31, LOOP)]),
+    "landing": (4, [(1, CROUCH.but(crouch=0.18, arm_l=(20, 35, 40), arm_r=(15, 35, 40))), (4, STANCE.but(crouch=0.12))]),
+    "airdodge": (40, [(1, AIR), (4, TUCK), (29, TUCK.but(lean=35)), (40, AIR)]),
+    "helpless": (31, [(1, Pose(lean=-12, head=-20, arm_l=(150, 35, 30), arm_r=(140, 40, 30), leg_l=(15, 40), leg_r=(-10, 50))),
+                      (16, Pose(lean=-8, head=-15, arm_l=(160, 45, 40), arm_r=(150, 30, 20), leg_l=(5, 50), leg_r=(0, 40))),
+                      (31, LOOP)]),
+    "shield": (61, [(1, STANCE.but(crouch=0.1, lean=14, head=6, arm_l=(85, -20, 125), arm_r=(80, -20, 130))),
+                    (31, STANCE.but(crouch=0.11, lean=15, head=6, arm_l=(86, -20, 127), arm_r=(81, -20, 131))), (61, LOOP)]),
+    "spot_dodge": (27, [(1, STANCE), (4, STANCE.but(crouch=0.14, lean=-14, twist=-40, hip_x=-0.06, head=-10)),
+                        (15, STANCE.but(crouch=0.15, lean=-16, twist=-42, hip_x=-0.07, head=-10)), (27, STANCE)]),
+    "roll_forward": (32, [(1, CROUCH), (4, TUCK.but(crouch=0.42, spin=0)), (9, TUCK.but(crouch=0.42, spin=90)),
+                          (14, TUCK.but(crouch=0.42, spin=180)), (19, TUCK.but(crouch=0.42, spin=270)),
+                          (24, CROUCH.but(crouch=0.22, spin=360)), (32, STANCE.but(spin=360))]),
+    "hurt_light": (20, [(1, STANCE.but(lean=-14, head=-22, twist=10, arm_l=(40, 30, 60), arm_r=(30, 30, 60))),
+                        (6, STANCE.but(lean=-20, head=-28, twist=14, arm_l=(45, 35, 55), arm_r=(35, 35, 55))),
+                        (20, STANCE.but(lean=-8, head=-12))]),
+    "hurt_heavy": (20, [(1, Pose(lean=-38, head=-30, arm_l=(70, 30, 20), arm_r=(80, 35, 15), leg_l=(45, 20), leg_r=(60, 30))),
+                        (20, Pose(lean=-30, head=-25, arm_l=(90, 50, 30), arm_r=(100, 45, 25), leg_l=(35, 40), leg_r=(50, 25)))]),
+    "tumble": (31, [(1, Pose(spin=0, arm_l=(100, 60, 30), arm_r=(80, 70, 40), leg_l=(40, 50), leg_r=(-10, 60))),
+                    (9, Pose(spin=-90, arm_l=(110, 70, 40), arm_r=(70, 60, 30), leg_l=(30, 60), leg_r=(0, 50))),
+                    (16, Pose(spin=-180, arm_l=(100, 60, 30), arm_r=(80, 70, 40), leg_l=(40, 50), leg_r=(-10, 60))),
+                    (24, Pose(spin=-270, arm_l=(110, 70, 40), arm_r=(70, 60, 30), leg_l=(30, 60), leg_r=(0, 50))),
+                    (31, Pose(spin=-360, arm_l=(100, 60, 30), arm_r=(80, 70, 40), leg_l=(40, 50), leg_r=(-10, 60)))]),
+    "knockdown": (26, [(1, LYING.but(crouch=0.55, spin=-70, leg_l=(40, 30), leg_r=(55, 20))),
+                       (8, LYING.but(crouch=0.5, spin=-80, leg_l=(30, 20), leg_r=(40, 30))), (26, LYING)]),
+    "getup": (30, [(1, LYING), (10, Pose(crouch=0.5, spin=-35, lean=10, arm_l=(-20, 30, 20), arm_r=(-20, 30, 20), leg_l=(80, 110), leg_r=(70, 120))),
+                   (20, CROUCH.but(crouch=0.28, lean=25)), (30, STANCE)]),
+    # Attacks: hit poses on the hit frames.
+    "jab_1": (21, [(1, STANCE), (3, STANCE.but(lean=14, twist=18, arm_r=(92, 5, 0))), (5, STANCE.but(lean=14, twist=18, arm_r=(92, 5, 0))),
+                   (9, STANCE.but(lean=12, twist=5, arm_r=(70, 8, 70))), (21, STANCE)]),
+    "jab_2": (19, [(1, STANCE.but(lean=12, twist=5, arm_r=(70, 8, 70))), (4, STANCE.but(lean=16, twist=-30, arm_l=(92, 0, 0))),
+                   (6, STANCE.but(lean=16, twist=-30, arm_l=(92, 0, 0))), (8, STANCE.but(twist=-15, arm_l=(75, 8, 60))), (19, STANCE)]),
+    "ftilt": (29, [(1, STANCE), (6, STANCE.but(lean=-8, leg_r=(75, 105), twist=-5)),
+                   (9, STANCE.but(lean=-22, head=10, leg_r=(88, 5), arm_l=(40, 30, 60), arm_r=(-20, 30, 30))),
+                   (11, STANCE.but(lean=-22, head=10, leg_r=(88, 5), arm_l=(40, 30, 60), arm_r=(-20, 30, 30))),
+                   (20, STANCE.but(lean=-5, leg_r=(60, 90))), (29, STANCE)]),
+    "dash_attack": (39, [(1, Pose(lean=26, head=-15, leg_l=(30, 30), leg_r=(-30, 80), arm_l=(-20, 12, 85), arm_r=(30, 12, 90))),
+                         (7, Pose(lean=38, head=-25, twist=20, leg_l=(60, 40), leg_r=(-50, 30), arm_r=(95, 5, 10), arm_l=(-40, 20, 40))),
+                         (16, Pose(lean=36, head=-24, twist=20, leg_l=(55, 45), leg_r=(-45, 40), arm_r=(95, 5, 10), arm_l=(-40, 20, 40))),
+                         (30, CROUCH.but(lean=20)), (39, STANCE)]),
+    "fsmash": (64, [(1, STANCE), (10, STANCE.but(crouch=0.12, lean=-10, twist=-50, arm_r=(-55, 30, 95), arm_l=(85, 10, 80))),
+                    (17, STANCE.but(crouch=0.13, lean=-12, twist=-55, arm_r=(-60, 30, 100), arm_l=(88, 10, 80))),
+                    (18, STANCE.but(crouch=0.14, lean=34, twist=45, stance=(0.34, -0.16), head=-20, arm_r=(100, 0, 120), arm_l=(-35, 25, 50))),
+                    (21, STANCE.but(crouch=0.14, lean=36, twist=48, stance=(0.34, -0.16), head=-20, arm_r=(102, 0, 120), arm_l=(-35, 25, 50))),
+                    (45, STANCE.but(crouch=0.1, lean=18, twist=10, stance=(0.25, -0.13))), (64, STANCE)]),
+    "nair": (44, [(1, AIR), (7, Pose(lean=-5, leg_l=(80, 5), leg_r=(-55, 10), arm_l=(20, 50, 30), arm_r=(30, 50, 30))),
+                  (12, Pose(lean=-5, leg_l=(80, 5), leg_r=(-55, 10), arm_l=(20, 50, 30), arm_r=(30, 50, 30))),
+                  (16, TUCK.but(lean=10)), (20, Pose(lean=5, leg_l=(-50, 10), leg_r=(85, 5), arm_l=(30, 50, 30), arm_r=(20, 50, 30))),
+                  (29, Pose(lean=5, leg_l=(-50, 10), leg_r=(85, 5), arm_l=(30, 50, 30), arm_r=(20, 50, 30))), (44, AIR)]),
+    "fair": (39, [(1, AIR), (8, AIR.but(lean=-15, leg_r=(-25, 110), arm_l=(60, 30, 40), arm_r=(50, 30, 40))),
+                  (14, Pose(lean=12, head=-10, leg_r=(105, 140), leg_l=(-20, 40), arm_l=(-50, 30, 30), arm_r=(-45, 30, 30))),
+                  (16, Pose(lean=12, head=-10, leg_r=(105, 140), leg_l=(-20, 40), arm_l=(-50, 30, 30), arm_r=(-45, 30, 30))),
+                  (30, AIR.but(leg_r=(60, 100))), (39, AIR)]),
+    "grab": (30, [(1, STANCE), (7, STANCE.but(lean=24, twist=0, arm_l=(90, -12, 10), arm_r=(90, -12, 10), stance=(0.22, -0.14))),
+                  (8, STANCE.but(lean=24, twist=0, arm_l=(90, -12, 10), arm_r=(90, -12, 10), stance=(0.22, -0.14))),
+                  (18, STANCE.but(lean=10, arm_l=(75, -5, 70), arm_r=(75, -5, 70))), (30, STANCE)]),
+    "grab_hold": (61, [(1, STANCE.but(lean=12, twist=0, arm_l=(80, -10, 45), arm_r=(80, -10, 45))),
+                       (31, STANCE.but(crouch=0.08, lean=13, twist=0, arm_l=(81, -10, 47), arm_r=(81, -10, 47))), (61, LOOP)]),
+    "fthrow": (39, [(1, STANCE.but(lean=12, twist=0, arm_l=(80, -10, 45), arm_r=(80, -10, 45))),
+                    (10, STANCE.but(lean=-5, twist=-25, arm_l=(40, -5, 100), arm_r=(35, -5, 100))),
+                    (18, STANCE.but(lean=26, twist=15, stance=(0.28, -0.14), arm_l=(95, -8, 0), arm_r=(95, -8, 0))),
+                    (25, STANCE.but(lean=22, twist=12, stance=(0.28, -0.14), arm_l=(90, -8, 10), arm_r=(90, -8, 10))), (39, STANCE)]),
+}
+
+
+# --- Pose -> bone transforms --------------------------------------------------------
+
+def rot(x=0.0, y=0.0, z=0.0) -> Quaternion:
+    return Euler((math.radians(x), math.radians(y), math.radians(z)), "XYZ").to_quaternion()
+
+
+class Rig:
+    def __init__(self, arm):
+        self.arm = arm
+        self.rest = {b.name: b.matrix_local.copy() for b in arm.data.bones}
+        self.legs = {}
+        for side in ("L", "R"):
+            hip = self.rest["thigh." + side].translation
+            knee = self.rest["shin." + side].translation
+            ankle = self.rest["foot." + side].translation
+            self.legs[side] = dict(hip=hip.copy(), knee=knee.copy(), ankle=ankle.copy(),
+                                   l1=(knee - hip).length, l2=(ankle - knee).length,
+                                   a0=self.angle(hip, knee), b0=self.angle(knee, ankle))
+
+    @staticmethod
+    def angle(p, q):
+        """Forward angle (deg) of the segment p->q from straight down, in the XZ plane."""
+        d = q - p
+        return math.degrees(math.atan2(d.x, -d.z))
+
+    def local(self, bone, q_arm: Quaternion) -> Quaternion:
+        r = self.rest[bone].to_quaternion()
+        return r.inverted() @ q_arm @ r
+
+    def local_loc(self, bone, v: Vector) -> Vector:
+        return self.rest[bone].to_3x3().inverted() @ v
+
+    def solve(self, p: Pose):
+        """{bone: (location, quaternion)} for a pose, in pose-bone local space."""
+        out = {b: (Vector(), Quaternion()) for b in self.rest}
+        drop = Vector((p["hip_x"], 0.0, -p["crouch"]))
+        out["hips"] = (self.local_loc("hips", drop), self.local("hips", rot(y=p["spin"])))
+        out["spine"] = (Vector(), self.local("spine", rot(y=p["lean"] * 0.5, z=p["twist"] * 0.5)))
+        out["chest"] = (Vector(), self.local("chest", rot(y=p["lean"] * 0.5, z=p["twist"] * 0.5)))
+        out["head"] = (Vector(), self.local("head", rot(y=-p["lean"] * 0.5 + p["head"], z=-p["twist"] * 0.4)))
+        out["jetpack"] = (Vector(), self.local("jetpack", rot(y=p["jet"])))
+        for side in ("L", "R"):
+            s = 1 if side == "L" else -1
+            raise_, out_, elbow = p["arm_" + side.lower()]
+            # Rest already hangs 22 degrees out: subtract it so "out" is from the body.
+            q_up = rot(y=-raise_) @ rot(x=s * (out_ - 22))
+            out["upper_arm." + side] = (Vector(), self.local("upper_arm." + side, q_up))
+            out["forearm." + side] = (Vector(), self.local("forearm." + side, rot(y=-elbow)))
+            leg = p["leg_" + side.lower()]
+            if leg is None and abs(p["spin"]) % 360 < 1e-6:
+                t, k, f = self.leg_ik(side, drop, p["stance"][0 if side == "L" else 1])
+            else:
+                fwd, bend = leg if leg is not None else (0, 0)
+                t, k, f = -fwd, bend, 0.0
+            out["thigh." + side] = (Vector(), self.local("thigh." + side, rot(y=t)))
+            out["shin." + side] = (Vector(), self.local("shin." + side, rot(y=k)))
+            out["foot." + side] = (Vector(), self.local("foot." + side, rot(y=f)))
+        return out
+
+    def leg_ik(self, side, drop, foot_x):
+        """Rotations (deg about Y) keeping the ankle planted at rest + foot_x."""
+        g = self.legs[side]
+        hip = g["hip"] + drop
+        ankle = g["ankle"] + Vector((foot_x, 0, 0))
+        dx, dz = ankle.x - hip.x, ankle.z - hip.z
+        d = min(math.hypot(dx, dz), g["l1"] + g["l2"] - 1e-4)
+        phi = math.degrees(math.atan2(dx, -dz))
+        cos_a = (g["l1"] ** 2 + d ** 2 - g["l2"] ** 2) / (2 * g["l1"] * d)
+        alpha = math.degrees(math.acos(max(-1.0, min(1.0, cos_a))))
+        a = phi + alpha  # knee bends forward
+        knee_x = hip.x + g["l1"] * math.sin(math.radians(a))
+        knee_z = hip.z - g["l1"] * math.cos(math.radians(a))
+        b = math.degrees(math.atan2(ankle.x - knee_x, -(ankle.z - knee_z)))
+        da, db = a - g["a0"], b - g["b0"]
+        # rot(y=-angle) swings a hanging bone forward.
+        return -da, -(db - da), db
+
+
+# --- Keying -----------------------------------------------------------------------
+
+def action_fcurves(action):
+    if hasattr(action, "layers"):
+        for layer in action.layers:
+            for strip in layer.strips:
+                for bag in getattr(strip, "channelbags", []):
+                    yield from bag.fcurves
+        return
+    yield from action.fcurves
+
+
+def key_action(rig: Rig, name: str, length: int, keys: list):
+    arm = rig.arm
+    act = bpy.data.actions.get(name)
+    if act is None:
+        act = bpy.data.actions.new(name)
+        act.use_fake_user = True
+    for fc in list(action_fcurves(act)):
+        fc.keyframe_points.clear()
+    arm.animation_data.action = act
+    first = keys[0][1]
+    prev: dict = {}
+    for frame, pose in keys:
+        if pose is LOOP:
+            pose = first
+        for bone, (loc, q) in rig.solve(pose).items():
+            pb = arm.pose.bones[bone]
+            pb.rotation_mode = "QUATERNION"
+            if bone in prev and prev[bone].dot(q) < 0:
+                q = -q  # keep quaternion keys on the same hemisphere so spins interpolate
+            prev[bone] = q
+            pb.location = loc
+            pb.rotation_quaternion = q
+            pb.keyframe_insert("location", frame=frame)
+            pb.keyframe_insert("rotation_quaternion", frame=frame)
+    act.use_frame_range = True
+    act.frame_start, act.frame_end = 1, length
+
+
+def render_sheet(out_dir, arm, picks):
+    """Side-view renders (the game camera's view) of chosen action frames."""
+    os.makedirs(out_dir, exist_ok=True)
+    sc = bpy.context.scene
+    sc.render.engine = "BLENDER_WORKBENCH"
+    sh = sc.display.shading
+    sh.light, sh.color_type = "STUDIO", "MATERIAL"
+    sh.show_object_outline, sh.object_outline_color = True, (0, 0, 0)
+    sc.render.resolution_x, sc.render.resolution_y = 300, 330
+    arm.hide_render = True
+    cam_data = bpy.data.cameras.new("SheetCam")
+    cam_data.type, cam_data.ortho_scale = "ORTHO", 2.3
+    cam = bpy.data.objects.new("SheetCam", cam_data)
+    sc.collection.objects.link(cam)
+    sc.camera = cam
+    cam.location = Vector((0.15, -4, 0.85))
+    cam.rotation_euler = (math.radians(90), 0, 0)
+    for name, frame in picks:
+        arm.animation_data.action = bpy.data.actions[name]
+        sc.frame_set(frame)
+        sc.render.filepath = os.path.join(out_dir, "%s_%02d.png" % (name, frame))
+        bpy.ops.render.render(write_still=True)
+    bpy.data.objects.remove(cam, do_unlink=True)
+    arm.hide_render = False
+
+
+def main():
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
+    if arm.animation_data is None:
+        arm.animation_data_create()
+    rig = Rig(arm)
+    for name, (length, keys) in ACTIONS.items():
+        key_action(rig, name, length, keys)
+    arm.animation_data.action = bpy.data.actions.get("idle")
+    print("Posed %d actions." % len(ACTIONS))
+    if "--preview" in argv:
+        picks = [(n, f) for n, (_, keys) in ACTIONS.items() for f, p in keys if p is not LOOP]
+        render_sheet(os.path.abspath(argv[argv.index("--preview") + 1]), arm, picks)
+    if "--save" in argv:
+        bpy.ops.wm.save_mainfile()
+        print("Saved", bpy.data.filepath)
+
+
+main()
