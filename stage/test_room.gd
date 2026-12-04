@@ -6,6 +6,11 @@ extends Node3D
 ## hitbox view (F4, on by default), reset (R), the percent HUD, the frame data
 ## readout and the combo counter.
 ##
+## Traps (Phase 3): a vent fan, an electrified fence and a trash compactor on
+## the left half of the main floor, and a kill volume in the pit by the
+## pillar. Grab an enemy next to a trap and press grab again to throw it in.
+## R re-arms every trap.
+##
 ## Crowd mode (F7): spawns a wave of enemies (three grunt types and an elite)
 ## that fight the player, with an AttackDirector handing out attack tokens.
 ## F7 again clears them. KO'd enemies are removed. Enemy AI randomness comes
@@ -126,7 +131,8 @@ func _physics_process(_delta: float) -> void:
 		_status = "replay done"
 
 
-## R: everyone back to their spawn at 0%, KO counts and combos cleared.
+## R: everyone back to their spawn at 0%, KO counts and combos cleared,
+## traps re-armed.
 func _apply_reset_request() -> void:
 	if not _want_reset:
 		return
@@ -139,9 +145,25 @@ func _apply_reset_request() -> void:
 	for e in enemies:
 		e.respawn(e.spawn_point)
 	director.clear()
+	_rearm_traps()
 	for c: ComboCounter in combos.values():
 		c.reset()
 	last_hit_info = {}
+
+
+func _rearm_traps() -> void:
+	for t in traps():
+		t.rearm()
+
+
+## The room's traps (any order; the CombatWorld sorts them for gameplay).
+func traps() -> Array[Trap]:
+	var out: Array[Trap] = []
+	for n in get_tree().get_nodes_in_group(&"traps"):
+		var t := n as Trap
+		if t != null and is_ancestor_of(t):
+			out.append(t)
+	return out
 
 
 # --- Training readout (display only) -------------------------------------------------------
@@ -164,8 +186,8 @@ func _on_hit_landed(attacker: Fighter, target: Fighter, _hitbox: HitboxData, shi
 	if not shielded:
 		combo_of(target).record(rec.get("combo", false), dmg)
 	var m := attacker.current_move
-	if attacker != fighter or m == null:
-		return
+	if attacker != fighter or m == null or rec.get("env", false):
+		return  # body hits and traps aren't the move's frame data
 	var is_throw := m.throw_hit != null
 	if not shielded and not rec.has("kb"):
 		return  # pummel: the target stays held, no stun to compare
@@ -346,6 +368,7 @@ func _apply_recording_requests() -> void:
 			# Respawn in place so the replay starts from the same state.
 			var at := fighter.global_position
 			fighter.respawn(at)
+			_rearm_traps()  # recordings and replays start with every trap armed
 			recorder.begin(at, fighter.facing, _snapshot_others())
 			_status = "recording..."
 	if _want_replay:
@@ -359,6 +382,7 @@ func _apply_recording_requests() -> void:
 		fighter.respawn(_replay.start_position())
 		fighter.facing = _replay.start_facing()
 		_restore_others(_replay.start_others())
+		_rearm_traps()
 		fighter.input = _replay
 		_status = "replaying %d frames" % _replay.frames.size()
 
@@ -466,6 +490,11 @@ func _overlay_text() -> String:
 		lines.append("dummy mode: %s (F5)   dummy shield %.1f%s" % [mode, dummy.shield_health, held])
 		lines.append("last hit: " + _hit_text(dummy.last_hit))
 	lines.append_array(_frame_data_lines())
+	var trap_states := PackedStringArray()
+	for t in traps():
+		trap_states.append("%s %s" % [t.name, t.state])
+	if not trap_states.is_empty():
+		lines.append("traps: " + "   ".join(trap_states))
 	lines.append("")
 	lines.append("Move WASD/arrows  Jump Space  Airdodge/shield Shift  Walk hold Ctrl")
 	lines.append("In shield: down = spot dodge, tap left/right = roll, Space = jump out")
@@ -475,7 +504,8 @@ func _overlay_text() -> String:
 	lines.append("    in the air: J + direction = aerials. C-stick (right stick / T F G H / numpad 8 4 2 6) = smash or aerial")
 	lines.append("Special K / X: neutral = wind-up punch (back early to turn it), up = flame dash recovery (aim with the stick)")
 	lines.append("    side = lunging uppercut (air: downward strike, then helpless), down = sliding flame kick (air: diving kick)")
-	lines.append("Grab L / RB, or attack while shielding. Holding: attack = pummel, stick = throw, grab = hold action")
+	lines.append("Grab L / RB, or attack while shielding. Holding: attack = pummel, stick = throw, grab again next to a trap = trap kill")
+	lines.append("    traps (left half): vent fan, electric fence, trash compactor; lamp white = in range; one use each, R re-arms")
 	lines.append("Got hit: hold the stick on the last hitlag frame to DI. Tumbling: shield just before landing = tech")
 	lines.append("Lying: up = stand, left/right = roll, attack = getup attack   F5 dummy mode   F6 dummy +%.0f%%" % DUMMY_PERCENT_STEP)
 	lines.append("P pause   . step frame   R reset (clears %%, KOs, combos)   F1 hide   F2 record/stop   F3 replay   F4 hitboxes %s"

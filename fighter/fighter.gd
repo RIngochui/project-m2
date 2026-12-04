@@ -18,7 +18,13 @@ extends CharacterBody3D
 ## hitstun. Launch velocity (`launch_vel`) is kept apart from the fighter's
 ## own velocity (`vel`, gravity and drift), as in Melee.
 ##
-## KO: the CombatWorld calls start_ko() when the fighter crosses a blast line.
+## Launched hard (CombatRules.body_hit_min_kb), the fighter is a projectile
+## for that launch: the CombatWorld body-hits whoever it flies into (see
+## is_body_projectile). A tumbling launch into a wall bounces (Melee) or, fast
+## enough, splats (`wall_splat` state: a KO or a drop into a knockdown).
+##
+## KO: the CombatWorld calls start_ko() when the fighter crosses a blast line
+## (or a KillVolume, a splat KO via ko_request, or a trap).
 ## The fighter then sits in the `ko` state (hidden, untouchable, not moving)
 ## for rules.respawn_delay frames and respawns at spawn_point with 0% and
 ## rules.respawn_invincible_frames of invincibility.
@@ -27,8 +33,9 @@ signal state_changed(from: StringName, to: StringName)
 signal landed(kind: StringName)
 ## This fighter caught `target` in a grab.
 signal grab_started(target: Fighter)
-## Grab pressed again while holding `target`. Hook for Phase 3 traps (spikes,
-## fans, crushers): a room listens and turns it into a one-use instant KO.
+## Grab pressed again while holding `target`. Also sets trap_requested: the
+## CombatWorld turns it into a trap finisher when the held fighter is in an
+## armed Trap's range (see traps/trap.gd). For effects and debug.
 signal hold_action(target: Fighter)
 ## A move started (any way: input, follow-up, landing, test). For the training
 ## room's frame data readout; gameplay never listens to it.
@@ -36,6 +43,9 @@ signal move_started(move: MoveData)
 ## Bounced off a surface while tumbling (&"ground", &"wall" or &"ceiling").
 ## For effects; gameplay never listens to it.
 signal bounced(surface: StringName)
+## Splatted against a wall (see _wall_splat); `ko` = the splat will KO.
+## For effects; gameplay never listens to it.
+signal wall_splatted(ko: bool)
 
 const UNIT := 0.1  # meters per Melee unit
 const GROUND_STICK := -1.0  # m/s pushed into the floor so the fighter notices walking off edges
@@ -51,9 +61,11 @@ const LEDGE_STATES := [&"ledge_hang", &"ledge_getup", &"ledge_roll"]
 const HELD_STATES := [&"grabbed"]
 ## Blast-zone KO: waiting to respawn. Not moving, hidden, untouchable.
 const KO_STATES := [&"ko"]
+## Stuck in place (a wall splat): no movement, but hittable.
+const PINNED_STATES := [&"wall_splat"]
 ## Damage states. Above the top blast line only these are KO'd (Melee), and
 ## hits on a fighter still stunned in them count as a combo.
-const DAMAGE_STATES := [&"hitstun", &"tumble", &"hitstun_ground"]
+const DAMAGE_STATES := [&"hitstun", &"tumble", &"hitstun_ground", &"wall_splat"]
 ## States a grab can't catch (Melee: no grabbing knocked-down fighters).
 const UNGRABBABLE_STATES := [&"knockdown", &"lying", &"grab_release", &"grabbed"]
 const EDGE_PROBE := 0.3  # meters above and below the feet that _floor_at() looks for ground
@@ -116,8 +128,8 @@ var rules: CombatRules
 ## and the ones dropped (hitlag, idle continuable time). See _track_toggles.
 var jab_toggles := 0
 var jab_toggles_dropped := 0
-## Grabs. The fighter this one holds, and the one holding it. Phase 3 traps
-## read grabbed_target (see hold_action).
+## Grabs. The fighter this one holds, and the one holding it. Traps read
+## grabbed_target (see trap_requested).
 var grabbed_target: Fighter = null
 var grabbed_by: Fighter = null
 ## Held fighter: frames left before breaking free (mashing takes some off).
@@ -134,6 +146,20 @@ var spawn_point := Vector3.ZERO
 ## Respawn invincibility frames left: hits and grabs pass through (like
 ## intangibility, kept apart so move intangibility can't cut it short).
 var invincible_frames := 0
+## Launched as a projectile (CombatRules.body_hit_min_kb): fighter_id of the
+## fighter that launched it (it gets the credit and is never hit), or -1.
+## Cleared by the next hit, a KO or a respawn. See is_body_projectile.
+var body_launcher_id := -1
+## Fighters this launch has already body-hit (one hit per victim per launch).
+var body_hit_ids: Array[int] = []
+## Set when this fighter must be KO'd away from a blast line (a wall splat
+## KO): the side for the KO effect (&"left", &"right", ...). The CombatWorld
+## performs the KO after the fighters tick. Empty = none.
+var ko_request: StringName = &""
+## Grab pressed while holding this tick (the trap finisher request). The
+## CombatWorld reads it after the fighters tick: a held fighter in an armed
+## trap's range gets thrown in. Cleared every tick.
+var trap_requested := false
 
 var _ledge_cooldowns := {}
 var _jumpsquat_dodge := false
@@ -167,6 +193,10 @@ var _shield_stun_left := 0
 var _dizzy_frames := 0
 ## Direction of a tech roll or getup roll (-1 / 1).
 var _roll_side := 1
+## Wall splat: x of the wall normal (pointing away from the wall) and
+## whether this splat ends in a KO.
+var _splat_normal := 1
+var _splat_ko := false
 ## Throw speed factor: victim weight / 100 for weight-dependent throws, else 1.
 var _throw_scale := 1.0
 ## Smash charge: frames charged in the current move, and the buttons whose
@@ -242,9 +272,10 @@ func tick() -> void:
 			_ledge_cooldowns.erase(l)
 	_regen_shield()
 
+	trap_requested = false
 	call(&"_tick_" + state)
 
-	if state in LEDGE_STATES or state in HELD_STATES or state in KO_STATES:
+	if state in LEDGE_STATES or state in HELD_STATES or state in KO_STATES or state in PINNED_STATES:
 		velocity = Vector3.ZERO
 	else:
 		_move()
@@ -359,6 +390,8 @@ func start_ko() -> void:
 	on_platform = null
 	intangible_frames = 0
 	invincible_frames = 0
+	_clear_body_launch()
+	ko_request = &""
 	kos += 1
 	change_state(&"ko")
 	_update_visual()
@@ -592,6 +625,7 @@ func start_hitlag(frames: int) -> void:
 func take_hit(kb: float, angle: float, dir_x: int, hitlag: int, damage := 0.0) -> void:
 	var grounded := is_grounded() and not (state in LEDGE_STATES)
 	_air_moves_used.clear()
+	_clear_body_launch()  # a new hit is a new launch (CombatWorld may start one)
 	if grabbed_target != null and grabbed_target.grabbed_by == self:
 		grabbed_target.release_from_grab(float(facing) * stats.grab_release_speed)
 	_break_grab_links()
@@ -643,6 +677,38 @@ func _launch() -> void:
 		launch_vel.y = 0.0
 	last_hit["launch_angle"] = angle
 	last_hit["di"] = angle - p.angle
+
+
+## Hook for combat: this fighter was launched hard enough to become a
+## projectile (CombatRules.body_hit_min_kb). `launcher_id` gets the credit for
+## its body hits and is never hit by it; `skip` are ids it must not hit either
+## (whoever it was knocked off of).
+func start_body_launch(launcher_id: int, skip: Array[int] = []) -> void:
+	body_launcher_id = launcher_id
+	body_hit_ids = skip.duplicate()
+
+
+func _clear_body_launch() -> void:
+	body_launcher_id = -1
+	body_hit_ids.clear()
+
+
+## True while this fighter's body hits what it flies into: launched hard
+## enough, still in that launch's hitstun or tumble, not frozen, and moving at
+## least rules.body_hit_min_speed.
+func is_body_projectile() -> bool:
+	return body_launcher_id >= 0 and hitlag_frames == 0 and (state == &"tumble" or state == &"hitstun") 		and launch_vel.length() >= rules.body_hit_min_speed
+
+
+## Hook for combat: this fighter's body hit `target_id`; it slows down to
+## rules.body_hit_keep of its launch (reflecting the horizontal part off a
+## shield) and freezes in hitlag.
+func on_body_hit(target_id: int, hitlag: int, shielded: bool) -> void:
+	body_hit_ids.append(target_id)
+	launch_vel *= rules.body_hit_keep
+	if shielded:
+		launch_vel.x = -launch_vel.x
+	start_hitlag(hitlag)
 
 
 func _decay_launch() -> void:
@@ -702,6 +768,9 @@ func respawn(at: Vector3) -> void:
 	_air_moves_used.clear()
 	_move_connected = false
 	_stunned = false
+	_clear_body_launch()
+	ko_request = &""
+	trap_requested = false
 	change_state(&"airborne")
 
 
@@ -730,12 +799,16 @@ func _move() -> void:
 			return
 
 	# Walls and ceilings stop our stored velocity too. A tumbling launch into
-	# them bounces off instead (Melee; wall splats come in Phase 3).
+	# them bounces off instead (Melee), or splats on a wall when it's fast
+	# enough (rules.wall_splat_min_speed).
 	if is_on_wall():
 		var n := get_wall_normal()
 		if n.x * vel.x < 0.0:
 			vel.x = 0.0
 		if n.x * launch_vel.x < 0.0:
+			if state == &"tumble" and absf(launch_vel.x) >= rules.wall_splat_min_speed:
+				_wall_splat(int(signf(n.x)), absf(launch_vel.x))
+				return
 			if _can_bounce(absf(launch_vel.x)):
 				launch_vel = Vector2(-launch_vel.x, launch_vel.y) * rules.surface_bounce_mult
 				bounced.emit(&"wall")
@@ -1755,6 +1828,54 @@ func _surface_tech(s: StringName) -> void:
 	change_state(s)
 
 
+## Wall splat: a tumbling launch hit the wall at `speed` units/frame (at least
+## rules.wall_splat_min_speed). The fighter sticks to the wall, takes bonus
+## damage (speed * rules.wall_splat_damage_per_speed, capped) and freezes in
+## that damage's hitlag. Decided now, applied when the splat ends: a KO if the
+## percent after the bonus reaches stats.wall_splat_ko_percent, or the speed
+## reaches stats.wall_splat_ko_speed (when set); otherwise a drop into tumble
+## and a knockdown. `normal_x` points away from the wall.
+func _wall_splat(normal_x: int, speed: float) -> void:
+	var dmg := minf(speed * rules.wall_splat_damage_per_speed, rules.wall_splat_damage_max)
+	percent = minf(percent + dmg, rules.max_percent)
+	_splat_normal = normal_x
+	_splat_ko = percent >= stats.wall_splat_ko_percent 		or (stats.wall_splat_ko_speed > 0.0 and speed >= stats.wall_splat_ko_speed)
+	launch_vel = Vector2.ZERO
+	vel = Vector2.ZERO
+	velocity = Vector3.ZERO
+	hitstun_left = 0
+	fastfalling = false
+	facing = normal_x  # back to the wall
+	last_hit["splat_damage"] = dmg
+	last_hit["splat_speed"] = speed
+	change_state(&"wall_splat")
+	start_hitlag(Knockback.hitlag(rules, dmg))
+	wall_splatted.emit(_splat_ko)
+
+
+## Stuck to the wall for rules.wall_splat_frames (hittable). Then a KO
+## (ko_request, carried out by the CombatWorld with the KO effect at the
+## wall), or a drop: tumble with rules.wall_splat_drop_stun hitstun, pushed
+## slightly off the wall, landing in a knockdown unless it techs.
+func _tick_wall_splat() -> void:
+	vel = Vector2.ZERO
+	launch_vel = Vector2.ZERO
+	if state_frame < rules.wall_splat_frames:
+		return
+	if _splat_ko:
+		ko_request = &"left" if _splat_normal > 0 else &"right"
+		return
+	hitstun_left = rules.wall_splat_drop_stun
+	_stunned = true
+	vel = Vector2(_splat_normal * rules.wall_splat_drop_push, 0.0)
+	change_state(&"tumble")
+
+
+## True if the wall splat in progress ends in a KO (for AI and debug).
+func splat_will_ko() -> bool:
+	return state == &"wall_splat" and _splat_ko
+
+
 func _tick_wall_tech() -> void:
 	vel = Vector2.ZERO
 	_intangible_window(1, stats.wall_tech_intangible_end)
@@ -1794,7 +1915,8 @@ func _holding() -> bool:
 	return grabbed_target != null and grabbed_target.grabbed_by == self
 
 
-## Holding: attack = pummel, stick = throw that way, grab again = hold_action.
+## Holding: attack = pummel, stick = throw that way, grab again = hold_action
+## (a trap finisher if a trap is in range).
 func _tick_grab_hold() -> void:
 	_apply_traction()
 	if not _holding():
@@ -1803,6 +1925,7 @@ func _tick_grab_hold() -> void:
 		return
 	if _buffered(InputSource.Btn.GRAB, 1):
 		input.consume(InputSource.Btn.GRAB)
+		trap_requested = true  # the CombatWorld turns it into a trap finisher if a trap is in range
 		hold_action.emit(grabbed_target)
 	var pm := moveset.get_move(&"pummel") if moveset != null else null
 	if pm != null and _buffered(InputSource.Btn.ATTACK, stats.input_buffer):
@@ -1814,6 +1937,15 @@ func _tick_grab_hold() -> void:
 	if m != null:
 		_throw_scale = grabbed_target.stats.weight / 100.0 if m.weight_scaled_speed else 1.0
 		start_move(m, &"throw")
+
+
+## Hook for traps: plays `move` (a trap finisher) as a throw toward `dir`
+## (-1 / 1). The held fighter stays held until the move's release frame; the
+## CombatWorld then hands it to the trap instead of a throw launch.
+func start_trap_throw(move: MoveData, dir: int) -> void:
+	facing = dir
+	_throw_scale = 1.0
+	start_move(move, &"throw")
 
 
 func _throw_slot() -> StringName:
@@ -2134,6 +2266,7 @@ const STATE_COLORS := {
 	&"throw": Color(0.95, 0.8, 0.4),
 	&"grabbed": Color(0.8, 0.5, 0.2),
 	&"grab_release": Color(0.7, 0.7, 0.5),
+	&"wall_splat": Color(1.0, 0.45, 0.1),
 }
 const HITLAG_COLOR := Color(1.0, 1.0, 1.0)
 const SHIELD_FULL_COLOR := Color(0.35, 0.75, 1.0, 0.35)

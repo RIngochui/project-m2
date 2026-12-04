@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="MoveData" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://combat/hitbox_data.gd" id="1_hit"]
+[ext_resource type="Script" path="res://combat/move_data.gd" id="2_move"]
+
+[sub_resource type="Resource" id="Fallback"]
+script = ExtResource("1_hit")
+start = 0
+end = 0
+offset = Vector2(0, 0)
+radius = 1.0
+damage = 6.0
+angle = 45
+base_knockback = 60.0
+knockback_growth = 50.0
+fixed_knockback = 0.0
+shield_damage = 0.0
+group = 0
+priority = 0
+
+[resource]
+script = ExtResource("2_move")
+id = &"trap_throw"
+total_frames = 26
+intangible_start = 1
+intangible_end = 12
+throw_release_frame = 10
+throw_hit = SubResource("Fallback")

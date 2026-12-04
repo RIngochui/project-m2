@@ -51,6 +51,17 @@ in the commit message.
   press grab again; Sleeping Dogs-style).
 - Grabs, pummel and four throws are core (they feed traps).
 - Launched enemies damage and knock back other enemies.
+- **Body hits (built):** a fighter launched at tumble knockback (80+) is a
+  projectile: its body hits anyone it touches (same team included, never its
+  launcher), each victim once per launch, credit to the launcher.
+- **Wall splats (built):** a tumbling launch into a wall at 3.5+ units/frame
+  splats (30 frames stuck, bonus damage) instead of bouncing; KO if percent
+  after the bonus reaches `FighterStats.wall_splat_ko_percent` (grunts 35,
+  elite 110, brawler 150) or speed reaches `wall_splat_ko_speed`. Wall tech
+  still beats it. `KillVolume` nodes KO on entry (pits).
+- **Traps (built):** holding an enemy in a trap's range, grab again plays a
+  shared finisher throw into the trap: one-use KO at any percent. Armed traps
+  also KO tumbling enemies that fly in. Traps kill enemies only.
 - Juice: hitstop scaled by knockback, KO flash at the blast line, short slow-mo
   on the last enemy of a fight.
 

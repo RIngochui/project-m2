@@ -89,10 +89,10 @@ To do:
 - [x] Enemies as fighters driven by an AI input source
 - [x] Attack tokens: only 2–3 enemies attack at once; the rest space and wait
 - [x] 2–3 light grunt types (KO around 30–60%) and 1 heavier elite
-- [ ] Launched enemies hit and launch other enemies
-- [ ] Wall splats at high knockback; out-of-bounds KOs
-- [ ] Trap framework: grab an enemy near a trap, press grab again for a one-use KO
-- [ ] 3 traps: electrified fence, vent fan, trash compactor
+- [x] Launched enemies hit and launch other enemies
+- [x] Wall splats at high knockback; out-of-bounds KOs
+- [x] Trap framework: grab an enemy near a trap, press grab again for a one-use KO
+- [x] 3 traps: electrified fence, vent fan, trash compactor
 - [ ] Juice: screen shake, KO flash, slow motion on the last enemy
 - [ ] Camera follows you and zooms to fit nearby enemies; camera bounds become blast lines
 - [x] Blender pipeline: animation naming, export settings, playback synced to the fighter's frame count

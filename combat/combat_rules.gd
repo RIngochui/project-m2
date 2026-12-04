@@ -151,3 +151,52 @@ extends Resource
 ## the whole launch multiplied by this. Melee: 20% off the total (SmashWiki:
 ## Knockback). Phase 3 wall splats take over above their own threshold.
 @export var surface_bounce_mult := 0.8
+
+@export_group("Body hits (launched fighters)")
+## A hit with at least this much knockback turns its target into a projectile
+## for the rest of that launch: its body hits the fighters it flies into (same
+## team included), crediting the fighter that launched it. Default = Melee's
+## tumble threshold (80), so tumbling launches hit and weaker ones don't.
+## Invented (no Melee equivalent).
+@export var body_hit_min_kb := 80.0
+## The launched body only hits while its launch speed is at least this
+## (units/frame); once the launch decays below it, it's harmless. Invented.
+@export var body_hit_min_speed := 1.5
+## Body hit damage = launch speed * this, clamped to body_hit_damage_min..max.
+## Invented: a launch at 5 units/frame (a grunt fsmashed near its KO percent)
+## deals 10%.
+@export var body_hit_damage_per_speed := 2.0
+@export var body_hit_damage_min := 3.0
+@export var body_hit_damage_max := 15.0
+## Body hit knockback: the Melee formula with the damage above, this growth,
+## and base knockback = launch speed * body_hit_base_per_speed. Invented: a
+## body at 3.5 units/frame or more tumbles a fresh grunt (so launches chain);
+## at 2.4 (the slowest tumbling launch) it doesn't.
+@export var body_hit_growth := 70.0
+@export var body_hit_base_per_speed := 20.0
+## Launch angle of a body hit (Melee degrees), sent along the body's
+## horizontal travel. Invented.
+@export_range(0, 360) var body_hit_angle := 40
+## The launched body keeps this fraction of its launch velocity after a body
+## hit (it slows down as it plows through). Bouncing off a shield also
+## reflects its horizontal part. Invented.
+@export var body_hit_keep := 0.7
+
+@export_group("Wall splat")
+## A tumbling fighter hitting a wall at least this fast (units/frame, the part
+## of the launch pointing into the wall) splats instead of bouncing. Below it
+## the Melee bounce (surface_bounce_mult) applies. Invented: well above a
+## 100-knockback launch (3.0 units/frame) so ordinary bounces stay Melee.
+@export var wall_splat_min_speed := 3.5
+## Frames a splatted fighter sticks to the wall before the KO or the drop.
+## Invented.
+@export var wall_splat_frames := 30
+## Bonus damage on a splat = wall speed * this, up to wall_splat_damage_max.
+## Invented: a 4 units/frame splat deals 6%.
+@export var wall_splat_damage_per_speed := 1.5
+@export var wall_splat_damage_max := 15.0
+## A splat that doesn't KO drops off the wall in tumble with this much
+## hitstun (then lands in a knockdown unless it techs). Invented.
+@export var wall_splat_drop_stun := 20
+## Horizontal push off the wall when the splat ends (units/frame). Invented.
+@export var wall_splat_drop_push := 0.4

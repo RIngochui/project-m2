@@ -32,7 +32,7 @@ const SHIELD := &"shield"
 const GROUND_ACTION_STATES := [&"idle", &"walk", &"dash", &"run", &"run_brake"]
 ## States that end whatever the AI was doing: the token goes back.
 const INTERRUPTED_STATES := [&"hitstun", &"tumble", &"hitstun_ground", &"grabbed", &"knockdown", &"lying",
-		&"shield_break", &"dizzy", &"grab_release", &"ledge_hang"]
+		&"shield_break", &"dizzy", &"grab_release", &"ledge_hang", &"wall_splat"]
 ## States a ground move (not a dash attack) can be pressed from.
 const STANDING_STATES := [&"idle", &"walk", &"run_brake"]
 ## Stick values the AI uses.
@@ -701,7 +701,7 @@ func _damaged_state() -> bool:
 			_ledge_tick()
 			return true
 		&"ledge_getup", &"ledge_roll", &"getup", &"getup_roll", &"tech_in_place", &"tech_roll", \
-				&"grab_release", &"dizzy", &"shield_break", &"wall_tech", &"ceiling_tech":
+				&"grab_release", &"dizzy", &"shield_break", &"wall_tech", &"ceiling_tech", &"wall_splat":
 			return true
 	_tech_fall_rolled = false
 	_ledge_wait = -1

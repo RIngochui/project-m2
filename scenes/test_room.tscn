@@ -1,4 +1,4 @@
-[gd_scene load_steps=20 format=3]
+[gd_scene load_steps=24 format=3]
 
 [ext_resource type="Script" path="res://stage/test_room.gd" id="1_room"]
 [ext_resource type="PackedScene" path="res://fighter/fighter.tscn" id="2_fighter"]
@@ -7,6 +7,10 @@
 [ext_resource type="Script" path="res://combat/combat_world.gd" id="5_combat"]
 [ext_resource type="Script" path="res://combat/hitbox_view.gd" id="6_hitview"]
 [ext_resource type="Script" path="res://combat/blast_zones.gd" id="7_blast"]
+[ext_resource type="Script" path="res://combat/kill_volume.gd" id="8_kill"]
+[ext_resource type="Script" path="res://traps/electric_fence.gd" id="9_fence"]
+[ext_resource type="Script" path="res://traps/vent_fan.gd" id="10_fan"]
+[ext_resource type="Script" path="res://traps/trash_compactor.gd" id="11_compactor"]
 
 [sub_resource type="Resource" id="Blast"]
 script = ExtResource("7_blast")
@@ -160,6 +164,26 @@ mesh = SubResource("Mesh_blast_side")
 [node name="BlastRight" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 28, 2, 0)
 mesh = SubResource("Mesh_blast_side")
+
+[node name="PitKillVolume" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11, -11, 0)
+script = ExtResource("8_kill")
+size = Vector2(6, 4)
+
+[node name="VentFan" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.5, 0, 0)
+script = ExtResource("10_fan")
+trap_id = 1
+
+[node name="ElectricFence" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.7, 0, 0)
+script = ExtResource("9_fence")
+trap_id = 2
+
+[node name="TrashCompactor" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.9, 0, 0)
+script = ExtResource("11_compactor")
+trap_id = 3
 
 [node name="Fighter" parent="." instance=ExtResource("2_fighter")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)

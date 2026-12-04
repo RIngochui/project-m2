@@ -30,4 +30,6 @@ full_hop = 2.3
 short_hop = 1.5
 double_jump = 2.1
 weight = 25.0
+wall_splat_ko_percent = 35.0
+wall_splat_ko_speed = 7.0
 hurtboxes = Array[ExtResource("2_hurt")]([SubResource("Hurt_body"), SubResource("Hurt_head")])

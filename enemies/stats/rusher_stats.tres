@@ -32,4 +32,6 @@ double_jump = 2.1
 weight = 25.0
 dash_accel = 0.15
 run_accel = 0.15
+wall_splat_ko_percent = 35.0
+wall_splat_ko_speed = 7.0
 hurtboxes = Array[ExtResource("2_hurt")]([SubResource("Hurt_body"), SubResource("Hurt_head")])

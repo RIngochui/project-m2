@@ -67,12 +67,14 @@ scenes/     Playable scenes (test_room.tscn)
 tests/      Headless scripted tests
 tools/      Scripts (test runner; Blender export scripts later)
 assets/     blender/ (source .blend), models/ (exported .glb)
-combat/     Move data, hit detection (CombatWorld), hitbox view, moves/
+combat/     Move data, hit detection (CombatWorld), hitbox view, KillVolume, moves/
+enemies/    EnemyInput (AI), archetypes, AttackDirector (tokens), enemy stats
+traps/      Trap base, electrified fence, vent fan, trash compactor, trap finisher
 docs/       DESIGN.md, PHASES.md, STYLE.md (art bible),
             ANIMATIONS.md (animation checklist from the move data)
 ```
 
-Planned folders as phases start: `enemies/`, `run/`, `story/`, `ui/`.
+Planned folders as phases start: `run/`, `story/`, `ui/`.
 
 ## Current phase
 

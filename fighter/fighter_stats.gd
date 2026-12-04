@@ -177,6 +177,16 @@ extends Resource
 ## Captain Falcon is 104 (the design reference). Melee weights run from about 55 to 117.
 @export var weight := 104.0
 
+@export_group("Wall splat")
+## A wall splat (CombatRules.wall_splat_min_speed) is a KO when this
+## fighter's percent, after the splat's bonus damage, is at least this.
+## Otherwise it drops off the wall into a knockdown. Light grunts die to walls
+## early; the brawler and elites only at very high percent. Invented.
+@export var wall_splat_ko_percent := 150.0
+## A splat at least this fast (units/frame into the wall) is a KO at any
+## percent. 0 = never by speed alone. Invented.
+@export var wall_splat_ko_speed := 0.0
+
 @export_group("Tech and getups")
 ## Stick x past this when a tech lands = tech roll that way; also picks a getup roll.
 @export var tech_roll_stick := 0.5

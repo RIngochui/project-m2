@@ -6,15 +6,27 @@ extends Node
 ## PHYSICS_PRIORITY (-100), so it runs before anything else in the room.
 ##   1. Tick every fighter, sorted by fighter_id (fighters it drives skip their
 ##      own _physics_process).
-##   2. Resolve holds: throws on their release frame, releases when a held
-##      fighter's timer ran out. Then place held fighters in front of their grabber.
+##   2. Resolve holds: trap finisher requests (grab pressed while holding a
+##      fighter in an armed Trap's range starts the trap's finisher throw),
+##      throws on their release frame (a finisher hands the held fighter to
+##      its trap), releases when a held fighter's timer ran out. Then place
+##      held fighters in front of their grabber.
 ##   3. Read every fighter's active hitboxes, grab boxes, hurtboxes and shield
 ##      bubbles (plain 2D shapes, no physics callbacks), collect all hits and
 ##      catches from that one snapshot, and apply them sorted by
 ##      (attacker id, target id).
-##   4. Blast zones: any fighter past a blast line (BlastZones; the top one
-##      only in hitstun or tumble) is KO'd. It counts its respawn delay in its
-##      own `ko` state and comes back at its spawn_point, invincible.
+##   4. Body hits: a fighter launched hard enough (CombatRules.body_hit_min_kb)
+##      is a projectile for that launch. Its hurtboxes against everyone
+##      else's, from one snapshot, sorted by (body id, target id). Same team
+##      is fair game; the fighter who launched it (and its team) is not.
+##      The launcher gets the credit (hit_landed, last_hit.attacker).
+##   5. Traps (Trap nodes in the room, sorted by trap_id): count their active
+##      frames, hold or KO their victims, and fire on tumbling fighters that
+##      fly into an armed one.
+##   6. KOs: a fighter that asked for one (a wall splat KO), crossed a blast
+##      line (BlastZones; the top one only in hitstun or tumble) or entered a
+##      KillVolume is KO'd. It counts its respawn delay in its own `ko` state
+##      and comes back at its spawn_point, invincible.
 ## Nothing depends on node order or frame rate. The room's own
 ## _physics_process runs after this, at priority 0.
 ##
@@ -36,9 +48,10 @@ extends Node
 
 ## Emitted for every hit and throw, in resolution order. `shielded` = it hit a shield.
 signal hit_landed(attacker: Fighter, target: Fighter, hitbox: HitboxData, shielded: bool)
-## Emitted when a fighter crosses a blast line. `exit_point` is its position
-## clamped onto the blast rectangle (where the KO effect goes); `side` is
-## &"left", &"right", &"bottom" or &"top".
+## Emitted for every KO: a blast line, a kill volume, a wall splat or a trap.
+## `exit_point` is where the KO effect goes (on the blast rectangle, in the
+## kill volume, at the wall or the trap); `side` is &"left", &"right",
+## &"bottom" or &"top", the way the effect reads.
 signal fighter_ko(fighter: Fighter, exit_point: Vector3, side: StringName)
 
 const PHYSICS_PRIORITY := -100
@@ -51,6 +64,11 @@ const PHYSICS_PRIORITY := -100
 
 ## Ticks run since this world started.
 var tick := 0
+
+## fighter_id -> the Trap its current throw is a finisher for.
+var _trap_throws := {}
+## This tick's fighters by id.
+var _by_id := {}
 
 
 func _ready() -> void:
@@ -67,16 +85,39 @@ func _physics_process(_delta: float) -> void:
 func step() -> void:
 	tick += 1
 	var fighters := fighters_sorted()
+	_by_id.clear()
+	for f in fighters:
+		_by_id[f.fighter_id] = f
 	for f in fighters:
 		f.world_driven = true
 		f.rules = rules
 		if f.input != null:
 			f.tick()
-	_resolve_holds(fighters)
+	var traps := traps_sorted()
+	_resolve_holds(fighters, traps)
 	_place_held(fighters)
 	_resolve_hits(fighters)
+	_resolve_body_hits(fighters)
 	_place_held(fighters)
-	_check_blast_zones(fighters)
+	for t in traps:
+		t.step(self, fighters)
+	_check_kos(fighters)
+
+
+## The fighter with `id` this tick, or null (gone, or no such id).
+func fighter_by_id(id: int) -> Fighter:
+	var f: Fighter = _by_id.get(id)
+	return f if f != null and is_instance_valid(f) else null
+
+
+## KOs `f` now (if it isn't already): it starts its respawn wait and
+## fighter_ko fires with the effect at `at`, reading toward `side`.
+## Blast lines, kill volumes, wall splats and traps all come through here.
+func ko(f: Fighter, at: Vector3, side: StringName) -> void:
+	if f.is_ko():
+		return
+	f.start_ko()
+	fighter_ko.emit(f, at, side)
 
 
 ## Fighters in this room, sorted by fighter_id.
@@ -99,30 +140,77 @@ func fighters_sorted() -> Array[Fighter]:
 
 # --- Blast zones ----------------------------------------------------------------------
 
-func _check_blast_zones(fighters: Array[Fighter]) -> void:
-	if blast_zones == null:
-		return
+## Traps in this room (the "traps" group), sorted by trap_id, then x, then y.
+func traps_sorted() -> Array[Trap]:
+	var scope := get_parent() if get_parent() != null else self
+	var out: Array[Trap] = []
+	for n in get_tree().get_nodes_in_group(&"traps"):
+		var t := n as Trap
+		if t != null and scope.is_ancestor_of(t):
+			out.append(t)
+	out.sort_custom(func(a: Trap, b: Trap) -> bool:
+		if a.trap_id != b.trap_id:
+			return a.trap_id < b.trap_id
+		if a.global_position.x != b.global_position.x:
+			return a.global_position.x < b.global_position.x
+		return a.global_position.y < b.global_position.y)
+	return out
+
+
+func _kill_volumes() -> Array[KillVolume]:
+	var scope := get_parent() if get_parent() != null else self
+	var out: Array[KillVolume] = []
+	for n in get_tree().get_nodes_in_group(&"kill_volumes"):
+		var v := n as KillVolume
+		if v != null and scope.is_ancestor_of(v):
+			out.append(v)
+	out.sort_custom(func(a: KillVolume, b: KillVolume) -> bool:
+		if a.global_position.x != b.global_position.x:
+			return a.global_position.x < b.global_position.x
+		return a.global_position.y < b.global_position.y)
+	return out
+
+
+## Wall splat KOs (Fighter.ko_request), blast lines, then kill volumes.
+func _check_kos(fighters: Array[Fighter]) -> void:
+	var volumes := _kill_volumes()
 	for f in fighters:
 		if f.is_ko():
 			continue
-		var side := blast_zones.crossed(f.global_position, f.in_damage_state())
-		if side == &"":
+		var pos := f.global_position
+		if f.ko_request != &"":
+			ko(f, pos + Vector3(0.0, 0.7, 0.0), f.ko_request)
 			continue
-		var at := blast_zones.exit_point(f.global_position)
-		f.start_ko()
-		fighter_ko.emit(f, at, side)
+		if blast_zones != null:
+			var side := blast_zones.crossed(pos, f.in_damage_state())
+			if side != &"":
+				ko(f, blast_zones.exit_point(pos), side)
+				continue
+		for v in volumes:
+			if v.contains(pos, f.in_damage_state()):
+				ko(f, v.exit_point(pos), v.side)
+				break
 
 
 # --- Holds --------------------------------------------------------------------------------
 
-func _resolve_holds(fighters: Array[Fighter]) -> void:
+func _resolve_holds(fighters: Array[Fighter], traps: Array[Trap]) -> void:
+	for id in _trap_throws.keys():
+		var g := fighter_by_id(id)
+		var t: Trap = _trap_throws[id]
+		if g == null or g.state != &"throw" or g.current_move != t.finisher:
+			_trap_throws.erase(id)
 	for f in fighters:
 		var v := f.grabbed_target
+		var wants_trap := f.trap_requested
+		f.trap_requested = false
 		if v == null:
 			continue
 		if v.grabbed_by != f:
 			f.grabbed_target = null
 			continue
+		if wants_trap and f.state == &"grab_hold":
+			_start_trap_throw(f, v, traps)
 		if f.throw_pending:
 			_apply_throw(f, v)
 		elif v.wants_release and f.state != &"throw":
@@ -141,14 +229,46 @@ func _place_held(fighters: Array[Fighter]) -> void:
 		v.facing = -f.facing
 
 
+## Grab pressed again while holding: the armed trap whose range has the held
+## fighter in it (and that can kill it) takes it; the nearest range center
+## wins if ranges overlap. The grabber turns
+## toward the trap and plays its finisher throw.
+func _start_trap_throw(grabber: Fighter, victim: Fighter, traps: Array[Trap]) -> void:
+	var best: Trap = null
+	var best_d := INF
+	for t in traps:
+		if not t.can_take(victim):
+			continue
+		var d := absf(t.range_rect().get_center().x - victim.global_position.x)
+		if d < best_d:
+			best = t
+			best_d = d
+	if best == null or best.finisher == null:
+		return
+	var dx := best.global_position.x - grabber.global_position.x
+	var dir := grabber.facing if absf(dx) < 0.01 else int(signf(dx))
+	_trap_throws[grabber.fighter_id] = best
+	grabber.start_trap_throw(best.finisher, dir)
+
+
 ## Melee throws: knockback with weight rules.throw_weight (100) whatever the
-## victim weighs, no hitlag on release, DI applies.
+## victim weighs, no hitlag on release, DI applies. A trap finisher's release
+## hands the victim to its trap instead (if the trap is still armed; if not,
+## the finisher's own throw_hit is a plain throw).
 func _apply_throw(thrower: Fighter, victim: Fighter) -> void:
 	var m := thrower.current_move
 	var h := m.throw_hit
 	thrower.throw_pending = false
 	thrower.grabbed_target = null
 	victim.grabbed_by = null
+	var trap: Trap = _trap_throws.get(thrower.fighter_id)
+	_trap_throws.erase(thrower.fighter_id)
+	if trap != null and trap.finisher == m and trap.can_fire(victim):
+		trap.fire(victim, thrower, self)
+		return
+	if h == null:
+		victim.release_from_grab(thrower.facing * victim.stats.grab_release_speed)
+		return
 	var p := floorf(victim.percent) + h.damage
 	victim.percent = minf(victim.percent + h.damage, rules.max_percent)
 	var kb := Knockback.knockback(rules, p, h.damage, rules.throw_weight, h.knockback_growth, h.base_knockback,
@@ -161,6 +281,8 @@ func _apply_throw(thrower: Fighter, victim: Fighter) -> void:
 		"launch_angle": Knockback.world_angle(angle, thrower.facing), "di": 0.0, "combo": true,
 	}
 	victim.take_hit(kb, angle, thrower.facing, 0, h.damage)
+	if kb >= rules.body_hit_min_kb:
+		victim.start_body_launch(thrower.fighter_id)
 	victim.hits_taken += 1
 	hit_landed.emit(thrower, victim, h, false)
 
@@ -270,6 +392,102 @@ func _apply(attacker: Fighter, target: Fighter, h: HitboxData, move_id: StringNa
 		rec.di = 0.0
 		target.last_hit = rec
 		target.take_hit(kb, angle, attacker.facing, rec.hitlag, dmg)
+		if kb >= rules.body_hit_min_kb:
+			target.start_body_launch(attacker.fighter_id)
 	attacker.start_hitlag(Knockback.hitlag(rules, dmg))
 	target.hits_taken += 1
 	hit_landed.emit(attacker, target, h, shielded)
+
+
+# --- Body hits (launched fighters) ------------------------------------------------------------
+
+## Launched fighters (Fighter.is_body_projectile) hit whoever they fly into:
+## everyone touching them is collected from one snapshot, then applied in
+## (body id, target id) order, each target at most once per tick and once per
+## launch. Not hit: the launcher, the launcher's team, intangible or KO'd
+## fighters, and anyone this launch already hit.
+func _resolve_body_hits(fighters: Array[Fighter]) -> void:
+	var found: Array = []  # [body, target, speed]
+	for body in fighters:
+		if not body.is_body_projectile():
+			continue
+		var launcher := fighter_by_id(body.body_launcher_id)
+		var shapes := body.hurtbox_shapes()
+		for target in fighters:
+			if target == body or target.fighter_id == body.body_launcher_id or target.is_intangible() \
+					or target.is_ko() or target.fighter_id in body.body_hit_ids:
+				continue
+			if launcher != null and launcher.same_team(target):
+				continue
+			if _shapes_touch(shapes, target.hurtbox_shapes()):
+				found.append([body, target, body.launch_vel.length()])
+	var hit := {}
+	for f in found:
+		var target: Fighter = f[1]
+		if hit.has(target.fighter_id):
+			continue
+		hit[target.fighter_id] = true
+		_apply_body_hit(f[0], target, f[2])
+
+
+static func _shapes_touch(a: Array[CombatShape], b: Array[CombatShape]) -> bool:
+	for s in a:
+		for t in b:
+			if s.overlaps(t):
+				return true
+	return false
+
+
+## One body hit: damage and knockback from the body's launch `speed`
+## (CombatRules body_hit_*), sent along the body's horizontal travel. A shield
+## (or a front guard facing the body) blocks it like an attack. Hitlag on
+## both; the body slows down and keeps flying. The victim can become a
+## projectile too (same launcher, never hitting this body back).
+func _apply_body_hit(body: Fighter, target: Fighter, speed: float) -> void:
+	var r := rules
+	var credit := fighter_by_id(body.body_launcher_id)
+	if credit == null:
+		credit = body
+	var dmg := clampf(speed * r.body_hit_damage_per_speed, r.body_hit_damage_min, r.body_hit_damage_max)
+	var h := HitboxData.new()
+	h.damage = dmg
+	h.angle = r.body_hit_angle
+	h.base_knockback = speed * r.body_hit_base_per_speed
+	h.knockback_growth = r.body_hit_growth
+	var from_x := body.global_position.x / Fighter.UNIT
+	var shielded := false
+	for s in body.hurtbox_shapes():
+		if target.blocks(s, from_x):
+			shielded = true
+			break
+	var dir := int(signf(body.launch_vel.x))
+	if dir == 0:
+		dir = 1 if target.global_position.x >= body.global_position.x else -1
+	var hitlag := Knockback.hitlag(r, dmg)
+	var rec := {
+		"tick": tick, "attacker": credit.fighter_id, "move": &"body_hit", "move_frame": 0,
+		"priority": 0, "group": 0, "damage": dmg, "shielded": shielded, "hitlag": hitlag,
+		"combo": not shielded and target.is_stunned(), "body": body.fighter_id, "env": true,
+	}
+	if shielded:
+		target.damage_shield(dmg * r.shield_damage_mult)
+		target.last_hit = rec
+		target.take_shield_hit(dmg, body.global_position.x, hitlag)
+	else:
+		var p := floorf(target.percent) + dmg
+		target.percent = minf(target.percent + dmg, r.max_percent)
+		var kb := Knockback.knockback(r, p, dmg, target.stats.weight, h.knockback_growth, h.base_knockback, 0.0)
+		var angle := Knockback.launch_angle(r, h.angle, kb, target.is_grounded())
+		rec.kb = kb
+		rec.hitstun = Knockback.hitstun(r, kb)
+		rec.angle = angle
+		rec.launch_angle = Knockback.world_angle(angle, dir)
+		rec.di = 0.0
+		target.last_hit = rec
+		target.take_hit(kb, angle, dir, hitlag, dmg)
+		if kb >= r.body_hit_min_kb:
+			var skip: Array[int] = [body.fighter_id]
+			target.start_body_launch(body.body_launcher_id, skip)
+	body.on_body_hit(target.fighter_id, hitlag, shielded)
+	target.hits_taken += 1
+	hit_landed.emit(credit, target, h, shielded)

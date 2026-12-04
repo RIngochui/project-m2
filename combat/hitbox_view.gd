@@ -1,7 +1,8 @@
 class_name HitboxView
 extends Node3D
 ## Debug drawing of hitboxes (translucent red), grab boxes (purple) and
-## hurtboxes (yellow; blue while intangible) for every fighter in the room.
+## hurtboxes (yellow; blue while intangible) for every fighter in the room,
+## plus each armed trap's finisher range (green) and hazard box (orange).
 ##
 ## Visual only: it reads the same shapes hit detection uses
 ## (Fighter.active_hitboxes / hitbox_shape / hurtbox_shapes) in _process and
@@ -11,6 +12,8 @@ const HITBOX_COLOR := Color(1.0, 0.15, 0.1, 0.45)
 const GRABBOX_COLOR := Color(0.7, 0.2, 1.0, 0.45)
 const HURTBOX_COLOR := Color(1.0, 0.85, 0.2, 0.28)
 const INTANGIBLE_COLOR := Color(0.3, 0.55, 1.0, 0.28)
+const TRAP_RANGE_COLOR := Color(0.3, 1.0, 0.4, 0.14)
+const TRAP_HAZARD_COLOR := Color(1.0, 0.55, 0.1, 0.25)
 
 var _spheres: Array[MeshInstance3D] = []
 var _capsules: Array[MeshInstance3D] = []
@@ -20,8 +23,13 @@ var _hit_mat := _make_material(HITBOX_COLOR)
 var _grab_mat := _make_material(GRABBOX_COLOR)
 var _hurt_mat := _make_material(HURTBOX_COLOR)
 var _intangible_mat := _make_material(INTANGIBLE_COLOR)
+var _range_mat := _make_material(TRAP_RANGE_COLOR)
+var _hazard_mat := _make_material(TRAP_HAZARD_COLOR)
+var _boxes: Array[MeshInstance3D] = []
+var _box_mesh := BoxMesh.new()
 var _hit_count := 0
 var _hurt_count := 0
+var _box_count := 0
 
 
 func _ready() -> void:
@@ -42,6 +50,13 @@ func _process(_delta: float) -> void:
 func refresh() -> void:
 	_hit_count = 0
 	_hurt_count = 0
+	_box_count = 0
+	for t in _traps():
+		if t.is_armed():
+			_draw_rect(t.range_rect(), _range_mat)
+			_draw_rect(t.hazard_rect(), _hazard_mat)
+	for i in range(_box_count, _boxes.size()):
+		_boxes[i].visible = false
 	for f in _fighters():
 		var hurt_mat := _intangible_mat if f.is_intangible() else _hurt_mat
 		for s in f.hurtbox_shapes():
@@ -70,6 +85,28 @@ func _fighters() -> Array[Fighter]:
 		if f != null and scope.is_ancestor_of(f):
 			out.append(f)
 	return out
+
+
+func _traps() -> Array[Trap]:
+	var out: Array[Trap] = []
+	var scope := get_parent() if get_parent() != null else self
+	for n in get_tree().get_nodes_in_group(&"traps"):
+		var t := n as Trap
+		if t != null and scope.is_ancestor_of(t):
+			out.append(t)
+	return out
+
+
+## A flat box over a rectangle in world meters.
+func _draw_rect(r: Rect2, mat: StandardMaterial3D) -> void:
+	if _box_count >= _boxes.size():
+		_boxes.append(_new_instance(_box_mesh, mat))
+	var mi := _boxes[_box_count]
+	_box_count += 1
+	mi.visible = true
+	mi.material_override = mat
+	mi.global_position = Vector3(r.get_center().x, r.get_center().y, 0.0)
+	mi.scale = Vector3(r.size.x, r.size.y, 0.05)
 
 
 func _draw_hitbox(s: CombatShape, mat: StandardMaterial3D) -> void:
