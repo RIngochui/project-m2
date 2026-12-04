@@ -92,7 +92,7 @@ To do:
 - [ ] Launched enemies hit and launch other enemies
 - [ ] Wall splats at high knockback; out-of-bounds KOs
 - [ ] Trap framework: grab an enemy near a trap, press grab again for a one-use KO
-- [ ] 3 traps: spike wall, fan, crusher
+- [ ] 3 traps: electrified fence, vent fan, trash compactor
 - [ ] Juice: screen shake, KO flash, slow motion on the last enemy
 - [ ] Camera follows you and zooms to fit nearby enemies; camera bounds become blast lines
 - [ ] Blender pipeline: animation naming, export settings, playback synced to the fighter's frame count

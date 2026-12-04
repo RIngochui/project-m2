@@ -47,7 +47,7 @@ in the commit message.
 
 - **Pure Melee percent.** No HP for anyone. Higher percent = more knockback.
 - KOs: blast zones, wall splats at high percent, out of bounds, and one-use
-  environmental kills (grab an enemy next to a spike wall, fan or crusher,
+  environmental kills (grab an enemy next to a electrified fence, vent fan or trash compactor,
   press grab again; Sleeping Dogs-style).
 - Grabs, pummel and four throws are core (they feed traps).
 - Launched enemies damage and knock back other enemies.

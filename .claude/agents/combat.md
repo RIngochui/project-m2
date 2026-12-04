@@ -11,7 +11,7 @@ You own `combat/` and the attack-related parts of the fighter. Read `CLAUDE.md` 
 Design you're building:
 - Pure Melee percent: no HP. Damage raises percent; knockback grows with percent and weight. Every KO is a blast-zone exit, wall splat, or one-use environmental kill.
 - Kept tech: DI and teching on landing. L-cancel is removed (landing lag is just short).
-- Grabs and throws are core: they feed enemies into traps (spikes, fans, crushers) for one-use instant KOs, Sleeping Dogs-style.
+- Grabs and throws are core: they feed enemies into traps (electrified fences, vent fans, trash compactors) for one-use instant KOs, Sleeping Dogs-style.
 - A launched fighter damages and knocks back anything it hits.
 
 Rules:

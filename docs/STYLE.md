@@ -139,7 +139,7 @@ Corporate enforcers in white and orange. No jetpacks.
 Concepts: `grunts/grunt 1.jpg` (turnaround; model from this one) and
 `grunts/grunts.jpg` (pose, scale and baton).
 
-- Small and light: a big boxy faceted white helmet on a slimmer body. It
+- **Height about 1.4 m.** Small and light: a big boxy faceted white helmet on a slimmer body. It
   should read as easy to KO.
 - **Helmet:**
   - One horizontal orange **slit visor**, deliberately unlike Jax's round,
@@ -155,7 +155,7 @@ Concepts: `grunts/grunt 1.jpg` (turnaround; model from this one) and
 Concepts: `grunts/grunt 2.jpg` (turnaround; model from this one) and
 `grunts/grunts.jpg` (pose, scale, riot shield and baton).
 
-- Much bigger and bulkier than the grunt.
+- **Height about 2.0 m.** Much bigger and bulkier than the grunt.
 - **Body:** dark red armor plates (chest, back, shoulders, forearms, thighs
   and shins) over a white suit with orange bands and grey straps.
 - **Helmet:** white with a dark red center stripe, a dark slit visor and the
@@ -263,8 +263,4 @@ it.
 
 ## Open questions
 
-- **Enemy heights.** Jax is 1.6 m. Proposed: the grunt about 1.5 m (big head,
-  small body), the elite about 2.0 m (from the ratio in `grunts.jpg`).
-- **Trap list.** `docs/PHASES.md` still says spike wall, fan and crusher; the
-  art has an electrified fence, a vent fan and a trash compactor.
 - **Visor icons.** A future idea; keep the visor as its own material slot.
