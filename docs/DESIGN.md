@@ -135,6 +135,33 @@ Nintendo move or character. Frame data lives in move resources, not here.
 - Light grunts KO around 30–60%; elites and bosses are heavier.
 - Max 8 characters on screen.
 
+### Enemy roster (decided by the lead, Phase 3; tune after playtest)
+
+All enemies are corporate enforcers (see `docs/STYLE.md`). They use the same
+Fighter, movement, shield, grab and knockback code as the player. They have no
+jetpack, so they have one double jump and no recovery special: off-stage they
+die easily. Moves are MoveData like the player's, with Melee-style numbers.
+
+- **Grunts** (1.4 m, light, KO around 30–60% from a smash). One model with the
+  stun baton, three behaviour types (archetype data, small moveset differences):
+  - **Baton grunt:** the basic one. Quick baton jab (fast, weak), a forward
+    swing (slower, more reach), a short-hop baton aerial. Spaces at mid range
+    and pokes.
+  - **Rusher:** runs in with a lunging dash attack (punishable on shield or
+    whiff) and a fast nair. Aggressive, low reaction delay, poor defence.
+  - **Grabber:** walks up, shields often, and grabs: forward throw toward the
+    player's allies or hazards, down throw into a weak follow-up. Teaches the
+    player to not sit in shield.
+- **Elite** (2.0 m, heavy, shield and power baton):
+  - Holds the riot shield up in front while walking: frontal hits are blocked
+    (shield rules with high shield health); hits from behind, above, grabs and
+    throws get through.
+  - **Shield bash:** short lunge that pushes the player away and does heavy
+    shield damage.
+  - **Power baton overhead:** slow, readable wind-up, big damage and KO power.
+  - **Power baton sweep:** low, mid-speed, sends at a low angle.
+  - Grab and throws like the grunts, but heavier.
+
 ## World and runs (Phase 4)
 
 - Hand-built rooms, shuffled into a new layout each run (Dead Cells).
