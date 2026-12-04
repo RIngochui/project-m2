@@ -18,6 +18,11 @@ const SMASH_WINDOW := 2
 const HISTORY := 16
 ## Tap jump: stick this far up keeps a stick-started jump "held" (full hop).
 const TAP_JUMP_HOLD := 0.66
+## Tap jump (Melee rule): the stick must reach TAP_JUMP_HOLD up within
+## TAP_JUMP_WINDOW frames of rising past TAP_JUMP_START. Only the vertical
+## axis counts, so rolling the stick from a held side up to up still jumps.
+const TAP_JUMP_START := 0.2875
+const TAP_JUMP_WINDOW := 4
 
 ## Tap jump: flicking the stick up counts as a jump press, like Melee's
 ## default. A slow tilt up never jumps, so up-tilts stay possible.
@@ -63,7 +68,7 @@ func poll() -> void:
 			_press_tick[b] = tick
 			if b == Btn.JUMP:
 				_jump_from_tap = false
-	if tap_jump and _press_tick[Btn.JUMP] != tick and flick_y() == 1:
+	if tap_jump and _press_tick[Btn.JUMP] != tick and _tap_jump_flick():
 		_press_tick[Btn.JUMP] = tick
 		_jump_from_tap = true
 
@@ -170,6 +175,17 @@ func cstick_press() -> Vector2i:
 	if absf(now.x) >= absf(now.y):
 		return Vector2i(int(signf(now.x)), 0)
 	return Vector2i(0, int(signf(now.y)))
+
+
+## True on the frame the stick reaches TAP_JUMP_HOLD up, if it was below
+## TAP_JUMP_START at most TAP_JUMP_WINDOW frames ago.
+func _tap_jump_flick() -> bool:
+	if stick().y < TAP_JUMP_HOLD or stick(1).y >= TAP_JUMP_HOLD:
+		return false
+	for i in range(1, TAP_JUMP_WINDOW + 1):
+		if stick(i).y < TAP_JUMP_START:
+			return true
+	return false
 
 
 func _flick(axis: int, ago := 0) -> int:

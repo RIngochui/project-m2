@@ -159,7 +159,9 @@ Nintendo move or character. Frame data lives in move resources, not here.
 ## Input
 
 - **Tap jump on** for the player: flicking the stick up jumps (holding up =
-  full hop). A slow tilt up never jumps, so up-tilts stay possible. On the
+  full hop). Melee's rule: stick Y must go from under 0.2875 to 0.6625+
+  within 4 frames, vertical axis only, so rolling from a held run to up
+  jumps. A slow tilt up never jumps, so up-tilts stay possible. On the
   ledge, stick up is still a getup. Tests and AI have it off unless they opt in.
 - **Controller layout by position, like Melee:** right (B) and top (Y) jump,
   left (X) special, bottom (A) attack, L/R triggers and LB shield and

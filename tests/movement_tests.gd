@@ -57,6 +57,7 @@ func _run_all() -> void:
 	await _case_tap_jump_slow_tilt()
 	await _case_tap_jump_off()
 	await _case_tap_jump_double_jump()
+	await _case_tap_jump_roll_from_run()
 	await _case_second_jump_button()
 	await _case_record_and_replay()
 	print("\n".join(results))
@@ -507,6 +508,22 @@ func _case_tap_jump_double_jump() -> void:
 	await _play([[12, {"jump": true}], [16, {}], [1, {"y": 1.0}], [60, {}]], 90)
 	input.tap_jump = false
 	_check("Tap jump: flick up in the air double jumps", _max_y() > 4.0, "peak %.2f m" % _max_y())
+
+
+func _case_tap_jump_roll_from_run() -> void:
+	# Run left, then roll the stick along the rim from left to up over 6
+	# frames (15 degrees a frame), the way a thumb does it.
+	input.tap_jump = true
+	await _start_grounded(4, -1)
+	var steps: Array = [[25, {"x": -1.0}]]
+	for i in range(1, 7):
+		var a := deg_to_rad(180.0 - 15.0 * i)
+		steps.append([1, {"x": cos(a), "y": sin(a)}])
+	steps.append([30, {"y": 1.0}])
+	await _play(steps, 61)
+	input.tap_jump = false
+	_check("Tap jump: rolling the stick from run to up jumps", _visited(&"jumpsquat") >= 0 and _max_y() > 1.0,
+		"jumpsquat at %d, peak %.2f m" % [_visited(&"jumpsquat"), _max_y()])
 
 
 func _case_second_jump_button() -> void:
