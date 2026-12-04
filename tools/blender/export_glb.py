@@ -20,8 +20,10 @@ What it does:
 Axes: glTF Y-up is converted from Blender Z-up as (x, y, z) -> (x, z, -y), so a
 character that faces +X in Blender faces +X in Godot. No extra rotation needed.
 
-Written against Blender 4.x (glTF exporter options as of 4.2) and NOT yet run
-against a real model: expect to adjust it. If an option name is rejected by your version, the script says which one.
+Tested headless on Blender 5.3 with a rigged test model (tools/blender/
+make_test_rig.py, checked end to end by tests/import_tests.gd). Older versions
+keep F-curves flat on the action; both layouts are handled. If an exporter
+option name is rejected by your version, the script says which one.
 """
 import os
 import re
@@ -81,10 +83,22 @@ def world_height(arm):
     return (max(zs) - min(zs)) if zs else 0.0
 
 
+def action_fcurves(action):
+    """Every F-curve of an action. Blender 4.4+ keeps them in layers, strips and
+    channelbags (and 5.0 removed `action.fcurves`); older versions have them flat."""
+    if hasattr(action, "layers"):
+        for layer in action.layers:
+            for strip in layer.strips:
+                for bag in getattr(strip, "channelbags", []):
+                    yield from bag.fcurves
+        return
+    yield from action.fcurves
+
+
 def root_drift(arm, action):
     """How far the armature object or the root bone moves in an action, meters."""
     drift = 0.0
-    for fc in action.fcurves:
+    for fc in action_fcurves(action):
         is_root_bone = fc.data_path.startswith('pose.bones["') and fc.data_path.endswith('"].location') \
             and arm.pose.bones and fc.data_path.split('"')[1] == arm.pose.bones[0].name
         if (fc.data_path == "location" or is_root_bone) and fc.keyframe_points and fc.array_index in (0, 1):
@@ -144,6 +158,7 @@ def export(arm, out):
         export_animations=True,
         export_animation_mode="ACTIONS",      # each action = one animation, named after it
         export_frame_range=False,             # whole action, not the scene range
+        export_anim_slide_to_zero=True,       # frame 1 -> time 0, matching FighterVisual's (frame-1)/60
         export_force_sampling=True,           # bake to one key per frame
         export_frame_step=1,
         export_optimize_animation_size=False, # keep every frame: frame N = game frame N

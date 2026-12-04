@@ -73,7 +73,9 @@ If you export by hand instead (File > Export > glTF 2.0): format glTF Binary
 Godot imports the `.glb` by itself when it appears in `assets/models/`. Open
 its import settings (double-click the file) and check:
 
-- Animation > Import: on. FPS: 60. Trimming: off (it would cut hold poses).
+- Animation > Import: on. **FPS: 60** (Godot's default is 30, which drops
+  every other frame; measured on the test rig, poses drift several mm).
+  Trimming: off (it would cut hold poses).
 - Remove Immutable Tracks: either way is fine.
 - **Don't set loop modes here.** Which animations loop is decided by
   `LOOPS` in `fighter/fighter_anim_map.gd`.
@@ -135,4 +137,11 @@ hitstun), so it plays `hurt_light` / `hurt_heavy`.
 4. Export, reimport, run.
 
 Tests: `tools/run_tests.sh` includes `tests/visual_tests.gd`, which checks the
-frame seeking, loops, hitlag, mirroring and fallbacks with fake animations.
+frame seeking, loops, hitlag, mirroring and fallbacks with fake animations, and
+`tests/import_tests.gd`, which checks the whole pipeline on a real exported
+model: `tests/fixtures/test_rig.glb`, a 6-bone box figure with `idle` and
+`jab_1`, built by `tools/blender/make_test_rig.py`. Blender also writes where
+the hand bone is on every frame (`test_rig.expected.json`), and the test checks
+the imported model matches it on every frame, mirrors by facing, and maps
+states to actions. After changing `export_glb.py`, rebuild the fixture with
+`tools/blender/build_test_rig.sh` (needs `$BLENDER`), then run the tests.
