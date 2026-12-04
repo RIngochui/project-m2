@@ -99,7 +99,7 @@ To do:
 - [ ] **Art (you):** brawler model and 40–60 animations, blocked out first, polished later
 - [ ] **Art (you):** grunt and elite models with basic animations
 - [ ] Capsule replaced by the model; tests still pass
-- [ ] **(playtest)** Crowd fights: fair, readable, satisfying
+- [x] **(playtest)** Crowd fights: fair, readable, satisfying
 
 **Done when:** fighting four enemies at once is the best part of the game.
 
