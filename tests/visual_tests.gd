@@ -50,6 +50,7 @@ func _run_all() -> void:
 	await _case_fallbacks()
 	await _case_missing_warned_once()
 	await _case_time_math()
+	_case_travel_tilt()
 	print("\n".join(results))
 	print("\n%d failed" % failures)
 	quit(failures)
@@ -257,3 +258,42 @@ func _case_time_math() -> void:
 			and is_equal_approx(FighterAnimMap.time_for(1.0, 91, true), 0.5) \
 			and FighterAnimMap.time_for(0.0, 9, true) == 0.0
 	_check("time_for: one-shot clamps, loops wrap", ok, "")
+
+
+## Up special travel: the model tilts so the dash pose points along the aim
+## (Fighter._travel_dir), only between the move's travel_start and travel_end.
+func _case_travel_tilt() -> void:
+	var m := MoveData.new()
+	m.id = &"special_up"
+	m.travel_start = 43
+	m.travel_end = 72
+	fighter.current_move = m
+	var base := deg_to_rad(visual.travel_pose_angle)
+	fighter.facing = 1
+	fighter.set(&"_travel_dir", Vector2(0.0, 1.0))
+	_set_state(&"air_attack", 30)
+	var before := visual.rotation.z
+	_set_state(&"air_attack", 50)
+	var up := visual.rotation.z
+	_check("Before travel_start the model is upright", is_zero_approx(before), "rot=%.3f" % before)
+	_check("Aiming straight up tilts the dash pose up (90 - pose angle)", is_equal_approx(up, PI / 2.0 - base),
+		"rot=%.3f want %.3f" % [up, PI / 2.0 - base])
+	var pivot := Vector3(0.0, visual.travel_pivot_height, 0.0)
+	_check("Tilt turns around the pivot (hips), not the feet", visual.transform * pivot == pivot or
+		(visual.transform * pivot).is_equal_approx(pivot), "pivot -> %s" % (visual.transform * pivot))
+	fighter.set(&"_travel_dir", Vector2(1.0, 0.0))
+	_set_state(&"air_attack", 60)
+	var fwd := visual.rotation.z
+	fighter.facing = -1
+	fighter.set(&"_travel_dir", Vector2(-0.7071, -0.7071))
+	_set_state(&"air_attack", 60)
+	var down_left := visual.rotation.z
+	# Facing left the model is mirrored, so a downward tilt is a positive rotation.
+	var want := -(deg_to_rad(-45.0) - base)
+	_check("Sideways and diagonal aims tilt by aim angle minus pose angle, mirrored by facing",
+		is_equal_approx(fwd, -base) and is_equal_approx(down_left, want),
+		"fwd=%.3f want %.3f, down-left=%.3f want %.3f" % [fwd, -base, down_left, want])
+	_set_state(&"air_attack", 80)
+	_check("After travel_end the model is upright again", is_zero_approx(visual.rotation.z) and
+		visual.position.is_zero_approx(), "rot=%.3f pos=%s" % [visual.rotation.z, visual.position])
+	fighter.facing = 1

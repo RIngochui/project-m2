@@ -24,6 +24,17 @@ extends Node3D
 ## Mirror this node by the fighter's facing (the model faces +X). Turn off only
 ## if a parent already mirrors.
 @export var mirror_by_facing := true
+## Tilt the model toward the aim while a move travels (up special dash,
+## MoveData.travel_start..travel_end), so the dash pose points where the
+## fighter flies. Visual only.
+@export var travel_tilt := true
+## Degrees above horizontal-forward that the travel animation's body already
+## points (the up special dash pose leans 70 forward, so 20). The tilt is the
+## aim angle minus this.
+@export var travel_pose_angle := 20.0
+## Height in meters (from the feet) the tilt turns around: about the hips.
+## This node's position and rotation are driven here; offset the model inside it.
+@export var travel_pivot_height := 0.9
 
 ## Emitted after the pose is applied. A hook for hand-pose mesh swaps and jet
 ## flame effects (STYLE.md): swap by `action` and `frame`.
@@ -85,6 +96,7 @@ func update_pose() -> void:
 		return
 	if mirror_by_facing:
 		scale.x = float(fighter.facing)
+	_apply_travel_tilt()
 	visible = fighter.state != &"ko"
 	if fighter.hitlag_frames > 0:
 		return  # frozen: hold the pose
@@ -101,6 +113,21 @@ func update_pose() -> void:
 	action = r.action
 	action_frame = r.frame
 	pose_applied.emit(action, action_frame)
+
+
+## Rotates this node about the pivot so the travel pose lines up with the
+## fighter's travel direction; upright (no rotation, no offset) otherwise.
+func _apply_travel_tilt() -> void:
+	var angle := 0.0
+	var m := fighter.current_move
+	if travel_tilt and m != null and m.travel_start > 0 and fighter.state in FighterAnimMap.MOVE_STATES 			and fighter.state_frame >= m.travel_start and fighter.state_frame <= m.travel_end:
+		var dir: Vector2 = fighter.get(&"_travel_dir")
+		# Aim relative to facing: +X forward, +Y up. Mirroring flips the sign.
+		var aim := atan2(dir.y, absf(dir.x))
+		angle = (aim - deg_to_rad(travel_pose_angle)) * float(fighter.facing)
+	rotation.z = angle
+	var pivot := Vector3(0.0, travel_pivot_height, 0.0)
+	position = pivot - Basis(Vector3.BACK, angle) * pivot
 
 
 ## Wanted animations the model lacks, for the console or an import checker.
