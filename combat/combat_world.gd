@@ -12,8 +12,11 @@ extends Node
 ##      bubbles (plain 2D shapes, no physics callbacks), collect all hits and
 ##      catches from that one snapshot, and apply them sorted by
 ##      (attacker id, target id).
+##   4. Blast zones: any fighter past a blast line (BlastZones; the top one
+##      only in hitstun or tumble) is KO'd. It counts its respawn delay in its
+##      own `ko` state and comes back at its spawn_point, invincible.
 ## Nothing depends on node order or frame rate. The room's own
-## _physics_process (blast zones) runs after this, at priority 0.
+## _physics_process runs after this, at priority 0.
 ##
 ## A hit (Melee rules, formulas in Knockback): the target gains the damage,
 ## knockback uses its percent after the hit, both fighters freeze in hitlag,
@@ -30,11 +33,18 @@ extends Node
 
 ## Emitted for every hit and throw, in resolution order. `shielded` = it hit a shield.
 signal hit_landed(attacker: Fighter, target: Fighter, hitbox: HitboxData, shielded: bool)
+## Emitted when a fighter crosses a blast line. `exit_point` is its position
+## clamped onto the blast rectangle (where the KO effect goes); `side` is
+## &"left", &"right", &"bottom" or &"top".
+signal fighter_ko(fighter: Fighter, exit_point: Vector3, side: StringName)
 
 const PHYSICS_PRIORITY := -100
 
 ## Game-wide combat constants; defaults to Melee's.
 @export var rules: CombatRules
+## The room's blast lines. Null = nobody can be KO'd. Rooms usually set this
+## from their own exported BlastZones.
+@export var blast_zones: BlastZones
 
 ## Ticks run since this world started.
 var tick := 0
@@ -63,6 +73,7 @@ func step() -> void:
 	_place_held(fighters)
 	_resolve_hits(fighters)
 	_place_held(fighters)
+	_check_blast_zones(fighters)
 
 
 ## Fighters in this room, sorted by fighter_id.
@@ -81,6 +92,22 @@ func fighters_sorted() -> Array[Fighter]:
 			next_id += 1
 	out.sort_custom(func(x: Fighter, y: Fighter) -> bool: return x.fighter_id < y.fighter_id)
 	return out
+
+
+# --- Blast zones ----------------------------------------------------------------------
+
+func _check_blast_zones(fighters: Array[Fighter]) -> void:
+	if blast_zones == null:
+		return
+	for f in fighters:
+		if f.is_ko():
+			continue
+		var side := blast_zones.crossed(f.global_position, f.in_damage_state())
+		if side == &"":
+			continue
+		var at := blast_zones.exit_point(f.global_position)
+		f.start_ko()
+		fighter_ko.emit(f, at, side)
 
 
 # --- Holds --------------------------------------------------------------------------------
@@ -128,7 +155,7 @@ func _apply_throw(thrower: Fighter, victim: Fighter) -> void:
 		"tick": tick, "attacker": thrower.fighter_id, "move": m.id, "move_frame": thrower.state_frame,
 		"priority": 0, "group": 0, "damage": h.damage, "shielded": false, "hitlag": 0,
 		"kb": kb, "hitstun": Knockback.hitstun(rules, kb), "angle": angle,
-		"launch_angle": Knockback.world_angle(angle, thrower.facing), "di": 0.0,
+		"launch_angle": Knockback.world_angle(angle, thrower.facing), "di": 0.0, "combo": true,
 	}
 	victim.take_hit(kb, angle, thrower.facing, 0, h.damage)
 	victim.hits_taken += 1
@@ -194,7 +221,10 @@ func _first_hit(attacker: Fighter, target: Fighter, boxes: Array[HitboxData], sh
 
 func _apply(attacker: Fighter, target: Fighter, h: HitboxData, move_id: StringName, move_frame: int) -> void:
 	var shielded := target.is_shielding() and attacker.hitbox_shape(h).overlaps(target.shield_shape())
+	# Training combo counter: the target was still stunned (or held) when this landed.
+	var combo := not shielded and (target.is_stunned() or target.grabbed_by == attacker)
 	attacker.mark_hit(target.fighter_id, h.group)
+	attacker.note_connect()
 	# Damage dealt, after smash charge. Knockback, hitlag and shield effects use it.
 	var dmg := h.damage * attacker.damage_scale()
 	var rec := {
@@ -207,6 +237,7 @@ func _apply(attacker: Fighter, target: Fighter, h: HitboxData, move_id: StringNa
 		"damage": dmg,
 		"shielded": shielded,
 		"hitlag": Knockback.hitlag(rules, dmg, h.hitlag_mult),
+		"combo": combo,
 	}
 	if target.grabbed_by == attacker:
 		# Pummel: damage and hitlag only, the target stays held.

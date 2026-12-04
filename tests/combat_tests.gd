@@ -22,6 +22,8 @@ var hits: Array = []
 var failures := 0
 var results: Array[String] = []
 var _t0 := 0
+## Every CombatWorld KO during the current _play: {tick, id, side, point}.
+var kos_seen: Array = []
 
 
 func _initialize() -> void:
@@ -36,6 +38,8 @@ func _initialize() -> void:
 	dummy_input = ScriptedInput.new()
 	dummy.input = dummy_input
 	world.hit_landed.connect(_on_hit)
+	world.fighter_ko.connect(func(f: Fighter, point: Vector3, side: StringName) -> void:
+		kos_seen.append({"tick": world.tick - _t0, "id": f.fighter_id, "side": side, "point": point}))
 	root.add_child(room)
 	base_moveset = fighter.moveset
 	_run_all.call_deferred()
@@ -135,6 +139,25 @@ func _run_all() -> void:
 	await _case_neutral_special()
 	await _case_neutral_special_reverse()
 	await _case_neutral_special_air()
+	# Side and down specials (milestone 13)
+	await _case_special_move_data()
+	await _case_side_special_ground_hit()
+	await _case_side_special_air_spike()
+	await _case_side_special_whiff_helpless()
+	await _case_side_special_once_per_airtime()
+	await _case_side_special_off_edge()
+	await _case_down_special_ground()
+	await _case_down_special_air_landing()
+	await _case_down_special_air_ends()
+	# Blast-zone KO and respawn (milestone 14)
+	await _case_ko_side_and_respawn()
+	await _case_blast_lines()
+	await _case_ko_deterministic()
+	# Training room (milestone 15)
+	await _case_frame_data_pure()
+	await _case_combo_counter_pure()
+	await _case_combo_in_game()
+	await _case_training_readout()
 	print("\n".join(results))
 	print("\n%d failed" % failures)
 	quit(failures)
@@ -171,6 +194,7 @@ func _setup(px: float, dx: float, player_facing := 1, dummy_facing := -1) -> voi
 func _play(steps: Array, frames: int, dummy_steps: Array = []) -> void:
 	samples.clear()
 	hits.clear()
+	kos_seen.clear()
 	input.load_steps(steps)
 	dummy_input.load_steps(dummy_steps)
 	_t0 = world.tick
@@ -197,6 +221,9 @@ func _play(steps: Array, frames: int, dummy_steps: Array = []) -> void:
 			"dummy_hitlag": dummy.hitlag_frames,
 			"dummy_move": dummy.current_move.id if dummy.is_attacking() else &"",
 			"hitlag": fighter.hitlag_frames,
+			"vel": fighter.vel,
+			"dummy_kos": dummy.kos,
+			"dummy_invincible": dummy.invincible_frames,
 		})
 
 
@@ -286,9 +313,10 @@ func _case_dummy_in_room() -> void:
 	var neutral := dummy.input != null and not (dummy.input is PlayerInput)
 	var standing: bool = samples[-1].dummy_state == &"idle"
 	var ids_ok := fighter.fighter_id == 0 and dummy.fighter_id == 1
-	# Knock the dummy off the bottom of the room: it should come back to its spawn.
+	# Knock the dummy off the bottom of the room: it should come back to its
+	# spawn once the KO's respawn delay has run.
 	dummy.global_position = Vector3(0, -20, 0)
-	await _frames(2)
+	await _frames(2 + world.rules.respawn_delay)
 	var spawn: Vector3 = room.dummy_spawn
 	var back := dummy.global_position.distance_to(spawn) < 0.5
 	_check("Training dummy stands still and respawns from the blast zone",
@@ -1623,11 +1651,11 @@ func _case_aerial_selection() -> void:
 
 
 ## Player and dummy both falling from the same height, dummy `dx` m ahead and `dy` m off.
-func _air_duel(dx: float, dy: float, percent: float) -> void:
+func _air_duel(dx: float, dy: float, percent: float, y := 10.0) -> void:
 	await _setup(0, -6)
-	fighter.respawn(Vector3(0, 10, 0))
+	fighter.respawn(Vector3(0, y, 0))
 	fighter.facing = 1
-	dummy.respawn(Vector3(dx, 10 + dy, 0))
+	dummy.respawn(Vector3(dx, y + dy, 0))
 	dummy.facing = -1
 	dummy.percent = percent
 	await _frames(1)
@@ -1808,3 +1836,365 @@ func _case_neutral_special_air() -> void:
 		got == [&"special_neutral_air"] and air.hitboxes[0].base_knockback == 40.0
 			and ground.hitboxes[0].base_knockback == 30.0 and air.hitboxes[0].radius > ground.hitboxes[0].radius,
 		"moves %s, BK air %.0f / ground %.0f" % [got, air.hitboxes[0].base_knockback, ground.hitboxes[0].base_knockback])
+
+
+# --- Side and down specials (milestone 13) -------------------------------------------------
+# Melee Falcon's side and down specials (SmashWiki "Captain Falcon (SSBM)/Side
+# special" and "/Down special" hitbox tables), under original move ids.
+
+## [slot, first active, last active, highest damage, length, frame, damage on it].
+const SPECIAL_GROUND := [
+	[&"special_side", 15, 33, 7.0, 79, 20, 7.0], [&"special_down", 14, 32, 15.0, 69, 20, 12.0],
+]
+const SPECIAL_AIR := [
+	[&"special_side_air", 18, 33, 7.0, 79, 25, 7.0], [&"special_down_air", 15, 29, 15.0, 58, 27, 11.0],
+]
+
+
+func _case_special_move_data() -> void:
+	await _check_profiles("Side and down specials on the ground play their Melee frames and damage",
+		SPECIAL_GROUND, false)
+	await _check_profiles("Side and down specials in the air play their Melee frames and damage", SPECIAL_AIR, true)
+
+
+func _case_side_special_ground_hit() -> void:
+	var r := world.rules
+	var m := base_moveset.get_move(&"special_side")
+	var h0: HitboxData = m.hitboxes[0]
+	await _setup(0, 2.0)
+	await _play([[1, {"special": true, "x": 1.0}], [90, {}]], 90)
+	var h := dummy.last_hit
+	var kb := Knockback.knockback(r, h0.damage, h0.damage, dummy.stats.weight, h0.knockback_growth, h0.base_knockback, 0.0)
+	var frame: int = h.get("move_frame", 0)
+	var up: bool = samples.any(func(s): return s.dummy_launch.y > 0.0 and absf(s.dummy_launch.x) < 0.01)
+	var grounded := samples.all(func(s): return not (s.state in Fighter.AIR_STATES))
+	var started := _started()
+	_check("Ground side special: the lunge hits (7%, 90 deg, BK 78, KBG 80), launches straight up, then its hit ending",
+		hits.size() == 1 and h.get("move", &"") == &"special_side" and frame >= 15 and frame <= 33
+			and _near(dummy.percent, 7.0) and _near(h.get("kb", 0.0), kb) and _near(h.get("launch_angle", 0.0), 90.0)
+			and up and started == [&"special_side", &"special_side_hit"] and grounded and samples[-1].state == &"idle",
+		"%d hits on frame %d, %.0f%%, KB %.2f (want %.2f), angle %.1f, launched up %s, moves %s, stayed grounded %s, ended %s"
+			% [hits.size(), frame, dummy.percent, h.get("kb", 0.0), kb, h.get("launch_angle", 0.0), up, started,
+				grounded, samples[-1].state])
+
+
+func _case_side_special_air_spike() -> void:
+	await _air_duel(1.6, 0.0, 20.0, 16.0)  # high enough not to land during the hit ending
+	await _play([[1, {"special": true, "x": 1.0}], [120, {}]], 120)
+	var h := dummy.last_hit
+	var down: bool = samples.any(func(s): return s.dummy_launch.y < 0.0)
+	var started := _started()
+	var i := _first_index(&"special_side_hit_air")
+	var halted: bool = i >= 0 and samples[i].vel.x == 0.0
+	var helpless := samples.any(func(s): return s.state == &"helpless")
+	_check("Air side special spikes (270 deg), halts on hit, then helpless anyway",
+		h.get("move", &"") == &"special_side_air" and _near(h.get("launch_angle", 0.0), 270.0) and down
+			and _near(dummy.percent, 27.0) and started == [&"special_side_air", &"special_side_hit_air"] and halted
+			and helpless,
+		"move %s at %.1f deg, launched down %s, %.0f%%, moves %s, halted %s, helpless %s"
+			% [h.get("move", &""), h.get("launch_angle", 0.0), down, dummy.percent, started, halted, helpless])
+
+
+func _case_side_special_whiff_helpless() -> void:
+	var m := base_moveset.get_move(&"special_side_air")
+	await _setup(0, -6)
+	fighter.respawn(Vector3(0, 12, 0))
+	fighter.facing = 1
+	await _frames(1)
+	var steps := [[1, {"special": true, "x": 1.0}], [m.total_frames, {}]]
+	for i in 100:
+		steps.append([1, {"jump": true, "attack": true, "special": true, "dodge": true}])
+		steps.append([1, {}])
+	await _play(steps, 260)
+	var first := -1
+	for i in samples.size():
+		if samples[i].state == &"helpless":
+			first = i
+			break
+	var whole_move: bool = first > 0 and samples[first - 1].move == m.id and samples[first - 1].frame == m.total_frames
+	var landed_at := -1
+	for i in range(maxi(first, 0), samples.size()):
+		if samples[i].state != &"helpless":
+			landed_at = i
+			break
+	var stayed: bool = first >= 0 and landed_at > first and samples[landed_at].state == &"landing"
+	var lag := samples.filter(func(s): return s.state == &"landing").size()
+	_check("Whiffed air side special: whole move, then helpless (no actions) until landing with its landing lag",
+		hits.is_empty() and whole_move and stayed and lag == m.helpless_landing_lag,
+		"no hit %s, played all %d frames %s, helpless until landing %s, landing lag %d (want %d)"
+			% [hits.is_empty(), m.total_frames, whole_move, stayed, lag, m.helpless_landing_lag])
+
+
+func _case_side_special_once_per_airtime() -> void:
+	await _setup(0, -6)
+	fighter.respawn(Vector3(0, 12, 0))
+	fighter.facing = 1
+	await _frames(1)
+	await _play([[1, {"special": true, "x": 1.0}], [10, {}]], 11)
+	var first := _started()
+	# Stand-in for anything that ends the move early in the air.
+	fighter.change_state(&"airborne")
+	await _play([[1, {"special": true, "x": 1.0}], [10, {}]], 11)
+	var again := _started()
+	var used := fighter.air_move_used(&"special_side_air")
+	fighter.take_hit(10.0, 90.0, -1, 0)
+	var hit_resets := not fighter.air_move_used(&"special_side_air")
+	fighter.change_state(&"airborne")
+	fighter.start_move(base_moveset.get_move(&"special_side_air"))
+	fighter.change_state(&"airborne")
+	await _play([[150, {}]], 150)  # fall and land
+	var landed := not fighter.air_move_used(&"special_side_air") and fighter.is_grounded()
+	await _play([[1, {"jump": true}], [6, {}], [1, {"special": true, "x": 1.0}], [10, {}]], 18)
+	var after_landing := _started()
+	_check("Air side special once per airtime: reset by landing and by getting hit",
+		first == [&"special_side_air"] and again.is_empty() and used and hit_resets and landed
+			and after_landing == [&"special_side_air"],
+		"first %s, second in the same airtime %s, flag after a hit cleared %s, after landing %s -> %s"
+			% [first, again, hit_resets, landed, after_landing])
+
+
+func _case_side_special_off_edge() -> void:
+	await _setup(6.5, -6)
+	await _play([[1, {"special": true, "x": 1.0}], [40, {}]], 40)
+	var i := -1
+	for k in samples.size():
+		if samples[k].state in Fighter.AIR_STATES:
+			i = k
+			break
+	_check("Ground side special lunging off the edge goes helpless (Melee)",
+		i > 0 and samples[i].state == &"helpless" and samples[i - 1].move == &"special_side",
+		"left the ground at sample %d into %s" % [i, samples[i].state if i >= 0 else &"-"])
+
+
+func _case_down_special_ground() -> void:
+	var r := world.rules
+	var m := base_moveset.get_move(&"special_down")
+	await _setup(-3, -6)
+	await _play([[1, {"special": true, "y": -1.0}], [m.total_frames + 5, {}]], m.total_frames + 5)
+	var started := _started()
+	var moved: float = samples[-1].pos.x - (-3.0)
+	var grounded := samples.all(func(s): return not (s.state in Fighter.AIR_STATES))
+	var at14: float = samples[13].pos.x - samples[12].pos.x
+	await _setup(0, 1.5)
+	await _play([[1, {"special": true, "y": -1.0}], [40, {}]], 40)
+	var h := dummy.last_hit
+	var clean: HitboxData = m.hitboxes[0]
+	var kb := Knockback.knockback(r, clean.damage, clean.damage, dummy.stats.weight, clean.knockback_growth,
+		clean.base_knockback, 0.0)
+	_check("Ground down special slides forward along the ground; the clean kick (frames 14-16) does 15%",
+		started == [&"special_down"] and moved > 4.0 and moved < 9.0 and grounded and at14 > 0.25
+			and h.get("move_frame", 0) >= 14 and h.get("move_frame", 0) <= 16 and _near(dummy.percent, 15.0)
+			and _near(h.get("kb", 0.0), kb),
+		"moves %s, slid %.2f m, grounded %s, speed on frame 14 %.2f m/frame; hit on frame %d for %.0f%%, KB %.2f (want %.2f)"
+			% [started, moved, grounded, at14, h.get("move_frame", 0), dummy.percent, h.get("kb", 0.0), kb])
+
+
+func _case_down_special_air_landing() -> void:
+	var air := base_moveset.get_move(&"special_down_air")
+	var land := base_moveset.get_move(&"special_down_land")
+	await _setup(0, -6)
+	fighter.respawn(Vector3(0, 4.0, 0))
+	fighter.facing = 1
+	await _frames(1)
+	await _play([[1, {"special": true, "y": -1.0}], [120, {}]], 120)
+	var dive := samples.filter(func(s): return s.move == air.id and s.frame >= 15 and s.frame <= 25)
+	var angle := 0.0
+	if dive.size() >= 2:
+		var d: Vector3 = dive[-1].pos - dive[0].pos
+		angle = rad_to_deg(atan2(d.y, d.x))
+	var lands := samples.filter(func(s): return s.move == land.id)
+	var active := lands.filter(func(s): return not s.active.is_empty()).map(func(s): return s.frame)
+	var last_air: int = samples.filter(func(s): return s.move == air.id).map(func(s): return s.frame).max()
+	var i := _first_index(land.id)
+	var then_idle: bool = i >= 0 and i + lands.size() < samples.size() and samples[i + lands.size()].state == &"idle"
+	_check("Air down special dives diagonally down-forward, then lands into its landing lag (45, hitbox frames 1-2)",
+		dive.size() == 11 and angle < -30.0 and angle > -60.0 and last_air < air.total_frames
+			and lands.size() == land.total_frames and active == [1, 2] and then_idle,
+		"dive angle %.1f deg over %d frames, landed on move frame %d, landing %d frames (want %d), hitbox on %s, then idle %s"
+			% [angle, dive.size(), last_air, lands.size(), land.total_frames, active, then_idle])
+
+
+func _case_down_special_air_ends() -> void:
+	var air := base_moveset.get_move(&"special_down_air")
+	await _setup(0, -6)
+	fighter.respawn(Vector3(10.5, 14.0, 0))
+	fighter.facing = 1
+	await _frames(1)
+	await _play([[1, {"special": true, "y": -1.0}], [air.total_frames + 2, {}], [1, {"jump": true}], [5, {}]],
+		air.total_frames + 9)
+	var count := _count_move(air.id)
+	var after: Dictionary = samples[air.total_frames]
+	var travel: float = samples[air.total_frames - 2].pos.x - 10.5
+	var jumped: bool = samples[-1].state == &"airborne" and samples[-1].vel.y > 0.0
+	_check("Air down special that never lands ends after its frames in a normal fall (not helpless, can jump)",
+		count == air.total_frames and after.state == &"airborne" and travel > 2.0 and travel < 8.0 and jumped,
+		"%d frames (want %d), then %s, travelled %.2f m, double jumped after %s"
+			% [count, air.total_frames, after.state, travel, jumped])
+
+
+# --- Blast-zone KO and respawn (milestone 14) ----------------------------------------------
+
+## Launch the dummy off the right side at 300% (angle 20) and watch the KO and
+## respawn. Returns [first KO sample, first sample back].
+func _side_ko_play() -> Array:
+	var r := world.rules
+	await _setup(0, 1.2)
+	_with_slot(&"jab_1", _hit_move(20, 20, 100, 100))
+	dummy.percent = 300.0
+	dummy.kos = 0
+	# Same start to the bit: a respawn's resting height jitters below 1 mm with
+	# the physics body's leftover floor contact, which would move the exit point.
+	fighter.global_position = Vector3(0, 0, 0)
+	dummy.global_position = Vector3(1.2, 0, 0)
+	var total := 40 + r.respawn_delay + r.respawn_invincible_frames + 10
+	await _play([[1, {"attack": true}], [total, {}]], total)
+	var ko_i := -1
+	var back_i := -1
+	for i in samples.size():
+		if ko_i < 0 and samples[i].dummy_state == &"ko":
+			ko_i = i
+		elif ko_i >= 0 and back_i < 0 and samples[i].dummy_state != &"ko":
+			back_i = i
+	return [ko_i, back_i]
+
+
+func _case_ko_side_and_respawn() -> void:
+	var r := world.rules
+	var bz: BlastZones = world.blast_zones
+	var idx := await _side_ko_play()
+	var ko_i: int = idx[0]
+	var back_i: int = idx[1]
+	var ok := ko_i > 0 and back_i > ko_i
+	var delay := back_i - ko_i
+	var ko: Dictionary = kos_seen[0] if kos_seen.size() == 1 else {}
+	var back: Dictionary = samples[back_i] if ok else {}
+	var at_spawn: bool = ok and back.dummy_pos.distance_to(room.dummy_spawn) < 0.05
+	var inv := samples.filter(func(s): return s.dummy_invincible > 0).size()
+	_check("Launched off the side at 300%: KO at the right blast line, respawn after the delay at spawn, 0%, invincible",
+		ok and ko.get("side", &"") == &"right" and ko.get("id", -1) == 1 and _near(ko.point.x, bz.right)
+			and delay == r.respawn_delay and back.dummy_kos == 1 and at_spawn and back.dummy_percent == 0.0
+			and back.dummy_invincible == r.respawn_invincible_frames and inv == r.respawn_invincible_frames,
+		"KO sample %d, %s side at x %.2f, back after %d frames (want %d), KOs %d, at spawn %s, %.0f%%, invincible %d frames (want %d)"
+			% [ko_i, ko.get("side", &"-"), ko.get("point", Vector3.ZERO).x, delay, r.respawn_delay,
+				back.get("dummy_kos", -1), at_spawn, back.get("dummy_percent", -1.0), inv, r.respawn_invincible_frames])
+	# Invincibility: a jab doesn't connect while it lasts, and does after.
+	await _setup(0, 1.2)
+	dummy.invincible_frames = 30
+	await _play([[1, {"attack": true}], [30, {}]], 31)
+	var blocked := hits.is_empty()
+	await _play([[1, {"attack": true}], [30, {}]], 31)
+	_check("Respawn invincibility: hits pass through until it runs out", blocked and hits.size() == 1,
+		"hit while invincible: %s, hit after: %d" % [not blocked, hits.size()])
+
+
+func _case_blast_lines() -> void:
+	var bz: BlastZones = world.blast_zones
+	await _setup(0, -6)
+	dummy.respawn(Vector3(0, bz.top + 1.0, 0))
+	await _play([], 5)
+	var top_free := kos_seen.is_empty() and dummy.state != &"ko"
+	dummy.respawn(Vector3(0, bz.top + 1.0, 0))
+	dummy.take_hit(120.0, 90.0, 1, 0)
+	await _play([], 3)
+	var top_ko: bool = kos_seen.size() == 1 and kos_seen[0].side == &"top"
+	var sides := []
+	for p in [Vector3(bz.left - 1.0, 2, 0), Vector3(bz.right + 1.0, 2, 0), Vector3(0, bz.bottom - 1.0, 0)]:
+		dummy.respawn(p)
+		await _play([], 2)
+		sides.append(kos_seen[0].side if kos_seen.size() == 1 else &"-")
+	dummy.respawn(Vector3(3, 0.05, 0))
+	_check("Blast lines: above the top only KOs in tumble/hitstun; left, right and bottom always KO",
+		top_free and top_ko and sides == [&"left", &"right", &"bottom"],
+		"above top while airborne survived %s, tumbling KO'd %s, sides %s" % [top_free, top_ko, sides])
+
+
+func _case_ko_deterministic() -> void:
+	var runs := []
+	for k in 2:
+		var idx := await _side_ko_play()
+		runs.append([idx, kos_seen.duplicate(true), samples[-1].dummy_pos, dummy.kos])
+	_check("KO and respawn are deterministic (same tick, exit point and respawn)",
+		runs[0] == runs[1] and runs[0][1].size() == 1, "run 1 %s / run 2 %s" % [runs[0], runs[1]])
+
+
+# --- Training room (milestone 15) ----------------------------------------------------------
+
+func _case_frame_data_pure() -> void:
+	var m := _test_move(&"fd", 30, [_hb(0, 0, 5, 7, Vector2.ZERO, 1.0), _hb(1, 1, 6, 9, Vector2.ZERO, 1.0),
+		_hb(0, 2, 14, 15, Vector2.ZERO, 1.0)] as Array[HitboxData])
+	var ranges := FrameData.active_ranges(m)
+	var faf := FrameData.first_actionable(m)
+	var adv := FrameData.advantage(m, 6, 20)  # 20 - (30 - 6) = -4
+	m.iasa = 25
+	var adv_iasa := FrameData.advantage(m, 6, 20)  # 20 - (25 - 1 - 6) = 2
+	var follow := _test_move(&"follow", 24, [] as Array[HitboxData])
+	var adv_follow := FrameData.advantage(m, 6, 20, follow)  # 20 - 24 = -4
+	var adv_lag := FrameData.advantage(m, 6, 20, null, 3)  # electric: victim frozen 3 longer
+	var jab := base_moveset.get_move(&"jab_1")
+	var side := base_moveset.get_move(&"special_side")
+	var ok := ranges == [Vector2i(5, 9), Vector2i(14, 15)] and FrameData.startup(m) == 5 and faf == 31 \
+		and FrameData.first_actionable(m) == 25 and adv == -4 and adv_iasa == 2 and adv_follow == -4 \
+		and adv_lag == 5 and FrameData.ranges_text(ranges) == "5-9, 14-15" and FrameData.startup(jab) == 3 \
+		and FrameData.startup(side) == 15 and FrameData.active_ranges(side) == [Vector2i(15, 33)]
+	_check("Frame data: startup, merged active ranges, first actionable frame, advantage = stun - frames left",
+		ok, "ranges %s, FAF %d / %d with IASA, advantage %d / %d / %d / %d (want -4 / 2 / -4 / 5), jab startup %d, side special %d %s"
+			% [ranges, faf, FrameData.first_actionable(m), adv, adv_iasa, adv_follow, adv_lag, FrameData.startup(jab),
+				FrameData.startup(side), FrameData.active_ranges(side)])
+
+
+func _case_combo_counter_pure() -> void:
+	var c := ComboCounter.new()
+	var got := []
+	for step in [[false, 10.0], [true, 5.0], [true, 3.0], [false, 7.0]]:
+		c.record(step[0], step[1])
+		got.append([c.hits, c.damage])
+	_check("Combo counter: hits in hitstun add up, a hit outside hitstun starts over; best combo kept",
+		got == [[1, 10.0], [2, 15.0], [3, 18.0], [1, 7.0]] and c.best_hits == 3 and c.best_damage == 18.0,
+		"%s, best %d hits %.0f%%" % [got, c.best_hits, c.best_damage])
+
+
+func _case_combo_in_game() -> void:
+	var a := _hb(0, 0, 2, 3, Vector2(10, 10), 6.0)
+	a.damage = 3.0
+	a.angle = 90
+	a.base_knockback = 100.0
+	a.knockback_growth = 0.0
+	var b := _hb(0, 1, 8, 9, Vector2(10, 14), 12.0)
+	b.damage = 4.0
+	await _setup(0, 1.2)
+	_with_slot(&"jab_1", _test_move(&"two_hit", 30, [a, b] as Array[HitboxData]))
+	var flags := []
+	var on_hit := func(_att: Fighter, t: Fighter, _h: HitboxData, _s: bool) -> void: flags.append(t.last_hit.get("combo"))
+	world.hit_landed.connect(on_hit)
+	var combo: ComboCounter = room.call("combo_of", dummy)
+	combo.reset()  # it keeps the best combo from earlier cases
+	await _play([[1, {"attack": true}], [30, {}]], 31)
+	var two := [combo.hits, combo.damage]
+	await _play([[120, {}], [1, {"attack": true}], [30, {}]], 151)  # dummy out of hitstun first
+	world.hit_landed.disconnect(on_hit)
+	var fresh := [combo.hits, combo.damage]
+	_check("Combo counter in the room: a hit in hitstun continues the combo, a hit after it ends starts over",
+		flags == [false, true, false, true] and two == [2, 7.0] and fresh == [2, 7.0] and combo.best_hits == 2,
+		"combo flags %s, after the two-hit move %s, after recovering %s" % [flags, two, fresh])
+
+
+func _case_training_readout() -> void:
+	var r := world.rules
+	var jab := base_moveset.get_move(&"jab_1")
+	await _setup(0, 1.2)
+	await _play([[1, {"attack": true}], [30, {}]], 31)
+	var info: Dictionary = room.get("last_hit_info")
+	var want := FrameData.advantage(jab, info.get("frame", 0), dummy.last_hit.get("hitstun", 0))
+	var text: String = room.call("_overlay_text")
+	var hud: String = room.call("_percent_text")
+	await _setup(0, 1.2)
+	await _play([[1, {"attack": true}], [30, {}]], 31, [[40, {"dodge": true}]])
+	var shield: Dictionary = room.get("last_hit_info")
+	var want_shield := FrameData.advantage(jab, shield.get("frame", 0), Knockback.shield_stun(r, jab.hitboxes[0].damage))
+	_check("Training readout: last move's frame data, advantage on hit and on shield, percents and KOs",
+		room.get("last_move") == jab and info.get("advantage", 99) == want and not info.get("shielded", true)
+			and shield.get("shielded", false) and shield.get("advantage", 99) == want_shield
+			and text.contains("jab_1") and text.contains("startup 3") and hud.contains("%") and hud.contains("KOs"),
+		"on hit %+d (want %+d), on shield %+d (want %+d), overlay has jab_1 %s / startup 3 %s, HUD has KOs %s: '%s'"
+			% [info.get("advantage", 99), want, shield.get("advantage", 99), want_shield, text.contains("jab_1"),
+				text.contains("startup 3"), hud.contains("KOs"), hud.replace("\n", " | ")])

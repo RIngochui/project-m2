@@ -126,3 +126,13 @@ extends Resource
 ## Largest launch-angle change from DI, with the stick fully perpendicular to
 ## the launch. Change = perp^2 * this. Melee: about 18 degrees.
 @export var di_max_angle := 18.0
+
+@export_group("KO and respawn")
+## Frames between crossing a blast line and coming back at the spawn point.
+## Placeholder: Melee's KO-to-respawn-platform time isn't on SmashWiki; about
+## a second reads well in a single room.
+@export var respawn_delay := 60
+## Invincible frames after a respawn. Melee: 120 after leaving the respawn
+## platform (SmashWiki: Revival platform). There is no platform here: the
+## fighter drops in and the frames start right away.
+@export var respawn_invincible_frames := 120

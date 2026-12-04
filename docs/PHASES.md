@@ -71,9 +71,9 @@ To do:
 - [x] Moveset, ground: jab combo, 3 tilts, dash attack, 3 chargeable smashes
 - [x] Moveset, air: 5 aerials with landing lag
 - [x] Moveset, specials: up and neutral (built)
-- [ ] Moveset, specials: side and down, after playtesting up and neutral
-- [ ] Blast-zone KO with KO effect and respawn
-- [ ] Training room: dummies, % display, reset, hitbox view, frame data readout
+- [x] Moveset, specials: side and down
+- [x] Blast-zone KO with KO effect and respawn
+- [x] Training room: dummies, % display, reset, hitbox view, frame data readout
 - [ ] **(playtest)** Combos, knockback growth, KO percents
 
 **Done when:** combos flow, hits feel heavy, and KOs land at sensible percents.

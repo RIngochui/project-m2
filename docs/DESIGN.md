@@ -91,8 +91,15 @@ Nintendo move or character. Frame data lives in move resources, not here.
     then dashes in the chosen stick direction (any angle) with a hitbox, then
     helpless fall.
 - **Throws:** Falcon's four. Down throw is the low-percent combo starter.
-- **Order:** specials start with up (recovery) and neutral; side and down come
-  after the first playtest, as in PHASES.md.
+- **Side and down details (built):** side special is once per airtime and
+  ends helpless in the air (hit or miss); air down special ends in a normal
+  fall if it never lands. Simplified vs Melee: side special damages on the
+  lunge (no separate search box), no wall cancel; dive-kick landing hitbox
+  hits anyone; no double-jump refund.
+- **Blast zones and respawn:** per-room `BlastZones` resource; the top line
+  only KOs fighters in hitstun or tumble. Respawn after `respawn_delay`
+  frames at the spawn point, 0%, `respawn_invincible_frames` (120) of
+  invincibility, no respawn platform.
 
 ### Combat rules (decided)
 

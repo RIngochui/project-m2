@@ -1,0 +1,59 @@
+[gd_resource type="Resource" script_class="MoveData" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://combat/hitbox_data.gd" id="1_hit"]
+[ext_resource type="Script" path="res://combat/move_data.gd" id="2_move"]
+[ext_resource type="Script" path="res://combat/move_motion.gd" id="3_motion"]
+
+[sub_resource type="Resource" id="Front"]
+script = ExtResource("1_hit")
+start = 1
+end = 2
+offset = Vector2(7.0308, 2.0)
+radius = 3.906
+damage = 9.0
+angle = 80
+base_knockback = 80.0
+knockback_growth = 20.0
+fixed_knockback = 0.0
+shield_damage = 0.0
+hitlag_mult = 1.0
+group = 0
+priority = 0
+
+[sub_resource type="Resource" id="Back"]
+script = ExtResource("1_hit")
+start = 1
+end = 2
+offset = Vector2(-7.0308, 2.0)
+radius = 3.906
+damage = 9.0
+angle = 80
+base_knockback = 80.0
+knockback_growth = 20.0
+fixed_knockback = 0.0
+shield_damage = 0.0
+hitlag_mult = 1.0
+group = 0
+priority = 1
+
+[sub_resource type="Resource" id="Center"]
+script = ExtResource("1_hit")
+start = 1
+end = 2
+offset = Vector2(0.0, 2.0)
+radius = 3.906
+damage = 9.0
+angle = 80
+base_knockback = 80.0
+knockback_growth = 20.0
+fixed_knockback = 0.0
+shield_damage = 0.0
+hitlag_mult = 1.0
+group = 0
+priority = 2
+
+[resource]
+script = ExtResource("2_move")
+id = &"special_down_land"
+hitboxes = Array[ExtResource("1_hit")]([SubResource("Front"), SubResource("Back"), SubResource("Center")])
+total_frames = 45

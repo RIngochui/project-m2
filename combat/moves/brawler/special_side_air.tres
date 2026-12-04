@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="MoveData" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://combat/hitbox_data.gd" id="1_hit"]
+[ext_resource type="Script" path="res://combat/move_data.gd" id="2_move"]
+[ext_resource type="Script" path="res://combat/move_motion.gd" id="3_motion"]
+
+[sub_resource type="Resource" id="Lunge"]
+script = ExtResource("1_hit")
+start = 18
+end = 33
+offset = Vector2(6.0, 8.0)
+radius = 7.49952
+damage = 7.0
+angle = 270
+base_knockback = 60.0
+knockback_growth = 70.0
+fixed_knockback = 0.0
+shield_damage = 2.0
+hitlag_mult = 1.0
+group = 0
+priority = 0
+
+[sub_resource type="Resource" id="Dash"]
+script = ExtResource("3_motion")
+start = 18
+end = 33
+velocity = Vector2(2.2, 0.0)
+additive = false
+
+[sub_resource type="Resource" id="Brake"]
+script = ExtResource("3_motion")
+start = 34
+end = 34
+velocity = Vector2(0.5, 0.0)
+additive = false
+
+[resource]
+script = ExtResource("2_move")
+id = &"special_side_air"
+hitboxes = Array[ExtResource("1_hit")]([SubResource("Lunge")])
+motion = Array[ExtResource("3_motion")]([SubResource("Dash"), SubResource("Brake")])
+total_frames = 79
+usable_on_ground = false
+usable_in_air = true
+hit_slot = &"special_side_hit"
+once_per_airtime = true
+ends_helpless = true
+helpless_landing_lag = 20
+landing_lag = 20

@@ -10,7 +10,9 @@ extends Resource
 ## getup_attack, special_neutral, special_side, special_up, special_down.
 ## A slot with an "_air" twin (special_neutral_air) uses the twin in the air.
 ## Follow-up moves (jab_2, jab_3, the rapid loop) are reached through MoveData
-## chain_slot / toggle_chain_slot / end_slot, not straight from input.
+## chain_slot / toggle_chain_slot / end_slot, not straight from input; so are
+## special_side_hit (+ _air, MoveData.hit_slot) and special_down_land
+## (MoveData.landing_slot).
 
 ## Slot name -> move.
 @export var moves: Dictionary[StringName, MoveData] = {}

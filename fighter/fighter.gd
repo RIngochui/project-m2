@@ -17,6 +17,11 @@ extends CharacterBody3D
 ## hitlag, then launches the target (DI read on the last hitlag frame) into
 ## hitstun. Launch velocity (`launch_vel`) is kept apart from the fighter's
 ## own velocity (`vel`, gravity and drift), as in Melee.
+##
+## KO: the CombatWorld calls start_ko() when the fighter crosses a blast line.
+## The fighter then sits in the `ko` state (hidden, untouchable, not moving)
+## for rules.respawn_delay frames and respawns at spawn_point with 0% and
+## rules.respawn_invincible_frames of invincibility.
 
 signal state_changed(from: StringName, to: StringName)
 signal landed(kind: StringName)
@@ -25,6 +30,9 @@ signal grab_started(target: Fighter)
 ## Grab pressed again while holding `target`. Hook for Phase 3 traps (spikes,
 ## fans, crushers): a room listens and turns it into a one-use instant KO.
 signal hold_action(target: Fighter)
+## A move started (any way: input, follow-up, landing, test). For the training
+## room's frame data readout; gameplay never listens to it.
+signal move_started(move: MoveData)
 
 const UNIT := 0.1  # meters per Melee unit
 const GROUND_STICK := -1.0  # m/s pushed into the floor so the fighter notices walking off edges
@@ -38,6 +46,11 @@ const GROUND_STATES := [&"idle", &"walk", &"dash", &"run", &"run_brake", &"run_t
 const LEDGE_STATES := [&"ledge_hang", &"ledge_getup", &"ledge_roll"]
 ## Held by another fighter: CombatWorld places us, we don't move ourselves.
 const HELD_STATES := [&"grabbed"]
+## Blast-zone KO: waiting to respawn. Not moving, hidden, untouchable.
+const KO_STATES := [&"ko"]
+## Damage states. Above the top blast line only these are KO'd (Melee), and
+## hits on a fighter still stunned in them count as a combo.
+const DAMAGE_STATES := [&"hitstun", &"tumble", &"hitstun_ground"]
 ## States a grab can't catch (Melee: no grabbing knocked-down fighters).
 const UNGRABBABLE_STATES := [&"knockdown", &"lying", &"grab_release", &"grabbed"]
 const EDGE_PROBE := 0.3  # meters above and below the feet that _floor_at() looks for ground
@@ -106,6 +119,14 @@ var grab_timer := 0
 ## a held fighter whose timer ran out, and a thrower on its release frame.
 var wants_release := false
 var throw_pending := false
+## Blast-zone KOs suffered (for the training overlay). Not reset by respawn.
+var kos := 0
+## Where this fighter comes back after a KO. Defaults to where it was on
+## _ready; rooms set it to their spawn marker.
+var spawn_point := Vector3.ZERO
+## Respawn invincibility frames left: hits and grabs pass through (like
+## intangibility, kept apart so move intangibility can't cut it short).
+var invincible_frames := 0
 
 var _ledge_cooldowns := {}
 var _jumpsquat_dodge := false
@@ -153,6 +174,13 @@ var _travel_dir := Vector2(0.0, 1.0)
 var _helpless_lag := -1
 ## Facing an attack should start with (back tilts and smashes turn around).
 var _route_facing := 1
+## Ids of once_per_airtime moves used since the last landing, ledge grab or hit.
+var _air_moves_used: Array[StringName] = []
+## The current move connected (hit or shield) at least once: MoveData.hit_slot.
+var _move_connected := false
+## Still stunned by the last hit (hitstun not over yet, including its last
+## frame). Cleared on the first free frame or on landing out of it.
+var _stunned := false
 
 @onready var _visual: Node3D = get_node_or_null("Visual")
 @onready var _body_mat: StandardMaterial3D = _find_body_material()
@@ -168,6 +196,7 @@ func _ready() -> void:
 	if rules == null:
 		rules = CombatRules.new()
 	add_to_group(&"fighters")
+	spawn_point = global_position
 	jumps_left = stats.air_jumps
 	shield_health = stats.shield_max
 	floor_snap_length = 0.25
@@ -196,6 +225,8 @@ func tick() -> void:
 	_track_toggles(false)
 	if intangible_frames > 0:
 		intangible_frames -= 1
+	if invincible_frames > 0:
+		invincible_frames -= 1
 	if platform_drop_timer > 0:
 		platform_drop_timer -= 1
 	for l in _ledge_cooldowns.keys():
@@ -206,7 +237,7 @@ func tick() -> void:
 
 	call(&"_tick_" + state)
 
-	if state in LEDGE_STATES or state in HELD_STATES:
+	if state in LEDGE_STATES or state in HELD_STATES or state in KO_STATES:
 		velocity = Vector3.ZERO
 	else:
 		_move()
@@ -261,9 +292,69 @@ func is_grounded() -> bool:
 
 
 ## Hook for combat: hits pass through while true (airdodge, spot dodge, roll,
-## ledge grab and ledge roll set it).
+## ledge grab and ledge roll set it; respawn invincibility and KO too).
 func is_intangible() -> bool:
-	return intangible_frames > 0
+	return intangible_frames > 0 or invincible_frames > 0 or state == &"ko"
+
+
+## Waiting to respawn after a blast-zone KO.
+func is_ko() -> bool:
+	return state == &"ko"
+
+
+## In a damage state (hitstun or tumble, airborne). The top blast line only
+## KOs these (Melee).
+func in_damage_state() -> bool:
+	return state == &"hitstun" or state == &"tumble"
+
+
+## Still stunned by a hit: can't act before the next hit lands. The training
+## combo counter uses it (CombatWorld stores it as the hit record's "combo").
+func is_stunned() -> bool:
+	return _stunned and state in DAMAGE_STATES
+
+
+## Hook for combat: one of the current move's hitboxes connected (hit or shield).
+func note_connect() -> void:
+	_move_connected = true
+
+
+## True if the once_per_airtime move `id` was used in this airtime.
+func air_move_used(id: StringName) -> bool:
+	return id in _air_moves_used
+
+
+## The move a connect switches the current move to (MoveData.hit_slot, its
+## "_air" twin in the air), or null.
+func hit_follow_up() -> MoveData:
+	if current_move == null or current_move.hit_slot == &"":
+		return null
+	return _move_for(current_move.hit_slot)
+
+
+## Hook for combat: crossed a blast line. Lets go of everything and waits in
+## the `ko` state for rules.respawn_delay frames (see _tick_ko).
+func start_ko() -> void:
+	if grabbed_target != null and grabbed_target.grabbed_by == self:
+		grabbed_target.release_from_grab(0.0)
+	_break_grab_links()
+	_release_ledge(false)
+	current_move = null
+	_continue_move = null
+	vel = Vector2.ZERO
+	launch_vel = Vector2.ZERO
+	velocity = Vector3.ZERO
+	hitstun_left = 0
+	hitlag_frames = 0
+	_pending_launch = {}
+	_stunned = false
+	fastfalling = false
+	on_platform = null
+	intangible_frames = 0
+	invincible_frames = 0
+	kos += 1
+	change_state(&"ko")
+	_update_visual()
 
 
 ## Hook for combat: true while the shield bubble is up and can take hits.
@@ -427,12 +518,16 @@ func start_move(move: MoveData, as_state: StringName = &"") -> void:
 	_hit_groups.clear()
 	_chain_requested = false
 	_continue_move = null
+	_move_connected = false
 	if as_state == &"":
 		as_state = &"air_attack" if state in AIR_STATES else &"attack"
+	if as_state == &"air_attack" and move.once_per_airtime and not (move.id in _air_moves_used):
+		_air_moves_used.append(move.id)
 	change_state(as_state)
 	state_frame = 1
 	_move_intangibility()
 	_apply_move_motion(false)
+	move_started.emit(move)
 
 
 ## The move's intangible frames (getup attack, throws).
@@ -459,6 +554,7 @@ func start_hitlag(frames: int) -> void:
 ## tumble) on a knocked-down fighter forces a getup instead.
 func take_hit(kb: float, angle: float, dir_x: int, hitlag: int, damage := 0.0) -> void:
 	var grounded := is_grounded() and not (state in LEDGE_STATES)
+	_air_moves_used.clear()
 	if grabbed_target != null and grabbed_target.grabbed_by == self:
 		grabbed_target.release_from_grab(float(facing) * stats.grab_release_speed)
 	_break_grab_links()
@@ -479,6 +575,7 @@ func take_hit(kb: float, angle: float, dir_x: int, hitlag: int, damage := 0.0) -
 	airdodge_available = true
 	facing = -dir_x  # face the attacker
 	hitstun_left = Knockback.hitstun(rules, kb)
+	_stunned = true
 	var world := Knockback.world_angle(angle, dir_x)
 	var tumble := kb >= rules.tumble_threshold
 	var stay := grounded and not tumble and sin(deg_to_rad(world)) <= 0.000001
@@ -564,6 +661,10 @@ func respawn(at: Vector3) -> void:
 	_break_grab_links()
 	_tech_window_left = 0
 	_tech_lockout_left = 0
+	invincible_frames = 0
+	_air_moves_used.clear()
+	_move_connected = false
+	_stunned = false
 	change_state(&"airborne")
 
 
@@ -640,6 +741,7 @@ func _resolve_platforms(prev_feet: float) -> void:
 func _land() -> void:
 	var kind := &"normal"
 	var next := &"landing"
+	var landing_move: MoveData = null
 	if state == &"airdodge":
 		kind = &"wavedash"
 		vel.x *= stats.wavedash_speed_mult
@@ -656,6 +758,8 @@ func _land() -> void:
 		var auto := (m.autocancel_before > 0 and state_frame <= m.autocancel_before) \
 			or (m.autocancel_from > 0 and state_frame >= m.autocancel_from)
 		_landing_lag = stats.landing_lag if auto else m.landing_lag
+		if m.landing_slot != &"" and moveset != null:
+			landing_move = moveset.get_move(m.landing_slot)
 	elif state == &"hitstun":
 		# Melee: landing fast ends hitstun in normal landing lag; landing
 		# slowly carries the hitstun on along the ground.
@@ -690,6 +794,13 @@ func _land() -> void:
 	fastfalling = false
 	jumps_left = stats.air_jumps
 	airdodge_available = true
+	_air_moves_used.clear()
+	_stunned = _stunned and next == &"hitstun_ground"
+	if landing_move != null:
+		# The dive kick's landing: a ground move with its own hitbox and lag.
+		start_move(landing_move, &"attack")
+		landed.emit(&"special")
+		return
 	change_state(next)
 	landed.emit(kind)
 
@@ -704,6 +815,10 @@ func _leave_ground() -> void:
 		change_state(&"hitstun")
 	elif state == &"knockdown":
 		change_state(&"tumble")
+	elif state == &"attack" and current_move != null and current_move.helpless_off_edge:
+		_helpless_lag = current_move.helpless_landing_lag
+		current_move = null
+		change_state(&"helpless")
 	elif state == &"attack" and current_move != null and current_move.usable_in_air:
 		# A move that works in the air (up special) carries on, same frame.
 		var f := state_frame
@@ -1111,6 +1226,8 @@ func _move_for(slot: StringName) -> MoveData:
 		m = moveset.get_move(slot)
 	if m == null or not (m.usable_in_air if in_air else m.usable_on_ground):
 		return null
+	if in_air and m.once_per_airtime and m.id in _air_moves_used:
+		return null
 	return m
 
 
@@ -1151,6 +1268,10 @@ func _try_special() -> bool:
 			slot = &"special_side"
 	var m := _move_for(slot)
 	if m == null:
+		if _used_this_airtime(slot):
+			# Used up: the press does nothing (it must not stay buffered and
+			# become a neutral special once the stick is let go).
+			input.consume(InputSource.Btn.SPECIAL)
 		return false
 	input.consume(InputSource.Btn.SPECIAL)
 	if input.jump_from_tap():
@@ -1159,6 +1280,17 @@ func _try_special() -> bool:
 		facing = int(signf(s.x))
 	_start_fresh(m)
 	return true
+
+
+## True if `slot` (its "_air" variant first) is a once_per_airtime move
+## already used in this airtime.
+func _used_this_airtime(slot: StringName) -> bool:
+	if moveset == null or not (state in AIR_STATES):
+		return false
+	var m := moveset.get_move(StringName(String(slot) + "_air"))
+	if m == null:
+		m = moveset.get_move(slot)
+	return m != null and m.once_per_airtime and m.id in _air_moves_used
 
 
 ## The follow-up of `m`: toggle_chain_slot once enough attack toggles were
@@ -1249,6 +1381,8 @@ func _angled(slot: StringName, y: float) -> StringName:
 
 
 func _tick_attack() -> void:
+	if _connect_follow_up():
+		return
 	if _charging():
 		return
 	_move_reverse()
@@ -1261,6 +1395,8 @@ func _tick_attack() -> void:
 
 
 func _tick_air_attack() -> void:
+	if _connect_follow_up():
+		return
 	if _charging():
 		return
 	_move_reverse()
@@ -1274,6 +1410,20 @@ func _tick_air_attack() -> void:
 		return
 	_check_fast_fall()
 	_apply_move_motion(true)
+
+
+## Melee search-then-hit (MoveData.hit_slot): on the first free frame after
+## the move connected, stop dead and play the hit move from frame 1.
+func _connect_follow_up() -> bool:
+	if not _move_connected:
+		return false
+	var next := hit_follow_up()
+	if next == null:
+		return false
+	vel = Vector2.ZERO
+	fastfalling = false
+	start_move(next)
+	return true
 
 
 ## Smash charge: while the charge buttons stay held, the move waits on its
@@ -1411,6 +1561,7 @@ func _units_pos() -> Vector2:
 ## (Melee), then free.
 func _tick_hitstun() -> void:
 	if hitstun_left <= 0:
+		_stunned = false
 		change_state(&"airborne")
 		_tick_airborne()
 		return
@@ -1422,6 +1573,7 @@ func _tick_hitstun() -> void:
 func _tick_hitstun_ground() -> void:
 	_apply_traction()
 	if hitstun_left <= 0:
+		_stunned = false
 		_end_action()
 		return
 	hitstun_left -= 1
@@ -1435,6 +1587,7 @@ func _tick_tumble() -> void:
 		hitstun_left -= 1
 		_apply_gravity()
 		return
+	_stunned = false
 	if _try_ledge_grab():
 		return
 	_check_fast_fall()
@@ -1778,6 +1931,7 @@ func _grab_ledge(l: Ledge) -> void:
 	fastfalling = false
 	jumps_left = stats.air_jumps
 	airdodge_available = true
+	_air_moves_used.clear()
 	intangible_frames = stats.ledge_intangible if touched_ground_since_ledge else 0
 	touched_ground_since_ledge = false
 	global_position = _hang_position(l)
@@ -1860,6 +2014,19 @@ func _tick_ledge_climb(frames: int) -> void:
 
 
 # =============================================================================
+# KO
+# =============================================================================
+
+## Waiting off-screen after a blast-zone KO; respawns at spawn_point with 0%
+## and respawn invincibility after rules.respawn_delay frames.
+func _tick_ko() -> void:
+	vel = Vector2.ZERO
+	if state_frame >= rules.respawn_delay:
+		respawn(spawn_point)
+		invincible_frames = rules.respawn_invincible_frames
+
+
+# =============================================================================
 # Visuals (placeholder until Blender models arrive)
 # =============================================================================
 
@@ -1925,6 +2092,7 @@ func _find_shield_material() -> StandardMaterial3D:
 func _update_visual() -> void:
 	if _visual:
 		_visual.scale.x = facing
+		_visual.visible = state != &"ko"
 	if _shield_bubble:
 		_shield_bubble.visible = is_shielding()
 		var health := shield_health / stats.shield_max

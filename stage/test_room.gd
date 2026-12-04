@@ -1,20 +1,24 @@
 extends Node3D
-## Gray-box room for tuning fighter movement and combat.
-## Handles blast-zone KOs, the follow camera, frame advance, the debug overlay,
-## input recording (F2 record / stop, F3 replay the last recording), the
-## training dummy and the hitbox view (F4, on by default).
+## Gray-box room for tuning fighter movement and combat: the training room.
+## Sets up blast zones and spawn points (the CombatWorld does the KOs), the
+## follow camera, frame advance, the debug overlay, input recording (F2 record
+## / stop, F3 replay the last recording), the training dummy (F5 / F6), the
+## hitbox view (F4, on by default), reset (R), the percent HUD, the frame data
+## readout and the combo counter.
+##
+## Everything training-related here is read-only display: it listens to
+## CombatWorld.hit_landed / fighter_ko and Fighter.move_started (all emitted in
+## physics) and keeps its own display records. Debug keys are read in
+## _process but applied in the next physics tick.
 
-## Leave these bounds and you're KO'd. In real rooms, the camera bounds will
-## double as blast lines.
-@export var blast_min := Vector2(-28, -14)
-@export var blast_max := Vector2(28, 18)
+## Blast lines (meters). Cross one and you're KO'd; above the top one only in
+## hitstun or tumble. In real rooms, the camera bounds will double as these.
+@export var blast_zones: BlastZones
 @export var fighter_path: NodePath = ^"Fighter"
 @export var spawn_path: NodePath = ^"Spawn"
 ## Optional standing training dummy. It respawns where it started.
 @export var dummy_path: NodePath = ^"Dummy"
 
-var kos := 0
-var dummy_kos := 0
 var _paused := false
 var recorder: InputRecorder
 var _replay: ReplayInput
@@ -25,10 +29,19 @@ var _want_record := false
 var _want_replay := false
 var _want_dummy_mode := false
 var _want_dummy_percent := false
+var _want_reset := false
 ## Percent F6 adds to the dummy.
 const DUMMY_PERCENT_STEP := 30.0
 ## Where the dummy started; it respawns here.
 var dummy_spawn := Vector3.ZERO
+
+## Training readout (display only). The player's last move started.
+var last_move: MoveData = null
+## The player's last hit: {move, frame, stun, shielded, advantage, aerial,
+## throw}. Advantage is FrameData.advantage; empty until a hit lands.
+var last_hit_info := {}
+## Combo counters by target fighter_id (see combo_of).
+var combos := {}
 
 @onready var fighter: Fighter = get_node(fighter_path)
 @onready var spawn: Marker3D = get_node(spawn_path)
@@ -36,33 +49,135 @@ var dummy_spawn := Vector3.ZERO
 @onready var overlay: Label = $Debug/Overlay
 @onready var dummy: Fighter = get_node_or_null(dummy_path)
 @onready var hitbox_view: Node3D = get_node_or_null(^"HitboxView")
+@onready var world: CombatWorld = get_node_or_null(^"CombatWorld")
+@onready var percent_label: Label = get_node_or_null(^"Debug/Percent")
 
 
 func _ready() -> void:
 	fighter.global_position = spawn.global_position
+	fighter.spawn_point = spawn.global_position
 	if fighter.input is PlayerInput:  # tests drive the fighter themselves
 		recorder = InputRecorder.new(fighter.input)
 		fighter.input = recorder
 	camera.global_position = fighter.global_position + Vector3(0, 2.0, 16)
 	if dummy != null:
 		dummy_spawn = dummy.global_position
+		dummy.spawn_point = dummy_spawn
 		if not (dummy.input is ScriptedInput):  # tests drive the dummy themselves
 			dummy.input = DummyInput.new(dummy)
+	if blast_zones == null:
+		blast_zones = BlastZones.new()
+	if world != null:
+		world.blast_zones = blast_zones
+		world.hit_landed.connect(_on_hit_landed)
+		world.fighter_ko.connect(_on_fighter_ko)
+	fighter.move_started.connect(_on_move_started)
 
 
 func _physics_process(_delta: float) -> void:
 	_apply_recording_requests()
 	_apply_dummy_requests()
+	_apply_reset_request()
 	if _replay != null and _replay.finished():
 		_replay = null
 		fighter.input = recorder
 		_status = "replay done"
-	if _out_of_bounds(fighter):
-		kos += 1
-		fighter.respawn(spawn.global_position)
-	if dummy != null and _out_of_bounds(dummy):
-		dummy_kos += 1
+
+
+## R: everyone back to their spawn at 0%, KO counts and combos cleared.
+func _apply_reset_request() -> void:
+	if not _want_reset:
+		return
+	_want_reset = false
+	fighter.respawn(spawn.global_position)
+	fighter.kos = 0
+	if dummy != null:
 		dummy.respawn(dummy_spawn)
+		dummy.kos = 0
+	for c: ComboCounter in combos.values():
+		c.reset()
+	last_hit_info = {}
+
+
+# --- Training readout (display only) -------------------------------------------------------
+
+func _on_move_started(m: MoveData) -> void:
+	last_move = m
+
+
+## Combo counter for hits on `target` (created on first use).
+func combo_of(target: Fighter) -> ComboCounter:
+	if not combos.has(target.fighter_id):
+		combos[target.fighter_id] = ComboCounter.new()
+	return combos[target.fighter_id]
+
+
+## Records the combo and, for the player's hits, the frame advantage.
+func _on_hit_landed(attacker: Fighter, target: Fighter, _hitbox: HitboxData, shielded: bool) -> void:
+	var rec := target.last_hit
+	var dmg: float = rec.get("damage", 0.0)
+	if not shielded:
+		combo_of(target).record(rec.get("combo", false), dmg)
+	var m := attacker.current_move
+	if attacker != fighter or m == null:
+		return
+	var is_throw := m.throw_hit != null
+	if not shielded and not rec.has("kb"):
+		return  # pummel: the target stays held, no stun to compare
+	var frame: int = rec.get("move_frame", 0)
+	if is_throw:
+		frame = m.throw_release_frame
+	var stun: int = Knockback.shield_stun(world.rules, dmg) if shielded else int(rec.get("hitstun", 0))
+	var diff: int = 0 if is_throw else int(rec.get("hitlag", 0)) - Knockback.hitlag(world.rules, dmg)
+	last_hit_info = {
+		"move": m.id, "frame": frame, "stun": stun, "shielded": shielded, "throw": is_throw,
+		"aerial": m.usable_in_air and not m.usable_on_ground,
+		"advantage": FrameData.advantage(m, frame, stun, attacker.hit_follow_up(), diff),
+	}
+
+
+## Visual only: a burst at the exit point, kept on screen.
+func _on_fighter_ko(_f: Fighter, at: Vector3, side: StringName) -> void:
+	KoEffect.spawn(self, at, side, camera)
+
+
+## Bottom HUD: every fighter's percent and KOs.
+func _percent_text() -> String:
+	var parts := PackedStringArray()
+	var all: Array[Fighter] = [fighter]
+	all.append_array(_others())
+	for f in all:
+		var who := "YOU" if f == fighter else ("DUMMY" if f == dummy else "FIGHTER %d" % f.fighter_id)
+		var note := ""
+		if f.is_ko():
+			note = "  (respawning)"
+		elif f.invincible_frames > 0:
+			note = "  (invincible %d)" % f.invincible_frames
+		parts.append("%s %.0f%%  KOs %d%s" % [who, f.percent, f.kos, note])
+	return "        ".join(parts)
+
+
+func _frame_data_lines() -> PackedStringArray:
+	var lines := PackedStringArray()
+	lines.append("FRAME DATA  " + (FrameData.describe(last_move) if last_move != null else "(no move yet)"))
+	if last_hit_info.is_empty():
+		lines.append("    last hit: none")
+	else:
+		var h := last_hit_info
+		var notes := ""
+		if h.throw:
+			notes = "   (throw: from the release frame)"
+		elif h.aerial:
+			notes = "   (aerial: from its full length; landing changes it)"
+		lines.append("    last hit: %s frame %d   %s %+d   (defender %s %d)%s" % [h.move, h.frame,
+			"on shield" if h.shielded else "on hit", h.advantage, "shieldstun" if h.shielded else "hitstun",
+			h.stun, notes])
+	if dummy != null:
+		var c := combo_of(dummy)
+		var live := "   LIVE" if dummy.is_stunned() and c.hits > 0 else ""
+		lines.append("    combo on dummy: %d hits, %.0f%%%s   best %d hits, %.0f%%" % [c.hits, c.damage, live,
+			c.best_hits, c.best_damage])
+	return lines
 
 
 ## F5 cycles the dummy's behaviour, F6 adds percent. Applied in the physics
@@ -76,11 +191,6 @@ func _apply_dummy_requests() -> void:
 		dummy.percent = minf(dummy.percent + DUMMY_PERCENT_STEP, dummy.rules.max_percent)
 	_want_dummy_mode = false
 	_want_dummy_percent = false
-
-
-func _out_of_bounds(f: Fighter) -> bool:
-	var p := f.global_position
-	return p.x < blast_min.x or p.x > blast_max.x or p.y < blast_min.y or p.y > blast_max.y
 
 
 func _process(delta: float) -> void:
@@ -102,14 +212,15 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("debug_hitboxes") and hitbox_view != null:
 		hitbox_view.visible = not hitbox_view.visible
 	if Input.is_action_just_pressed("debug_reset"):
-		fighter.respawn(spawn.global_position)
-		if dummy != null:
-			dummy.respawn(dummy_spawn)
+		_want_reset = true
 
-	var target := fighter.global_position + Vector3(0, 2.0, 16)
+	var follow := spawn.global_position if fighter.is_ko() else fighter.global_position
+	var target := follow + Vector3(0, 2.0, 16)
 	camera.global_position = camera.global_position.lerp(target, 1.0 - exp(-6.0 * delta))
 	if overlay.visible:
 		overlay.text = _overlay_text()
+	if percent_label != null:
+		percent_label.text = _percent_text()
 
 
 func _apply_recording_requests() -> void:
@@ -228,7 +339,7 @@ func _overlay_text() -> String:
 	lines.append("fastfall %s   intangible %d   facing %s" % [
 		"yes" if f.fastfalling else "no", f.intangible_frames, "R" if f.facing > 0 else "L"])
 	lines.append("shield %.1f / %.0f" % [f.shield_health, f.stats.shield_max])
-	lines.append("stick (%+.2f, %+.2f)   KOs %d" % [s.x, s.y, kos])
+	lines.append("stick (%+.2f, %+.2f)   KOs %d" % [s.x, s.y, f.kos])
 	var hist := PackedStringArray()
 	for h in f.history:
 		hist.append("%s %d" % [h[0], h[1]])
@@ -236,13 +347,14 @@ func _overlay_text() -> String:
 	if dummy != null:
 		lines.append("YOU %.0f%%   DUMMY %.0f%%   dummy %s%s   hits %d   dummy KOs %d" % [
 			f.percent, dummy.percent, String(dummy.state),
-			(" (hitstun %d)" % dummy.hitstun_left) if dummy.hitstun_left > 0 else "", dummy.hits_taken, dummy_kos])
+			(" (hitstun %d)" % dummy.hitstun_left) if dummy.hitstun_left > 0 else "", dummy.hits_taken, dummy.kos])
 		var mode := (dummy.input as DummyInput).mode_name() if dummy.input is DummyInput else "scripted"
 		var held := ""
 		if dummy.state == &"grabbed":
 			held = "   held %d frames left" % dummy.grab_timer
 		lines.append("dummy mode: %s (F5)   dummy shield %.1f%s" % [mode, dummy.shield_health, held])
 		lines.append("last hit: " + _hit_text(dummy.last_hit))
+	lines.append_array(_frame_data_lines())
 	lines.append("")
 	lines.append("Move WASD/arrows  Jump Space  Airdodge/shield Shift  Walk hold Ctrl")
 	lines.append("In shield: down = spot dodge, tap left/right = roll, Space = jump out")
@@ -251,10 +363,11 @@ func _overlay_text() -> String:
 	lines.append("    tilt + J = tilts (forward tilt angles with up/down), flick + J = smash (hold J to charge), J in jumpsquat = up smash")
 	lines.append("    in the air: J + direction = aerials. C-stick (right stick / T F G H / numpad 8 4 2 6) = smash or aerial")
 	lines.append("Special K / X: neutral = wind-up punch (back early to turn it), up = flame dash recovery (aim with the stick)")
+	lines.append("    side = lunging uppercut (air: downward strike, then helpless), down = sliding flame kick (air: diving kick)")
 	lines.append("Grab L / RB, or attack while shielding. Holding: attack = pummel, stick = throw, grab = hold action")
 	lines.append("Got hit: hold the stick on the last hitlag frame to DI. Tumbling: shield just before landing = tech")
 	lines.append("Lying: up = stand, left/right = roll, attack = getup attack   F5 dummy mode   F6 dummy +%.0f%%" % DUMMY_PERCENT_STEP)
-	lines.append("P pause   . step frame   R reset (clears %%)   F1 hide   F2 record/stop   F3 replay   F4 hitboxes %s"
+	lines.append("P pause   . step frame   R reset (clears %%, KOs, combos)   F1 hide   F2 record/stop   F3 replay   F4 hitboxes %s"
 			% ("on" if hitbox_view != null and hitbox_view.visible else "off"))
 	if _status != "":
 		lines.append("rec: " + _status)

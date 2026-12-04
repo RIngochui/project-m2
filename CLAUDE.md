@@ -87,5 +87,7 @@ ticks fighters in `fighter_id` order. Jab 1/2/3 (Melee toggle rule) and
 rapid, teching and getups, shieldstun/pushback/pokes/break, grab, pummel,
 throws, tilts, dash attack, chargeable smashes, C-stick, 5 aerials
 (L-cancelled landing lag, autocancel), up special (charge-and-dash
-recovery) and neutral special. Next: blast-zone KO effect, training room,
-then the combat playtest; side and down specials after it.
+recovery), neutral, side (dashing strike) and down (diving kick) specials,
+blast zones (`BlastZones`, top only KOs in hitstun) with KO effect and
+respawn, training room HUD (percent, KOs, frame data readout, frame
+advantage, combo counter). Next: the combat playtest (user).

@@ -32,6 +32,13 @@
 [ext_resource type="Resource" path="res://combat/moves/brawler/special_up.tres" id="m_special_up"]
 [ext_resource type="Resource" path="res://combat/moves/brawler/special_neutral.tres" id="m_special_neutral"]
 [ext_resource type="Resource" path="res://combat/moves/brawler/special_neutral_air.tres" id="m_special_neutral_air"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/special_side.tres" id="m_special_side"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/special_side_air.tres" id="m_special_side_air"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/special_side_hit.tres" id="m_special_side_hit"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/special_side_hit_air.tres" id="m_special_side_hit_air"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/special_down.tres" id="m_special_down"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/special_down_air.tres" id="m_special_down_air"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/special_down_land.tres" id="m_special_down_land"]
 [ext_resource type="Script" path="res://combat/moveset.gd" id="6_wfj3j"]
 
 [resource]
@@ -67,5 +74,12 @@ moves = Dictionary[StringName, ExtResource("1_y1p3p")]({
 &"dair": ExtResource("m_dair"),
 &"special_up": ExtResource("m_special_up"),
 &"special_neutral": ExtResource("m_special_neutral"),
-&"special_neutral_air": ExtResource("m_special_neutral_air")
+&"special_neutral_air": ExtResource("m_special_neutral_air"),
+&"special_side": ExtResource("m_special_side"),
+&"special_side_air": ExtResource("m_special_side_air"),
+&"special_side_hit": ExtResource("m_special_side_hit"),
+&"special_side_hit_air": ExtResource("m_special_side_hit_air"),
+&"special_down": ExtResource("m_special_down"),
+&"special_down_air": ExtResource("m_special_down_air"),
+&"special_down_land": ExtResource("m_special_down_land")
 })

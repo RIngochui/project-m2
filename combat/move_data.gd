@@ -60,8 +60,26 @@ extends Resource
 @export var ledge_grab_from := 0
 ## After the move ends in the air: helpless (special fall) until landing.
 @export var ends_helpless := false
-## Landing lag when landing from that helpless fall.
+## Landing lag when landing from that helpless fall (also used by helpless_off_edge).
 @export var helpless_landing_lag := 10
+
+@export_group("Connect, landing, airtime (side and down specials)")
+## Melee search-then-hit moves (the lunging uppercut): when one of this move's
+## hitboxes connects (hit or shield), the fighter stops dead and, after
+## hitlag, plays this moveset slot from frame 1 instead (its "_air" twin in
+## the air). Empty = the move just carries on.
+@export var hit_slot: StringName = &""
+## Landing during this move plays this moveset slot on the ground (from frame
+## 1, as a ground move) instead of plain landing lag: the dive kick's landing,
+## with its own hitbox. Empty = normal aerial landing lag (landing_lag).
+@export var landing_slot: StringName = &""
+## Usable once per airtime: a second use in the same airtime does nothing.
+## Landing, grabbing a ledge or getting hit allows it again.
+@export var once_per_airtime := false
+## A ground move that carries the fighter off an edge leaves it helpless
+## (with helpless_landing_lag) instead of free to act (Melee's grounded
+## lunging uppercut).
+@export var helpless_off_edge := false
 
 @export_group("Throw")
 ## Throws only: the move frame the held fighter is launched with throw_hit.
