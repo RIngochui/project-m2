@@ -75,7 +75,8 @@ Planned folders as phases start: `enemies/`, `run/`, `story/`, `ui/`.
 
 ## Current phase
 
-**Phase 2: combat.** Phase 1 (movement) is done: ground and air movement,
+**Phase 3: crowds and first art** (not started; run `/phase 3`).
+Phase 2 (combat) is done and playtested. Phase 1 (movement) is done: ground and air movement,
 wavedash, platforms, ledges, Melee shield, spot dodge, rolls, out-of-shield
 options, tap jump, input recorder. Moveset and combat rules are decided (see
 `docs/DESIGN.md`). Done: move data (`combat/`, `MoveData` / `HitboxData`
@@ -90,4 +91,4 @@ throws, tilts, dash attack, chargeable smashes, C-stick, 5 aerials
 recovery), neutral, side (dashing strike) and down (diving kick) specials,
 blast zones (`BlastZones`, top only KOs in hitstun) with KO effect and
 respawn, training room HUD (percent, KOs, frame data readout, frame
-advantage, combo counter). Next: the combat playtest (user).
+advantage, combo counter), Melee floor/wall/ceiling bounces.

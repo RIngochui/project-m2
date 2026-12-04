@@ -43,9 +43,9 @@ The roadmap and progress tracker is `docs/PHASES.md` (the source of truth);
 0. **Setup** (done). Godot 4.7, test runner, repo.
 1. **Fighter movement** (done). Gray capsule, test room, movement tests,
    shield, spot dodge, rolls, input recorder.
-2. **Combat** (current). Attack data format, jab/tilts/smashes/aerials, shield hits, grab,
+2. **Combat** (done). Attack data format, jab/tilts/smashes/aerials, shield hits, grab,
    pummel, throws, knockback and DI, hitstop, KO effects. Training dummies.
-3. **Crowds and art.** Enemies as AI-driven fighters, attack tokens (2–3
+3. **Crowds and art** (next). Enemies as AI-driven fighters, attack tokens (2–3
    attackers at once), launched enemies damage others, wall splats,
    environmental one-use kills. First Blender model replaces the capsule.
 4. **Runs and story.** Hand-built rooms shuffled per run, loot (move swaps,

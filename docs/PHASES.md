@@ -55,7 +55,7 @@ To do:
 
 ## Phase 2: Combat
 
-**Time:** 5–8 weeks. **Agents:** combat, fighter-controller, test-runner.
+**Time:** 5–8 weeks. **Status:** done. **Agents:** combat, fighter-controller, test-runner.
 **Goal:** hitting a training dummy around feels like Melee.
 
 - [x] **Decide:** the brawler's moveset (jab, tilts, smashes, aerials, specials, throws)
@@ -74,7 +74,7 @@ To do:
 - [x] Moveset, specials: side and down
 - [x] Blast-zone KO with KO effect and respawn
 - [x] Training room: dummies, % display, reset, hitbox view, frame data readout
-- [ ] **(playtest)** Combos, knockback growth, KO percents
+- [x] **(playtest)** Combos, knockback growth, KO percents
 
 **Done when:** combos flow, hits feel heavy, and KOs land at sensible percents.
 
