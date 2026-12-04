@@ -6,6 +6,11 @@ extends Node3D
 ## hitbox view (F4, on by default), reset (R), the percent HUD, the frame data
 ## readout and the combo counter.
 ##
+## Crowd mode (F7): spawns a wave of enemies (three grunt types and an elite)
+## that fight the player, with an AttackDirector handing out attack tokens.
+## F7 again clears them. KO'd enemies are removed. Enemy AI randomness comes
+## from one RandomNumberGenerator seeded with room_seed.
+##
 ## Everything training-related here is read-only display: it listens to
 ## CombatWorld.hit_landed / fighter_ko and Fighter.move_started (all emitted in
 ## physics) and keeps its own display records. Debug keys are read in
@@ -18,6 +23,25 @@ extends Node3D
 @export var spawn_path: NodePath = ^"Spawn"
 ## Optional standing training dummy. It respawns where it started.
 @export var dummy_path: NodePath = ^"Dummy"
+## Seed of the room's RandomNumberGenerator (all enemy AI randomness). Same
+## seed and same player inputs = same fight. A run will set this from its seed.
+@export var room_seed := 1
+## The crowd F7 spawns, in order (fighter ids follow it). Empty = three grunt
+## types and an elite.
+@export var wave: Array[EnemyArchetype] = []
+## Where the wave spawns (x, meters, on the main floor), by wave index.
+@export var wave_spawn_x: Array[float] = [-4.5, 5.5, 6.8, -6.5]
+## Most fighters in the room at once, player and dummy included.
+@export var max_fighters := 8
+## Attack tokens the enemies share (AttackDirector.max_tokens).
+@export var max_tokens := 3
+
+const DEFAULT_WAVE := [
+	preload("res://enemies/archetypes/baton_grunt.tres"),
+	preload("res://enemies/archetypes/rusher.tres"),
+	preload("res://enemies/archetypes/grabber.tres"),
+	preload("res://enemies/archetypes/elite.tres"),
+]
 
 var _paused := false
 var recorder: InputRecorder
@@ -30,6 +54,13 @@ var _want_replay := false
 var _want_dummy_mode := false
 var _want_dummy_percent := false
 var _want_reset := false
+var _want_wave := false
+## Hands out attack tokens to the enemies. Created on ready; owned by the room.
+var director: AttackDirector
+## The room's one seeded RandomNumberGenerator (enemy AI).
+var rng := RandomNumberGenerator.new()
+## Enemies the room spawned and that are still alive.
+var enemies: Array[Fighter] = []
 ## Percent F6 adds to the dummy.
 const DUMMY_PERCENT_STEP := 30.0
 ## Where the dummy started; it respawns here.
@@ -72,12 +103,23 @@ func _ready() -> void:
 		world.hit_landed.connect(_on_hit_landed)
 		world.fighter_ko.connect(_on_fighter_ko)
 	fighter.move_started.connect(_on_move_started)
+	rng.seed = room_seed
+	director = AttackDirector.new()
+	director.name = "AttackDirector"
+	director.max_tokens = max_tokens
+	director.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(director)
+	if wave.is_empty():
+		wave.assign(DEFAULT_WAVE)
 
 
 func _physics_process(_delta: float) -> void:
 	_apply_recording_requests()
 	_apply_dummy_requests()
 	_apply_reset_request()
+	if _want_wave:
+		_want_wave = false
+		toggle_wave()
 	if _replay != null and _replay.finished():
 		_replay = null
 		fighter.input = recorder
@@ -94,6 +136,9 @@ func _apply_reset_request() -> void:
 	if dummy != null:
 		dummy.respawn(dummy_spawn)
 		dummy.kos = 0
+	for e in enemies:
+		e.respawn(e.spawn_point)
+	director.clear()
 	for c: ComboCounter in combos.values():
 		c.reset()
 	last_hit_info = {}
@@ -136,17 +181,78 @@ func _on_hit_landed(attacker: Fighter, target: Fighter, _hitbox: HitboxData, shi
 	}
 
 
-## Visual only: a burst at the exit point, kept on screen.
-func _on_fighter_ko(_f: Fighter, at: Vector3, side: StringName) -> void:
+## A burst at the exit point, kept on screen. A KO'd enemy is gone for good.
+func _on_fighter_ko(f: Fighter, at: Vector3, side: StringName) -> void:
 	KoEffect.spawn(self, at, side, camera)
+	if f in enemies:
+		enemies.erase(f)
+		director.release(f)
+		f.queue_free()
+
+
+# --- Crowd mode (F7) -----------------------------------------------------------------------
+
+## F7: spawn a wave if no enemies are left, else clear them.
+func toggle_wave() -> void:
+	if enemies.is_empty():
+		spawn_wave()
+	else:
+		clear_wave()
+
+
+## Spawns `wave` at wave_spawn_x, facing the player, without going over
+## max_fighters. Returns the enemies spawned.
+func spawn_wave() -> Array[Fighter]:
+	var out: Array[Fighter] = []
+	for i in wave.size():
+		var x: float = wave_spawn_x[i % wave_spawn_x.size()]
+		var e := spawn_enemy(wave[i], Vector3(x, 0.05, 0.0))
+		if e == null:
+			break
+		out.append(e)
+	return out
+
+
+## One enemy of `archetype` at `at` fighting the player, or null if the room
+## is full (max_fighters).
+func spawn_enemy(archetype: EnemyArchetype, at: Vector3) -> Fighter:
+	var all := _all_fighters()
+	if all.size() >= max_fighters:
+		return null
+	var id := 0
+	for f in all:
+		id = maxi(id, f.fighter_id + 1)
+	var face := 1 if at.x < fighter.global_position.x else -1
+	var e := EnemySpawner.spawn(self, archetype, at, face, id, fighter, director, rng)
+	enemies.append(e)
+	return e
+
+
+func clear_wave() -> void:
+	for e in enemies:
+		e.remove_from_group(&"fighters")  # out of this tick's lists right away
+		e.queue_free()
+	enemies.clear()
+	director.clear()
+
+
+func _all_fighters() -> Array[Fighter]:
+	var out: Array[Fighter] = [fighter]
+	out.append_array(_others())
+	return out
 
 
 ## Bottom HUD: every fighter's percent and KOs.
 func _percent_text() -> String:
 	var parts := PackedStringArray()
+	var crowd := PackedStringArray()
 	var all: Array[Fighter] = [fighter]
 	all.append_array(_others())
 	for f in all:
+		if f.input is EnemyInput:
+			var e := f.input as EnemyInput
+			crowd.append("%s %.0f%%%s" % [e.archetype.display_name.to_upper(), f.percent, "*" if e.has_token() else ""])
+			continue
 		var who := "YOU" if f == fighter else ("DUMMY" if f == dummy else "FIGHTER %d" % f.fighter_id)
 		var note := ""
 		if f.is_ko():
@@ -154,7 +260,10 @@ func _percent_text() -> String:
 		elif f.invincible_frames > 0:
 			note = "  (invincible %d)" % f.invincible_frames
 		parts.append("%s %.0f%%  KOs %d%s" % [who, f.percent, f.kos, note])
-	return "        ".join(parts)
+	var text := "        ".join(parts)
+	if not crowd.is_empty():
+		text = "      ".join(crowd) + "\n" + text  # the label grows upward
+	return text
 
 
 func _frame_data_lines() -> PackedStringArray:
@@ -213,6 +322,8 @@ func _process(delta: float) -> void:
 		hitbox_view.visible = not hitbox_view.visible
 	if Input.is_action_just_pressed("debug_reset"):
 		_want_reset = true
+	if Input.is_action_just_pressed("debug_wave"):
+		_want_wave = true
 
 	var follow := spawn.global_position if fighter.is_ko() else fighter.global_position
 	var target := follow + Vector3(0, 2.0, 16)
@@ -369,6 +480,8 @@ func _overlay_text() -> String:
 	lines.append("Lying: up = stand, left/right = roll, attack = getup attack   F5 dummy mode   F6 dummy +%.0f%%" % DUMMY_PERCENT_STEP)
 	lines.append("P pause   . step frame   R reset (clears %%, KOs, combos)   F1 hide   F2 record/stop   F3 replay   F4 hitboxes %s"
 			% ("on" if hitbox_view != null and hitbox_view.visible else "off"))
+	lines.append("F7 crowd: spawn a wave (3 grunts + riot-shield elite) / clear it   enemies %d   attack tokens %d/%d in use (* in HUD)"
+			% [enemies.size(), director.used(), director.max_tokens])
 	if _status != "":
 		lines.append("rec: " + _status)
 	return "\n".join(lines)

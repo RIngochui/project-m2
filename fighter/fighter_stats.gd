@@ -115,6 +115,26 @@ extends Resource
 ## too, and so does holding down when you press shield.
 @export var spot_dodge_stick := 0.7
 
+@export_group("Front guard (riot shield)")
+## Riot shield instead of a bubble: the shield is an upright slab in front of
+## the fighter (guard_x, guard_bottom..guard_top, guard_radius, units from the
+## feet), it is up in guard_states as well as the shield state, and it only
+## blocks hits from an attacker in front whose hitbox center is not above
+## guard_top. Hits from behind or above, grabs and throws get through. Uses the
+## normal shield health, stun, pushback and break rules; after shieldstun the
+## fighter goes straight back to idle (no release lag). Off = Melee bubble.
+@export var front_guard := false
+## States the front guard is up in, besides shield and shield_stun.
+@export var guard_states: Array[StringName] = [&"idle", &"walk"]
+## Slab position in front of the feet, units (mirrored by facing).
+@export var guard_x := 7.0
+## Bottom and top of the slab's center line, units above the feet. A hitbox
+## whose center is above guard_top counts as "from above" and gets through.
+@export var guard_bottom := 2.0
+@export var guard_top := 15.0
+## Slab half-thickness, units.
+@export var guard_radius := 3.0
+
 @export_group("Spot dodge and roll")
 ## Total frames of a spot dodge (Melee about 27).
 @export var spot_dodge_frames := 27

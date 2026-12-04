@@ -86,9 +86,9 @@ To do:
 **Agents:** enemy-ai, combat, blender-pipeline, test-runner.
 **Goal:** a 1v4 in a gray-box room feels like Smash.
 
-- [ ] Enemies as fighters driven by an AI input source
-- [ ] Attack tokens: only 2–3 enemies attack at once; the rest space and wait
-- [ ] 2–3 light grunt types (KO around 30–60%) and 1 heavier elite
+- [x] Enemies as fighters driven by an AI input source
+- [x] Attack tokens: only 2–3 enemies attack at once; the rest space and wait
+- [x] 2–3 light grunt types (KO around 30–60%) and 1 heavier elite
 - [ ] Launched enemies hit and launch other enemies
 - [ ] Wall splats at high knockback; out-of-bounds KOs
 - [ ] Trap framework: grab an enemy near a trap, press grab again for a one-use KO

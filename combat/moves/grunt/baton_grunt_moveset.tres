@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="Moveset" format=3]
+
+[ext_resource type="Script" path="res://combat/move_data.gd" id="1_move"]
+[ext_resource type="Script" path="res://combat/moveset.gd" id="2_set"]
+[ext_resource type="Resource" path="res://combat/moves/grunt/baton_jab.tres" id="m_jab_1"]
+[ext_resource type="Resource" path="res://combat/moves/grunt/baton_swing.tres" id="m_ftilt"]
+[ext_resource type="Resource" path="res://combat/moves/grunt/baton_air.tres" id="m_fair"]
+[ext_resource type="Resource" path="res://combat/moves/grunt/grunt_grab.tres" id="m_grab"]
+[ext_resource type="Resource" path="res://combat/moves/grunt/grunt_dash_grab.tres" id="m_dash_grab"]
+[ext_resource type="Resource" path="res://combat/moves/grunt/grunt_pummel.tres" id="m_pummel"]
+[ext_resource type="Resource" path="res://combat/moves/grunt/grunt_fthrow.tres" id="m_fthrow"]
+[ext_resource type="Resource" path="res://combat/moves/grunt/grunt_bthrow.tres" id="m_bthrow"]
+[ext_resource type="Resource" path="res://combat/moves/grunt/grunt_uthrow.tres" id="m_uthrow"]
+[ext_resource type="Resource" path="res://combat/moves/grunt/grunt_dthrow.tres" id="m_dthrow"]
+
+[resource]
+script = ExtResource("2_set")
+moves = Dictionary[StringName, ExtResource("1_move")]({
+&"jab_1": ExtResource("m_jab_1"),
+&"ftilt": ExtResource("m_ftilt"),
+&"fair": ExtResource("m_fair"),
+&"grab": ExtResource("m_grab"),
+&"dash_grab": ExtResource("m_dash_grab"),
+&"pummel": ExtResource("m_pummel"),
+&"fthrow": ExtResource("m_fthrow"),
+&"bthrow": ExtResource("m_bthrow"),
+&"uthrow": ExtResource("m_uthrow"),
+&"dthrow": ExtResource("m_dthrow")
+})

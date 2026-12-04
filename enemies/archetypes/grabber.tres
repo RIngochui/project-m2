@@ -1,0 +1,77 @@
+[gd_resource type="Resource" script_class="EnemyArchetype" format=3]
+
+[ext_resource type="Script" path="res://enemies/enemy_archetype.gd" id="1_arch"]
+[ext_resource type="Script" path="res://enemies/enemy_move_choice.gd" id="2_choice"]
+[ext_resource type="Resource" path="res://enemies/stats/grunt_stats.tres" id="3_stats"]
+[ext_resource type="Resource" path="res://combat/moves/grunt/grabber_moveset.tres" id="4_moves"]
+
+[sub_resource type="Resource" id="C0"]
+script = ExtResource("2_choice")
+slot = &"grab"
+weight = 3.0
+range_min = 0.0
+range_max = 11.0
+height_min = -6.0
+height_max = 10.0
+approach = 0
+
+[sub_resource type="Resource" id="C1"]
+script = ExtResource("2_choice")
+slot = &"dash_grab"
+weight = 1.0
+range_min = 10.0
+range_max = 22.0
+height_min = -6.0
+height_max = 10.0
+approach = 1
+
+[sub_resource type="Resource" id="C2"]
+script = ExtResource("2_choice")
+slot = &"jab_1"
+weight = 0.7
+range_min = 0.0
+range_max = 11.0
+height_min = -6.0
+height_max = 10.0
+approach = 0
+
+[resource]
+script = ExtResource("1_arch")
+stats = ExtResource("3_stats")
+moveset = ExtResource("4_moves")
+display_name = "Grabber"
+body_color = Color(0.86, 0.855, 0.84, 1)
+accent_color = Color(0.878, 0.69, 0.18, 1)
+windup_color = Color(1, 0.976, 0.482, 1)
+reaction_frames = 16
+think_min = 20
+think_max = 40
+wait_distance_min = 25.0
+wait_distance_max = 40.0
+spacing_tolerance = 4.0
+run_distance = 35.0
+walk_stick = 0.55
+crowd_gap = 10.0
+side_switch_chance = 0.08
+taunt_chance = 0.1
+taunt_frames = 45
+aggression = 0.5
+token_cooldown_min = 40
+token_cooldown_max = 90
+approach_timeout = 120
+threat_range = 35.0
+shield_chance = 0.65
+spot_dodge_chance = 0.05
+shield_frames_min = 20
+shield_frames_max = 45
+shield_grab_chance = 0.5
+di_chance = 0.4
+tech_chance = 0.4
+mash_chance = 0.3
+getup_delay_min = 8
+getup_delay_max = 40
+pummels_max = 2
+throw_weights = Dictionary[StringName, float]({&"fthrow": 2.0, &"dthrow": 1.5, &"bthrow": 0.5})
+throw_toward_edge = true
+dthrow_follow_up = &"jab_1"
+moves = Array[ExtResource("2_choice")]([SubResource("C0"), SubResource("C1"), SubResource("C2")])

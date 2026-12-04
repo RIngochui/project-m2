@@ -1,0 +1,75 @@
+[gd_resource type="Resource" script_class="EnemyArchetype" format=3]
+
+[ext_resource type="Script" path="res://enemies/enemy_archetype.gd" id="1_arch"]
+[ext_resource type="Script" path="res://enemies/enemy_move_choice.gd" id="2_choice"]
+[ext_resource type="Resource" path="res://enemies/stats/rusher_stats.tres" id="3_stats"]
+[ext_resource type="Resource" path="res://combat/moves/grunt/rusher_moveset.tres" id="4_moves"]
+
+[sub_resource type="Resource" id="C0"]
+script = ExtResource("2_choice")
+slot = &"dash_attack"
+weight = 2.0
+range_min = 10.0
+range_max = 28.0
+height_min = -6.0
+height_max = 10.0
+approach = 1
+
+[sub_resource type="Resource" id="C1"]
+script = ExtResource("2_choice")
+slot = &"nair"
+weight = 1.0
+range_min = 0.0
+range_max = 16.0
+height_min = -4.0
+height_max = 14.0
+approach = 2
+air_frame = 2
+
+[sub_resource type="Resource" id="C2"]
+script = ExtResource("2_choice")
+slot = &"jab_1"
+weight = 0.5
+range_min = 0.0
+range_max = 11.0
+height_min = -6.0
+height_max = 10.0
+approach = 0
+
+[resource]
+script = ExtResource("1_arch")
+stats = ExtResource("3_stats")
+moveset = ExtResource("4_moves")
+display_name = "Rusher"
+body_color = Color(0.86, 0.855, 0.84, 1)
+accent_color = Color(0.878, 0.376, 0.18, 1)
+windup_color = Color(1, 0.976, 0.482, 1)
+reaction_frames = 12
+think_min = 15
+think_max = 30
+wait_distance_min = 40.0
+wait_distance_max = 60.0
+spacing_tolerance = 5.0
+run_distance = 30.0
+walk_stick = 0.8
+crowd_gap = 10.0
+side_switch_chance = 0.15
+taunt_chance = 0.1
+taunt_frames = 30
+aggression = 0.75
+token_cooldown_min = 30
+token_cooldown_max = 70
+approach_timeout = 100
+threat_range = 30.0
+shield_chance = 0.08
+spot_dodge_chance = 0.0
+shield_frames_min = 10
+shield_frames_max = 20
+di_chance = 0.2
+tech_chance = 0.15
+mash_chance = 0.35
+getup_delay_min = 4
+getup_delay_max = 20
+pummels_max = 0
+throw_weights = Dictionary[StringName, float]({})
+moves = Array[ExtResource("2_choice")]([SubResource("C0"), SubResource("C1"), SubResource("C2")])

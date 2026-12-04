@@ -1,0 +1,46 @@
+[gd_resource type="Resource" script_class="FighterStats" format=3]
+
+[ext_resource type="Script" path="res://fighter/fighter_stats.gd" id="1_stats"]
+[ext_resource type="Script" path="res://combat/hurtbox_data.gd" id="2_hurt"]
+
+[sub_resource type="Resource" id="Hurt_body"]
+script = ExtResource("2_hurt")
+name = &"body"
+start = Vector2(0.0, 4.375)
+end = Vector2(0.0, 11.875)
+radius = 4.375
+
+[sub_resource type="Resource" id="Hurt_head"]
+script = ExtResource("2_hurt")
+name = &"head"
+start = Vector2(0.0, 16.25)
+end = Vector2(0.0, 16.25)
+radius = 3.75
+
+[resource]
+script = ExtResource("1_stats")
+shield_radius = 11.875
+shield_center = Vector2(0.0, 10.0)
+grab_hold_offset = 10.0
+walk_accel = 0.08
+walk_max = 0.75
+traction = 0.08
+dash_initial = 1.2
+run_max = 1.2
+jump_squat = 6
+full_hop = 2.1
+short_hop = 1.4
+double_jump = 1.9
+gravity = 0.11
+max_fall = 1.9
+fast_fall = 2.6
+landing_lag = 6
+shield_max = 150.0
+shield_regen = 0.25
+front_guard = true
+guard_x = 7.0
+guard_bottom = 2.0
+guard_top = 15.0
+guard_radius = 3.0
+weight = 125.0
+hurtboxes = Array[ExtResource("2_hurt")]([SubResource("Hurt_body"), SubResource("Hurt_head")])

@@ -70,6 +70,10 @@ const EDGE_PROBE := 0.3  # meters above and below the feet that _floor_at() look
 @export var fighter_id := -1
 ## Placeholder body color when no state color applies. Visual only.
 @export var body_color := Color(0.85, 0.85, 0.88)
+## Team for hit detection: two fighters on the same team (0 or more) never
+## hit or grab each other, so a crowd of enemies doesn't beat itself up.
+## -1 = no team: hits and is hit by everyone (the player, training dummies).
+@export var team := -1
 
 var input: InputSource
 var state: StringName = &"airborne"
@@ -361,8 +365,32 @@ func start_ko() -> void:
 
 
 ## Hook for combat: true while the shield bubble is up and can take hits.
+## A front guard (stats.front_guard, the riot shield) is also up in
+## stats.guard_states (standing and walking).
 func is_shielding() -> bool:
-	return state == &"shield" or state == &"shield_stun"
+	if state == &"shield" or state == &"shield_stun":
+		return true
+	return stats.front_guard and state in stats.guard_states and shield_health > 0.0
+
+
+## True if this fighter and `other` are on the same team (no hits between them).
+func same_team(other: Fighter) -> bool:
+	return team >= 0 and team == other.team
+
+
+## Hook for combat: does a hitbox with world shape `shape`, from an attacker
+## standing at `from_x` (units), land on the shield instead of the body?
+## A bubble shield blocks whatever touches it. A front guard only blocks hits
+## from an attacker in front whose hitbox center is not above stats.guard_top
+## (hits from behind or above get through).
+func blocks(shape: CombatShape, from_x: float) -> bool:
+	if not is_shielding() or not shape.overlaps(shield_shape()):
+		return false
+	if not stats.front_guard:
+		return true
+	var me := _units_pos()
+	var center := (shape.a + shape.b) * 0.5
+	return (from_x - me.x) * facing > 0.0 and center.y - me.y <= stats.guard_top
 
 
 ## Hook for combat: lowers shield health. At 0 the shield breaks: right away
@@ -379,6 +407,12 @@ func shield_scale() -> float:
 ## The shield bubble in the world (units). Hitboxes touching it hit the
 ## shield; ones that only touch a hurtbox outside it poke through.
 func shield_shape() -> CombatShape:
+	if stats.front_guard:
+		# The riot shield: an upright slab in front, full size at any health.
+		var p := _units_pos()
+		var x := stats.guard_x * facing
+		return CombatShape.capsule(p + Vector2(x, stats.guard_bottom), p + Vector2(x, stats.guard_top),
+				stats.guard_radius)
 	var c := stats.shield_center
 	return CombatShape.circle(_units_pos() + Vector2(c.x * facing, c.y), stats.shield_radius * shield_scale())
 
@@ -1144,7 +1178,12 @@ func _tick_shield_stun() -> void:
 		change_state(&"shield_break")
 		return
 	if _shield_stun_left <= 0:
-		change_state(&"shield" if input.held(InputSource.Btn.DODGE) else &"shield_release")
+		if input.held(InputSource.Btn.DODGE):
+			change_state(&"shield")
+		elif stats.front_guard:
+			_end_action()  # the riot shield stays up: no release lag
+		else:
+			change_state(&"shield_release")
 		return
 	_shield_stun_left -= 1
 
@@ -2127,7 +2166,7 @@ func _update_visual() -> void:
 		_visual.scale.x = facing
 		_visual.visible = state != &"ko"
 	if _shield_bubble:
-		_shield_bubble.visible = is_shielding()
+		_shield_bubble.visible = is_shielding() and not stats.front_guard
 		var health := shield_health / stats.shield_max
 		_shield_bubble.scale = Vector3.ONE * shield_scale()
 		if _shield_mat:

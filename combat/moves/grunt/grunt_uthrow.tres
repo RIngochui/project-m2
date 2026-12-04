@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="MoveData" format=3]
+
+[ext_resource type="Script" path="res://combat/hitbox_data.gd" id="1_hit"]
+[ext_resource type="Script" path="res://combat/move_data.gd" id="2_move"]
+[ext_resource type="Script" path="res://combat/move_motion.gd" id="3_motion"]
+
+[sub_resource type="Resource" id="Throw"]
+script = ExtResource("1_hit")
+damage = 5.0
+angle = 90
+base_knockback = 70.0
+knockback_growth = 50.0
+
+[resource]
+script = ExtResource("2_move")
+id = &"grunt_uthrow"
+total_frames = 34
+intangible_start = 1
+intangible_end = 6
+throw_release_frame = 14
+throw_hit = SubResource("Throw")

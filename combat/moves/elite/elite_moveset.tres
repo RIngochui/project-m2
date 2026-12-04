@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="Moveset" format=3]
+
+[ext_resource type="Script" path="res://combat/move_data.gd" id="1_move"]
+[ext_resource type="Script" path="res://combat/moveset.gd" id="2_set"]
+[ext_resource type="Resource" path="res://combat/moves/elite/shield_bash.tres" id="m_jab_1"]
+[ext_resource type="Resource" path="res://combat/moves/elite/power_overhead.tres" id="m_fsmash"]
+[ext_resource type="Resource" path="res://combat/moves/elite/power_sweep.tres" id="m_dtilt"]
+[ext_resource type="Resource" path="res://combat/moves/elite/elite_grab.tres" id="m_grab"]
+[ext_resource type="Resource" path="res://combat/moves/elite/elite_pummel.tres" id="m_pummel"]
+[ext_resource type="Resource" path="res://combat/moves/elite/elite_fthrow.tres" id="m_fthrow"]
+[ext_resource type="Resource" path="res://combat/moves/elite/elite_bthrow.tres" id="m_bthrow"]
+[ext_resource type="Resource" path="res://combat/moves/elite/elite_uthrow.tres" id="m_uthrow"]
+[ext_resource type="Resource" path="res://combat/moves/elite/elite_dthrow.tres" id="m_dthrow"]
+
+[resource]
+script = ExtResource("2_set")
+moves = Dictionary[StringName, ExtResource("1_move")]({
+&"jab_1": ExtResource("m_jab_1"),
+&"fsmash": ExtResource("m_fsmash"),
+&"dtilt": ExtResource("m_dtilt"),
+&"grab": ExtResource("m_grab"),
+&"pummel": ExtResource("m_pummel"),
+&"fthrow": ExtResource("m_fthrow"),
+&"bthrow": ExtResource("m_bthrow"),
+&"uthrow": ExtResource("m_uthrow"),
+&"dthrow": ExtResource("m_dthrow")
+})

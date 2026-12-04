@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="Moveset" format=3]
+
+[ext_resource type="Script" path="res://combat/move_data.gd" id="1_move"]
+[ext_resource type="Script" path="res://combat/moveset.gd" id="2_set"]
+[ext_resource type="Resource" path="res://combat/moves/grunt/baton_jab.tres" id="m_jab_1"]
+[ext_resource type="Resource" path="res://combat/moves/grunt/rush_lunge.tres" id="m_dash_attack"]
+[ext_resource type="Resource" path="res://combat/moves/grunt/rush_spin.tres" id="m_nair"]
+
+[resource]
+script = ExtResource("2_set")
+moves = Dictionary[StringName, ExtResource("1_move")]({
+&"jab_1": ExtResource("m_jab_1"),
+&"dash_attack": ExtResource("m_dash_attack"),
+&"nair": ExtResource("m_nair")
+})

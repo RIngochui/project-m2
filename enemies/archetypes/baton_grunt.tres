@@ -1,0 +1,75 @@
+[gd_resource type="Resource" script_class="EnemyArchetype" format=3]
+
+[ext_resource type="Script" path="res://enemies/enemy_archetype.gd" id="1_arch"]
+[ext_resource type="Script" path="res://enemies/enemy_move_choice.gd" id="2_choice"]
+[ext_resource type="Resource" path="res://enemies/stats/grunt_stats.tres" id="3_stats"]
+[ext_resource type="Resource" path="res://combat/moves/grunt/baton_grunt_moveset.tres" id="4_moves"]
+
+[sub_resource type="Resource" id="C0"]
+script = ExtResource("2_choice")
+slot = &"jab_1"
+weight = 1.0
+range_min = 0.0
+range_max = 12.0
+height_min = -6.0
+height_max = 10.0
+approach = 0
+
+[sub_resource type="Resource" id="C1"]
+script = ExtResource("2_choice")
+slot = &"ftilt"
+weight = 1.2
+range_min = 8.0
+range_max = 18.0
+height_min = -6.0
+height_max = 10.0
+approach = 0
+
+[sub_resource type="Resource" id="C2"]
+script = ExtResource("2_choice")
+slot = &"fair"
+weight = 0.6
+range_min = 8.0
+range_max = 22.0
+height_min = -4.0
+height_max = 16.0
+approach = 2
+air_frame = 4
+
+[resource]
+script = ExtResource("1_arch")
+stats = ExtResource("3_stats")
+moveset = ExtResource("4_moves")
+display_name = "Grunt"
+body_color = Color(0.86, 0.855, 0.84, 1)
+accent_color = Color(0.878, 0.541, 0.18, 1)
+windup_color = Color(1, 0.976, 0.482, 1)
+reaction_frames = 20
+think_min = 20
+think_max = 45
+wait_distance_min = 30.0
+wait_distance_max = 50.0
+spacing_tolerance = 4.0
+run_distance = 35.0
+walk_stick = 0.6
+crowd_gap = 10.0
+side_switch_chance = 0.1
+taunt_chance = 0.12
+taunt_frames = 45
+aggression = 0.45
+token_cooldown_min = 50
+token_cooldown_max = 110
+approach_timeout = 120
+threat_range = 30.0
+shield_chance = 0.35
+spot_dodge_chance = 0.1
+shield_frames_min = 14
+shield_frames_max = 30
+di_chance = 0.4
+tech_chance = 0.3
+mash_chance = 0.25
+getup_delay_min = 8
+getup_delay_max = 40
+pummels_max = 1
+throw_weights = Dictionary[StringName, float]({&"fthrow": 1.0, &"bthrow": 1.0, &"dthrow": 0.5})
+moves = Array[ExtResource("2_choice")]([SubResource("C0"), SubResource("C1"), SubResource("C2")])

@@ -161,6 +161,11 @@ die easily. Moves are MoveData like the player's, with Melee-style numbers.
   - **Power baton overhead:** slow, readable wind-up, big damage and KO power.
   - **Power baton sweep:** low, mid-speed, sends at a low angle.
   - Grab and throws like the grunts, but heavier.
+- **Built:** `enemies/` (EnemyInput, archetypes, AttackDirector with 3 tokens,
+  elite costs 2), `Fighter.team` (same team never hits each other),
+  `FighterStats.front_guard` (front-only riot shield on the shield rules).
+  Grunt weight is 25 for now so the forward smash KOs them around 52% in the
+  test room; revisit once the camera blast lines land.
 
 ## World and runs (Phase 4)
 

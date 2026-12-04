@@ -34,6 +34,7 @@ const ACTIONS := {
 	"debug_hitboxes": {"keys": [KEY_F4], "buttons": []},
 	"debug_dummy_mode": {"keys": [KEY_F5], "buttons": []},
 	"debug_dummy_percent": {"keys": [KEY_F6], "buttons": []},
+	"debug_wave":    {"keys": [KEY_F7], "buttons": []},
 	"debug_reset":   {"keys": [KEY_R], "buttons": [JOY_BUTTON_BACK]},
 }
 

@@ -23,7 +23,10 @@ extends Node
 ## then the target launches into hitstun (DI read on its last hitlag frame).
 ## A hit on the shield bubble: shield damage, hitlag, shieldstun and pushback
 ## (or a shield break). A hitbox that misses the bubble but touches a hurtbox
-## (the shield has shrunk) is a normal hit: a shield poke.
+## (the shield has shrunk) is a normal hit: a shield poke. A front guard (riot
+## shield, FighterStats.front_guard) only blocks hits from the front (see
+## Fighter.blocks). Fighters on the same team (Fighter.team) never hit or grab
+## each other.
 ##
 ## Fighters are found through the "fighters" group, limited to this node's
 ## parent subtree (the room). Fighters with fighter_id < 0 get the next free
@@ -180,7 +183,7 @@ func _resolve_hits(fighters: Array[Fighter]) -> void:
 				hit_boxes.append(h)
 		var held := attacker.grabbed_target
 		for target in fighters:
-			if target == attacker or target.is_intangible():
+			if target == attacker or target.is_intangible() or attacker.same_team(target):
 				continue
 			if held != null and target != held:
 				continue  # a pummel or throw only touches the held fighter
@@ -201,18 +204,20 @@ func _resolve_hits(fighters: Array[Fighter]) -> void:
 
 
 ## The box that touches `target` this frame: the lowest-priority one touching
-## a hurtbox (or, with `shield`, the target's shield bubble) whose group hasn't
-## hit this target yet in this move. `boxes` is sorted by priority.
+## a hurtbox (or, with `shield`, landing on the target's shield; see
+## Fighter.blocks) whose group hasn't hit this target yet in this move.
+## `boxes` is sorted by priority.
 func _first_hit(attacker: Fighter, target: Fighter, boxes: Array[HitboxData], shield: bool) -> HitboxData:
 	if boxes.is_empty():
 		return null
 	var hurt := target.hurtbox_shapes()
-	if shield and target.is_shielding():
-		hurt.append(target.shield_shape())
+	var from_x := attacker.global_position.x / Fighter.UNIT
 	for h in boxes:
 		if attacker.has_hit(target.fighter_id, h.group):
 			continue
 		var shape := attacker.hitbox_shape(h)
+		if shield and target.blocks(shape, from_x):
+			return h
 		for s in hurt:
 			if shape.overlaps(s):
 				return h
@@ -220,7 +225,7 @@ func _first_hit(attacker: Fighter, target: Fighter, boxes: Array[HitboxData], sh
 
 
 func _apply(attacker: Fighter, target: Fighter, h: HitboxData, move_id: StringName, move_frame: int) -> void:
-	var shielded := target.is_shielding() and attacker.hitbox_shape(h).overlaps(target.shield_shape())
+	var shielded := target.blocks(attacker.hitbox_shape(h), attacker.global_position.x / Fighter.UNIT)
 	# Training combo counter: the target was still stunned (or held) when this landed.
 	var combo := not shielded and (target.is_stunned() or target.grabbed_by == attacker)
 	attacker.mark_hit(target.fighter_id, h.group)
