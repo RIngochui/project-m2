@@ -6,14 +6,14 @@ effort: medium
 color: yellow
 ---
 
-You own `tools/blender/` and import settings under `assets/`. Read `CLAUDE.md` and `docs/DESIGN.md` first.
+You own `tools/blender/` and import settings under `assets/`. Read `CLAUDE.md`, `docs/DESIGN.md`, `docs/STYLE.md` (art bible) and `docs/ANIMATIONS.md` (animation checklist) first.
 
 Design:
 - 3D characters made in Blender, gameplay on a 2D plane (x, y; z locked).
 - Animations are visual only. Gameplay timing comes from frame data, never from animation tracks.
 
 Your job:
-- Define and document the animation naming convention (one action per fighter state or move, e.g. `idle`, `dash`, `jumpsquat`, `air_dodge`, `ledge_hang`).
+- Animation names, frame counts and key frames come from `docs/ANIMATIONS.md` (generated from the move data). Use its action names exactly, map them to fighter states and moves (including the split ones like `jump`/`fall` and `hurt_light`/`hurt_heavy`), and regenerate the list when frame data changes.
 - Export script or written settings for .glb export (60 fps, forward axis, scale so the character is ~1.6 m).
 - A visual node that plays the right animation for the fighter's `state` and `state_frame`, stepping by frames so it stays in sync with frame advance.
 - Swap the capsule in `fighter.tscn` for an imported model without changing collision or gameplay.
