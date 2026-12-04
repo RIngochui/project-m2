@@ -95,7 +95,7 @@ To do:
 - [ ] 3 traps: electrified fence, vent fan, trash compactor
 - [ ] Juice: screen shake, KO flash, slow motion on the last enemy
 - [ ] Camera follows you and zooms to fit nearby enemies; camera bounds become blast lines
-- [ ] Blender pipeline: animation naming, export settings, playback synced to the fighter's frame count
+- [x] Blender pipeline: animation naming, export settings, playback synced to the fighter's frame count
 - [ ] **Art (you):** brawler model and 40–60 animations, blocked out first, polished later
 - [ ] **Art (you):** grunt and elite models with basic animations
 - [ ] Capsule replaced by the model; tests still pass

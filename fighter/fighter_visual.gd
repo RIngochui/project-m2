@@ -1,0 +1,145 @@
+class_name FighterVisual
+extends Node3D
+## Plays the imported model's animations for a fighter. Visual only: it reads
+## the fighter's state and never writes to it, so it can't change gameplay or
+## tests.
+##
+## Each physics tick it asks FighterAnimMap which action and frame the fighter
+## is in and seeks the AnimationPlayer straight to that frame (time =
+## (frame - 1) / 60). It never lets the player run on its own, so the pose is
+## always exactly the fighter's frame: frame advance steps it, a pause freezes
+## it, and hitlag (the fighter's state_frame stops) holds the pose.
+##
+## Put it under the Fighter. Set `model_scene` to the exported .glb. With no
+## model (and no player attached) it does nothing, so the placeholder capsule
+## stays. The model must face +X; this node mirrors itself by `facing`.
+
+## The fighter's model (the imported .glb, as a scene). Instanced as a child.
+@export var model_scene: PackedScene
+## The fighter this plays for. Default: the parent.
+@export var fighter_path: NodePath = ^".."
+## Placeholder nodes (the capsule body and nose) hidden once a model is
+## playing. Don't list the Visual node itself: the fighter toggles that one.
+@export var placeholder_paths: Array[NodePath] = []
+## Mirror this node by the fighter's facing (the model faces +X). Turn off only
+## if a parent already mirrors.
+@export var mirror_by_facing := true
+
+## Emitted after the pose is applied. A hook for hand-pose mesh swaps and jet
+## flame effects (STYLE.md): swap by `action` and `frame`.
+signal pose_applied(action: StringName, frame: int)
+## Emitted once per animation the model lacks (the first time it's wanted).
+signal animation_missing(action: StringName)
+
+var fighter: Fighter
+var player: AnimationPlayer
+## What is showing now, for debug overlays and tests.
+var action: StringName = &""
+var action_frame := 0
+## Wanted actions the model doesn't have, each reported once.
+var missing: Dictionary = {}
+
+var _last_jumps := -1
+var _dj_anchor := -1
+
+
+func _ready() -> void:
+	# After the fighters and CombatWorld have ticked this physics frame.
+	process_physics_priority = 1000
+	var f := get_node_or_null(fighter_path) as Fighter
+	if model_scene != null:
+		var model := model_scene.instantiate()
+		add_child(model)
+		attach(f, _find_player(model))
+	else:
+		# Nothing to play: stay out of the way.
+		fighter = f
+		set_physics_process(false)
+
+
+## Connects to a fighter and an AnimationPlayer (the model's, or a test's).
+## A null player leaves the visual idle.
+func attach(f: Fighter, p: AnimationPlayer) -> void:
+	fighter = f
+	player = p
+	set_physics_process(player != null and fighter != null)
+	if player == null:
+		return
+	player.stop()
+	for path in placeholder_paths:
+		var n := get_node_or_null(path) as Node3D
+		if n == null and fighter != null:
+			n = fighter.get_node_or_null(path) as Node3D
+		if n != null:
+			n.visible = false
+
+
+func _physics_process(_delta: float) -> void:
+	update_pose()
+
+
+## Poses the model for the fighter's current state and frame. Public so tests
+## and tools can call it directly.
+func update_pose() -> void:
+	if fighter == null or player == null:
+		return
+	if mirror_by_facing:
+		scale.x = float(fighter.facing)
+	visible = fighter.state != &"ko"
+	if fighter.hitlag_frames > 0:
+		return  # frozen: hold the pose
+	_track_double_jump()
+	var r := FighterAnimMap.resolve(fighter, player.has_animation, {"double_jump_frame": _double_jump_frame()})
+	_report_missing(r.wanted, r.action)
+	if r.action == &"":
+		return
+	var anim := player.get_animation(r.action)
+	var t := FighterAnimMap.time_for(anim.length, r.frame, FighterAnimMap.is_loop(r.action))
+	if player.current_animation != r.action:
+		player.play(r.action, 0.0, 0.0)  # speed 0: only seeks move it
+	player.seek(t, true)
+	action = r.action
+	action_frame = r.frame
+	pose_applied.emit(action, action_frame)
+
+
+## Wanted animations the model lacks, for the console or an import checker.
+func missing_actions() -> Array:
+	return missing.keys()
+
+
+## Notices a double jump (jumps_left dropped while airborne) so the map can
+## play double_jump from its first frame.
+func _track_double_jump() -> void:
+	var jumps := fighter.jumps_left
+	if fighter.state != &"airborne":
+		_dj_anchor = -1
+	elif _last_jumps >= 0 and jumps < _last_jumps:
+		_dj_anchor = fighter.state_frame
+	_last_jumps = jumps
+
+
+## Frame of the double jump animation (1-based), 0 if none is playing.
+func _double_jump_frame() -> int:
+	if _dj_anchor < 0:
+		return 0
+	var f := fighter.state_frame - _dj_anchor + 1
+	return f if f <= FighterAnimMap.JUMP_FRAMES else 0
+
+
+func _report_missing(wanted: StringName, shown: StringName) -> void:
+	if wanted == shown or missing.has(wanted):
+		return
+	missing[wanted] = shown
+	push_warning("FighterVisual: model has no '%s' animation, showing '%s' instead" % [wanted, shown if shown != &"" else "nothing"])
+	animation_missing.emit(wanted)
+
+
+func _find_player(n: Node) -> AnimationPlayer:
+	if n is AnimationPlayer:
+		return n
+	for c in n.get_children():
+		var p := _find_player(c)
+		if p != null:
+			return p
+	return null
