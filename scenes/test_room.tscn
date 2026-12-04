@@ -6,19 +6,12 @@
 [ext_resource type="Script" path="res://stage/ledge.gd" id="4_ledge"]
 [ext_resource type="Script" path="res://combat/combat_world.gd" id="5_combat"]
 [ext_resource type="Script" path="res://combat/hitbox_view.gd" id="6_hitview"]
-[ext_resource type="Script" path="res://combat/blast_zones.gd" id="7_blast"]
+[ext_resource type="Script" path="res://stage/fight_camera.gd" id="7_camera"]
+[ext_resource type="Resource" path="res://combat/juice_settings.tres" id="12_juice"]
 [ext_resource type="Script" path="res://combat/kill_volume.gd" id="8_kill"]
 [ext_resource type="Script" path="res://traps/electric_fence.gd" id="9_fence"]
 [ext_resource type="Script" path="res://traps/vent_fan.gd" id="10_fan"]
 [ext_resource type="Script" path="res://traps/trash_compactor.gd" id="11_compactor"]
-
-[sub_resource type="Resource" id="Blast"]
-script = ExtResource("7_blast")
-left = -28.0
-right = 28.0
-bottom = -14.0
-top = 18.0
-top_needs_damage_state = true
 
 [sub_resource type="Environment" id="Env"]
 background_mode = 1
@@ -67,7 +60,9 @@ size = Vector3(0.1, 32, 0.1)
 [node name="TestRoom" type="Node3D"]
 process_mode = 3
 script = ExtResource("1_room")
-blast_zones = SubResource("Blast")
+camera_bounds = Rect2(-24, -10, 48, 24)
+blast_margin = 4.0
+juice_settings = ExtResource("12_juice")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Env")
@@ -79,6 +74,7 @@ light_energy = 1.1
 [node name="Camera" type="Camera3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 16)
 fov = 50.0
+script = ExtResource("7_camera")
 
 [node name="Spawn" type="Marker3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)

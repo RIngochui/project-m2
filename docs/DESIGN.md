@@ -62,6 +62,10 @@ in the commit message.
 - **Traps (built):** holding an enemy in a trap's range, grab again plays a
   shared finisher throw into the trap: one-use KO at any percent. Armed traps
   also KO tumbling enemies that fly in. Traps kill enemies only.
+- **Camera and blast lines (built):** each room has one `camera_bounds`
+  rectangle; the camera never shows past it and the blast lines are the
+  bounds plus `blast_margin` (4 m). Slow motion skips gameplay ticks (1 in 3
+  for 90 frames), never `Engine.time_scale`, so it stays deterministic.
 - Juice: hitstop scaled by knockback, KO flash at the blast line, short slow-mo
   on the last enemy of a fight.
 

@@ -190,6 +190,13 @@ func _case_split_actions() -> void:
 		"early=%s late=%s" % [early, late])
 	_set_state(&"hitstun", 4)
 	_check("hitstun (not tumbling) = hurt_light", visual.action == &"hurt_light", "action=%s" % visual.action)
+	# wall_splat has its own action; without it the model shows hurt_heavy
+	_set_state(&"wall_splat", 6)
+	var splat_wanted: StringName = FighterAnimMap.resolve(fighter, player.has_animation).wanted
+	var with_splat := FighterAnimMap.pick(&"wall_splat", func(n): return n == &"wall_splat" or n == &"idle")
+	_check("wall_splat: wants wall_splat, falls back to hurt_heavy", splat_wanted == &"wall_splat"
+			and visual.action == &"hurt_heavy" and with_splat == &"wall_splat",
+		"wanted=%s shown=%s with it=%s" % [splat_wanted, visual.action, with_splat])
 	# roll direction relative to facing
 	fighter.set(&"_roll_dir", 1)
 	_set_state(&"roll", 4)

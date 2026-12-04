@@ -1,8 +1,9 @@
 extends Node3D
 ## Gray-box room for tuning fighter movement and combat: the training room.
 ## Sets up blast zones and spawn points (the CombatWorld does the KOs), the
-## follow camera, frame advance, the debug overlay, input recording (F2 record
-## / stop, F3 replay the last recording), the training dummy (F5 / F6), the
+## fight camera, hit feedback (Juice), frame advance, the debug overlay,
+## input recording (F2 record / stop, F3 replay the last recording), the
+## training dummy (F5 / F6), the
 ## hitbox view (F4, on by default), reset (R), the percent HUD, the frame data
 ## readout and the combo counter.
 ##
@@ -16,14 +17,28 @@ extends Node3D
 ## F7 again clears them. KO'd enemies are removed. Enemy AI randomness comes
 ## from one RandomNumberGenerator seeded with room_seed.
 ##
+## Camera and blast lines: camera_bounds is the one source. The FightCamera
+## never shows past it, and the blast lines are it grown by blast_margin
+## (BlastZones.from_bounds), computed once on ready.
+##
+## Juice (combat/juice.gd, tuned by juice_settings): screen shake, KO flash,
+## hit sparks, and slow motion when the last enemy of an F7 wave is KO'd.
+## Slow motion only runs with a live player (same check as the recorder), so
+## scripted tests run at full speed unless they enable world.slow_motion.
+##
 ## Everything training-related here is read-only display: it listens to
 ## CombatWorld.hit_landed / fighter_ko and Fighter.move_started (all emitted in
 ## physics) and keeps its own display records. Debug keys are read in
 ## _process but applied in the next physics tick.
 
-## Blast lines (meters). Cross one and you're KO'd; above the top one only in
-## hitstun or tumble. In real rooms, the camera bounds will double as these.
-@export var blast_zones: BlastZones
+## Camera bounds (meters, gameplay plane; position = bottom-left corner): the
+## camera never shows past this rectangle.
+@export var camera_bounds := Rect2(-24.0, -10.0, 48.0, 24.0)
+## Blast lines sit this far outside the camera bounds (meters). Cross one and
+## you're KO'd (the top one only in hitstun or tumble).
+@export var blast_margin := 4.0
+## Hit feedback tuning: shake, KO flash, sparks, slow motion. Null = defaults.
+@export var juice_settings: JuiceSettings
 @export var fighter_path: NodePath = ^"Fighter"
 @export var spawn_path: NodePath = ^"Spawn"
 ## Optional standing training dummy. It respawns where it started.
@@ -62,6 +77,10 @@ var _want_reset := false
 var _want_wave := false
 ## Hands out attack tokens to the enemies. Created on ready; owned by the room.
 var director: AttackDirector
+## The room's blast lines, from camera_bounds + blast_margin (set on ready).
+var blast_zones: BlastZones
+## Hit feedback: shake, flash, sparks, slow motion. Created on ready.
+var juice: Juice
 ## The room's one seeded RandomNumberGenerator (enemy AI).
 var rng := RandomNumberGenerator.new()
 ## Enemies the room spawned and that are still alive.
@@ -81,7 +100,7 @@ var combos := {}
 
 @onready var fighter: Fighter = get_node(fighter_path)
 @onready var spawn: Marker3D = get_node(spawn_path)
-@onready var camera: Camera3D = $Camera
+@onready var camera: FightCamera = $Camera
 @onready var overlay: Label = $Debug/Overlay
 @onready var dummy: Fighter = get_node_or_null(dummy_path)
 @onready var hitbox_view: Node3D = get_node_or_null(^"HitboxView")
@@ -95,18 +114,21 @@ func _ready() -> void:
 	if fighter.input is PlayerInput:  # tests drive the fighter themselves
 		recorder = InputRecorder.new(fighter.input)
 		fighter.input = recorder
-	camera.global_position = fighter.global_position + Vector3(0, 2.0, 16)
 	if dummy != null:
 		dummy_spawn = dummy.global_position
 		dummy.spawn_point = dummy_spawn
 		if not (dummy.input is ScriptedInput):  # tests drive the dummy themselves
 			dummy.input = DummyInput.new(dummy)
-	if blast_zones == null:
-		blast_zones = BlastZones.new()
+	blast_zones = BlastZones.from_bounds(camera_bounds, blast_margin)
+	_place_blast_markers()
+	camera.bounds = camera_bounds
+	camera.target = fighter
+	camera.snap()
 	if world != null:
 		world.blast_zones = blast_zones
 		world.hit_landed.connect(_on_hit_landed)
 		world.fighter_ko.connect(_on_fighter_ko)
+		world.slow_motion.enabled = recorder != null  # live player only; tests opt in
 	fighter.move_started.connect(_on_move_started)
 	rng.seed = room_seed
 	director = AttackDirector.new()
@@ -114,8 +136,42 @@ func _ready() -> void:
 	director.max_tokens = max_tokens
 	director.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(director)
+	if world != null:
+		# Step with the fighters (before them), so slow motion pauses it too.
+		director.set_physics_process(false)
+		world.tick_started.connect(func(_t: int) -> void: director.step())
+		juice = Juice.new()
+		juice.name = "Juice"
+		juice.settings = juice_settings
+		add_child(juice)
+		juice.setup(world, camera, self)
+		juice.watch_fighter(fighter)
+		if dummy != null:
+			juice.watch_fighter(dummy)
+		for t in traps():
+			juice.watch_trap(t)
 	if wave.is_empty():
 		wave.assign(DEFAULT_WAVE)
+
+
+## Moves the blast line markers (if the scene has them) onto blast_zones.
+func _place_blast_markers() -> void:
+	var r := blast_zones.rect()
+	var c := r.get_center()
+	_place_marker(^"BlastBottom", Vector3(c.x, r.position.y, 0.0), Vector3(r.size.x, 0.1, 0.1))
+	_place_marker(^"BlastTop", Vector3(c.x, r.end.y, 0.0), Vector3(r.size.x, 0.1, 0.1))
+	_place_marker(^"BlastLeft", Vector3(r.position.x, c.y, 0.0), Vector3(0.1, r.size.y, 0.1))
+	_place_marker(^"BlastRight", Vector3(r.end.x, c.y, 0.0), Vector3(0.1, r.size.y, 0.1))
+
+
+func _place_marker(path: NodePath, at: Vector3, size: Vector3) -> void:
+	var m := get_node_or_null(path) as MeshInstance3D
+	if m == null:
+		return
+	var box: BoxMesh = (m.mesh as BoxMesh).duplicate() if m.mesh is BoxMesh else BoxMesh.new()
+	box.size = size
+	m.mesh = box
+	m.position = at
 
 
 func _physics_process(_delta: float) -> void:
@@ -203,13 +259,15 @@ func _on_hit_landed(attacker: Fighter, target: Fighter, _hitbox: HitboxData, shi
 	}
 
 
-## A burst at the exit point, kept on screen. A KO'd enemy is gone for good.
-func _on_fighter_ko(f: Fighter, at: Vector3, side: StringName) -> void:
-	KoEffect.spawn(self, at, side, camera)
+## A KO'd enemy is gone for good; the last one of a wave starts the slow
+## motion. (The KO burst, flash and shake are Juice's.)
+func _on_fighter_ko(f: Fighter, _at: Vector3, _side: StringName) -> void:
 	if f in enemies:
 		enemies.erase(f)
 		director.release(f)
 		f.queue_free()
+		if enemies.is_empty() and juice != null:
+			juice.wave_cleared()
 
 
 # --- Crowd mode (F7) -----------------------------------------------------------------------
@@ -247,6 +305,8 @@ func spawn_enemy(archetype: EnemyArchetype, at: Vector3) -> Fighter:
 	var face := 1 if at.x < fighter.global_position.x else -1
 	var e := EnemySpawner.spawn(self, archetype, at, face, id, fighter, director, rng)
 	enemies.append(e)
+	if juice != null:
+		juice.watch_fighter(e)
 	return e
 
 
@@ -324,7 +384,7 @@ func _apply_dummy_requests() -> void:
 	_want_dummy_percent = false
 
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	if Input.is_action_just_pressed("debug_pause"):
 		_paused = not _paused
 		get_tree().paused = _paused
@@ -347,9 +407,6 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("debug_wave"):
 		_want_wave = true
 
-	var follow := spawn.global_position if fighter.is_ko() else fighter.global_position
-	var target := follow + Vector3(0, 2.0, 16)
-	camera.global_position = camera.global_position.lerp(target, 1.0 - exp(-6.0 * delta))
 	if overlay.visible:
 		overlay.text = _overlay_text()
 	if percent_label != null:
@@ -422,9 +479,12 @@ func _restore_others(others: Array) -> void:
 
 
 func _step_one_frame() -> void:
+	var t := world.tick if world != null else -1
 	get_tree().paused = false
 	await get_tree().physics_frame  # frame N starts; the fighter runs in it
 	await get_tree().physics_frame  # frame N+1 starts; pause before it runs
+	while world != null and world.tick == t:  # slow motion skipped frame N: one more
+		await get_tree().physics_frame
 	get_tree().paused = true
 
 
@@ -512,6 +572,10 @@ func _overlay_text() -> String:
 			% ("on" if hitbox_view != null and hitbox_view.visible else "off"))
 	lines.append("F7 crowd: spawn a wave (3 grunts + riot-shield elite) / clear it   enemies %d   attack tokens %d/%d in use (* in HUD)"
 			% [enemies.size(), director.used(), director.max_tokens])
+	var slow := world.slow_motion if world != null else null
+	lines.append("camera zoom %.1f m (%.0f-%.0f)   slow motion %s" % [camera.global_position.z, camera.min_distance,
+			camera.max_distance, ("%d frames left, 1/%d speed" % [slow.frames_left, slow.factor]) if slow != null
+			and slow.is_active() else ("ready" if slow != null and slow.enabled else "off")])
 	if _status != "":
 		lines.append("rec: " + _status)
 	return "\n".join(lines)

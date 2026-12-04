@@ -6,6 +6,8 @@ extends Node3D
 ## Visual only. The KO itself (decision, respawn timing) is frame-counted in
 ## CombatWorld and Fighter during physics; this node only animates in _process
 ## (wall-clock time is fine here) and frees itself. Nothing reads it.
+## With a SlowMotion clock it slows down with the fight. It stays inside the
+## camera's current view (FightCamera.view_rect), whatever the zoom.
 
 ## Seconds the effect lasts. Visual only.
 const LIFETIME := 0.7
@@ -23,6 +25,7 @@ var _point := Vector3.ZERO
 ## Unit vector from the exit point back into the room.
 var _inward := Vector3.LEFT
 var _camera: Camera3D
+var _clock: SlowMotion
 var _burst := MeshInstance3D.new()
 var _beam := MeshInstance3D.new()
 var _mat := StandardMaterial3D.new()
@@ -30,11 +33,13 @@ var _mat := StandardMaterial3D.new()
 
 ## Adds a KO effect under `parent` for a fighter that left at `point` through
 ## `side` (&"left", &"right", &"bottom", &"top"). `camera` (optional) is used
-## to keep the effect on screen.
-static func spawn(parent: Node, point: Vector3, side: StringName, camera: Camera3D) -> KoEffect:
+## to keep the effect on screen; `clock` (optional) slows it with slow motion.
+static func spawn(parent: Node, point: Vector3, side: StringName, camera: Camera3D,
+		clock: SlowMotion = null) -> KoEffect:
 	var e := KoEffect.new()
 	e._point = point
 	e._camera = camera
+	e._clock = clock
 	match side:
 		&"left":
 			e._inward = Vector3.RIGHT
@@ -73,7 +78,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	_t += delta
+	_t += delta * (_clock.visual_scale() if _clock != null else 1.0)
 	if _t >= LIFETIME:
 		queue_free()
 		return
@@ -90,15 +95,16 @@ func _place() -> void:
 	_mat.albedo_color = Color(COLOR, COLOR.a * (1.0 - k))
 
 
-## `p` clamped into the camera's view of the gameplay plane (z = 0).
 func _on_screen(p: Vector3) -> Vector3:
 	if _camera == null or not is_instance_valid(_camera):
 		return p
-	var dist := absf(_camera.global_position.z)
-	var half_h := dist * tan(deg_to_rad(_camera.fov * 0.5))
-	var size := _camera.get_viewport().get_visible_rect().size
-	var half_w := half_h * (size.x / size.y if size.y > 0.0 else 16.0 / 9.0)
-	var c := _camera.global_position
-	var mx := maxf(half_w - EDGE_MARGIN, 0.0)
-	var my := maxf(half_h - EDGE_MARGIN, 0.0)
-	return Vector3(clampf(p.x, c.x - mx, c.x + mx), clampf(p.y, c.y - my, c.y + my), 0.0)
+	return on_screen(p, FightCamera.view_rect(_camera))
+
+
+## `p` clamped into `view` (the camera's view of the gameplay plane, z = 0),
+## EDGE_MARGIN in from its edges. Pure.
+static func on_screen(p: Vector3, view: Rect2) -> Vector3:
+	var inner := view.grow(-EDGE_MARGIN)
+	if inner.size.x < 0.0 or inner.size.y < 0.0:
+		inner = Rect2(view.get_center(), Vector2.ZERO)
+	return Vector3(clampf(p.x, inner.position.x, inner.end.x), clampf(p.y, inner.position.y, inner.end.y), 0.0)

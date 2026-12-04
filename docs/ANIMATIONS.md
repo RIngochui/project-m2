@@ -37,9 +37,9 @@ changed moves.
 | Movement | 15 | 14 |
 | Shield and dodges | 9 | 8 |
 | Ledge | 5 | 5 |
-| Getting hit and recovering | 15 | 12 |
+| Getting hit and recovering | 16 | 12 |
 | Attacks, grabs, throws, specials | 38 | 33 |
-| **Total** | **82** | **72** |
+| **Total** | **83** | **72** |
 
 "Unique" counts pose variants (angled tilts and smashes) and shared actions
 once. That's more than the 40–60 estimated earlier, because the moveset
@@ -106,6 +106,7 @@ list at the end is the 30 to do first so crowd fights can be playtested.
 | `tech_roll` | Tech on landing, rolling | 40 | intangible 1–20; can share `roll_forward` |
 | `wall_tech` | Tech off a wall | 31 | intangible 1–14 |
 | `ceiling_tech` | Tech off a ceiling | 26 | intangible 1–17 |
+| `wall_splat` | Stuck against the wall after a hard launch | 30 + hitlag | can share `hurt_heavy` |
 | `grabbed` | Being held | loop | |
 | `thrown` | Being thrown | pose | the thrower's animation sets the timing |
 | `grab_release` | Breaking free | 30 | can share `knockdown` |

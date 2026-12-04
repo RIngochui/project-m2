@@ -30,6 +30,13 @@ extends Node
 ## Nothing depends on node order or frame rate. The room's own
 ## _physics_process runs after this, at priority 0.
 ##
+## Slow motion (SlowMotion, off unless the room enables it): each physics
+## frame asks `slow_motion` whether to run a tick. Skipped frames run nothing,
+## so a slowed fight is the same fight, tick for tick, just stretched over
+## more real frames. Systems that must stay in lockstep with the fighters
+## (the room's AttackDirector) step on tick_started instead of their own
+## _physics_process.
+##
 ## A hit (Melee rules, formulas in Knockback): the target gains the damage,
 ## knockback uses its percent after the hit, both fighters freeze in hitlag,
 ## then the target launches into hitstun (DI read on its last hitlag frame).
@@ -53,6 +60,10 @@ signal hit_landed(attacker: Fighter, target: Fighter, hitbox: HitboxData, shield
 ## kill volume, at the wall or the trap); `side` is &"left", &"right",
 ## &"bottom" or &"top", the way the effect reads.
 signal fighter_ko(fighter: Fighter, exit_point: Vector3, side: StringName)
+## Emitted at the start of every gameplay tick, before any fighter ticks. For
+## systems that must skip the same frames as the fighters during slow motion
+## (the AttackDirector) and for visual interpolation.
+signal tick_started(tick: int)
 
 const PHYSICS_PRIORITY := -100
 
@@ -64,6 +75,9 @@ const PHYSICS_PRIORITY := -100
 
 ## Ticks run since this world started.
 var tick := 0
+## Decides, once per physics frame, whether a tick runs (slow motion). Off by
+## default; the room enables it. step() itself never checks it.
+var slow_motion := SlowMotion.new()
 
 ## fighter_id -> the Trap its current throw is a finisher for.
 var _trap_throws := {}
@@ -78,12 +92,14 @@ func _ready() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	step()
+	if slow_motion.advance():
+		step()
 
 
 ## One gameplay tick: fighters in id order, then holds, then hits. Public so tests can call it.
 func step() -> void:
 	tick += 1
+	tick_started.emit(tick)
 	var fighters := fighters_sorted()
 	_by_id.clear()
 	for f in fighters:
