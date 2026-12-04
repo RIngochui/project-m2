@@ -33,6 +33,9 @@ signal hold_action(target: Fighter)
 ## A move started (any way: input, follow-up, landing, test). For the training
 ## room's frame data readout; gameplay never listens to it.
 signal move_started(move: MoveData)
+## Bounced off a surface while tumbling (&"ground", &"wall" or &"ceiling").
+## For effects; gameplay never listens to it.
+signal bounced(surface: StringName)
 
 const UNIT := 0.1  # meters per Melee unit
 const GROUND_STICK := -1.0  # m/s pushed into the floor so the fighter notices walking off edges
@@ -692,16 +695,25 @@ func _move() -> void:
 			_surface_tech(&"ceiling_tech")
 			return
 
-	# Walls and ceilings stop our stored velocity too (wall splats come later).
+	# Walls and ceilings stop our stored velocity too. A tumbling launch into
+	# them bounces off instead (Melee; wall splats come in Phase 3).
 	if is_on_wall():
 		var n := get_wall_normal()
 		if n.x * vel.x < 0.0:
 			vel.x = 0.0
 		if n.x * launch_vel.x < 0.0:
-			launch_vel.x = 0.0
+			if _can_bounce(absf(launch_vel.x)):
+				launch_vel = Vector2(-launch_vel.x, launch_vel.y) * rules.surface_bounce_mult
+				bounced.emit(&"wall")
+			else:
+				launch_vel.x = 0.0
 	if is_on_ceiling():
 		vel.y = minf(vel.y, 0.0)
-		launch_vel.y = minf(launch_vel.y, 0.0)
+		if _can_bounce(launch_vel.y):
+			launch_vel = Vector2(launch_vel.x, -launch_vel.y) * rules.surface_bounce_mult
+			bounced.emit(&"ceiling")
+		else:
+			launch_vel.y = minf(launch_vel.y, 0.0)
 
 	_resolve_platforms(prev_feet)
 
@@ -738,7 +750,28 @@ func _resolve_platforms(prev_feet: float) -> void:
 			return
 
 
+## True if a tumbling launch hitting a surface at `speed` (units/frame into
+## it) bounces off (Melee). Non-tumble hitstun never bounces.
+func _can_bounce(speed: float) -> bool:
+	return state == &"tumble" and speed >= rules.bounce_min_speed
+
+
+## Melee floor bounce: the vertical launch is reflected and cut by
+## rules.ground_bounce_mult, the horizontal part kept. Still tumbling with
+## the same hitstun (Melee doesn't reduce it); no knockdown, jumps not refreshed.
+func _ground_bounce() -> void:
+	launch_vel.y = -launch_vel.y * rules.ground_bounce_mult
+	vel.y = 0.0
+	fastfalling = false
+	on_platform = null
+	bounced.emit(&"ground")
+
+
 func _land() -> void:
+	# Tumbling into the floor fast enough, with no tech: bounce, don't land.
+	if state == &"tumble" and _tech_window_left <= 0 and _can_bounce(-launch_vel.y):
+		_ground_bounce()
+		return
 	var kind := &"normal"
 	var next := &"landing"
 	var landing_move: MoveData = null

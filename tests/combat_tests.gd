@@ -158,6 +158,12 @@ func _run_all() -> void:
 	await _case_combo_counter_pure()
 	await _case_combo_in_game()
 	await _case_training_readout()
+	# Bounces off the floor, walls and ceilings (milestone 16)
+	await _case_spike_bounces_off_floor()
+	await _case_spike_teched_no_bounce()
+	await _case_weak_spike_no_bounce()
+	await _case_grounded_spike_bounces()
+	await _case_wall_and_ceiling_bounce()
 	print("\n".join(results))
 	print("\n%d failed" % failures)
 	quit(failures)
@@ -2198,3 +2204,161 @@ func _case_training_readout() -> void:
 		"on hit %+d (want %+d), on shield %+d (want %+d), overlay has jab_1 %s / startup 3 %s, HUD has KOs %s: '%s'"
 			% [info.get("advantage", 99), want, shield.get("advantage", 99), want_shield, text.contains("jab_1"),
 				text.contains("startup 3"), hud.contains("KOs"), hud.replace("\n", " | ")])
+
+
+# --- Bounces (milestone 16) ------------------------------------------------------------------
+# Melee (SmashWiki "Knockback", "Meteor smash"): a tumbling fighter driven
+# into the floor bounces back up with the vertical launch cut by 20%; walls
+# and ceilings cut the whole launch by 20%. A tech in the window wins.
+
+## Down air on an airborne dummy at 30%: the dummy is moved to `height` m above
+## the floor just before the hit, so the spike drives it into the ground.
+## `tech` = press shield as soon as hitlag ends. Records every frame.
+func _spike_near_floor(height: float, tech: bool) -> void:
+	await _air_duel(0.3, -1.0, 30.0)
+	fighter.start_move(base_moveset.get_move(&"dair"))
+	await _play([], 14)  # dair frame 15; hits on 16
+	var drop := dummy.global_position.y - height
+	fighter.global_position.y -= drop
+	dummy.global_position.y -= drop
+	samples.clear()
+	var pressed := false
+	for i in 40:
+		if tech and not pressed and dummy.state == &"tumble" and dummy.hitlag_frames == 0:
+			dummy_input.load_steps([[1, {"dodge": true}], [60, {}]])
+			pressed = true
+		await physics_frame
+		await process_frame
+		samples.append({"dummy_state": dummy.state, "dummy_launch": dummy.launch_vel, "dummy_pos": dummy.global_position,
+			"dummy_hitlag": dummy.hitlag_frames})
+
+
+func _case_spike_bounces_off_floor() -> void:
+	var r := world.rules
+	await _spike_near_floor(1.5, false)
+	var down_i := -1
+	var up_i := -1
+	for i in samples.size():
+		if down_i < 0 and samples[i].dummy_launch.y < 0.0:
+			down_i = i
+		if down_i >= 0 and up_i < 0 and samples[i].dummy_launch.y > 0.0:
+			up_i = i
+	var pre: Vector2 = samples[up_i - 1].dummy_launch if up_i > 0 else Vector2.ZERO
+	var post: Vector2 = samples[up_i].dummy_launch if up_i > 0 else Vector2.ZERO
+	# Contact frame: vertical reflected and x0.8, then the frame's usual decay.
+	var want := Vector2(pre.x, -pre.y * r.ground_bounce_mult)
+	want *= (want.length() - r.launch_decay) / want.length()
+	var no_lie := samples.all(func(s): return s.dummy_state != &"knockdown" and s.dummy_state != &"lying")
+	var rose: float = samples.map(func(s): return s.dummy_pos.y).max() if up_i > 0 else 0.0
+	_check("Spiked into the floor: the tumbling dummy bounces back up (vertical launch reflected x0.8), no lie-down",
+		down_i >= 0 and up_i > down_i and samples[up_i].dummy_state == &"tumble" and post.distance_to(want) < 0.001
+			and no_lie and rose > 1.0,
+		"launched down at sample %d, bounced at %d: %s -> %s (want %s), still tumbling %s, no knockdown %s, rose to %.2f m"
+			% [down_i, up_i, pre, post, want, samples[up_i].dummy_state if up_i >= 0 else &"-", no_lie, rose])
+
+
+func _case_spike_teched_no_bounce() -> void:
+	await _spike_near_floor(1.5, true)
+	var went_down := samples.any(func(s): return s.dummy_launch.y < 0.0)
+	var teched := samples.any(func(s): return s.dummy_state == &"tech_in_place")
+	var bounced := samples.any(func(s): return s.dummy_launch.y > 0.0)
+	_check("A spike teched in the window techs in place instead of bouncing", went_down and teched and not bounced,
+		"spiked %s, teched in place %s, bounced %s" % [went_down, teched, bounced])
+
+
+func _case_weak_spike_no_bounce() -> void:
+	# Below tumble knockback: airborne, it lands; grounded, it stays down (Melee).
+	await _setup(0, 1.2)
+	_with_slot(&"jab_1", _hit_move(1, 270, 50, 0))
+	dummy.respawn(Vector3(1.2, 0.6, 0))
+	await _play([[1, {"attack": true}], [40, {}]], 40)
+	var air_kb: float = dummy.last_hit.get("kb", 0.0)
+	var air_down := samples.any(func(s): return s.dummy_launch.y < 0.0)
+	var air_up := samples.any(func(s): return s.dummy_launch.y > 0.0 or s.dummy_state == &"tumble")
+	var air_landed := samples.any(func(s): return s.dummy_state == &"landing" or s.dummy_state == &"hitstun_ground")
+	await _setup(0, 1.2)
+	_with_slot(&"jab_1", _hit_move(1, 270, 50, 0))
+	await _play([[1, {"attack": true}], [40, {}]], 40)
+	var ground_stayed := samples.all(func(s): return s.dummy_launch.y == 0.0 and not (s.dummy_state in Fighter.AIR_STATES))
+	_check("A weak spike (knockback %.0f, below tumble) doesn't bounce: airborne it lands, grounded it stays down" % air_kb,
+		air_kb < world.rules.tumble_threshold and air_down and not air_up and air_landed and ground_stayed,
+		"airborne: launched down %s, bounced %s, landed %s; grounded stayed down %s"
+			% [air_down, air_up, air_landed, ground_stayed])
+
+
+func _case_grounded_spike_bounces() -> void:
+	# Melee: a spike with tumble knockback on a standing target bounces it off the ground.
+	await _setup(0, 1.2)
+	_with_slot(&"jab_1", _hit_move(10, 270, 100, 0))
+	await _play([[1, {"attack": true}], [40, {}]], 40)
+	var up := samples.any(func(s): return s.dummy_launch.y > 0.0)
+	var rose: float = samples.map(func(s): return s.dummy_pos.y).max()
+	var no_lie := samples.all(func(s): return s.dummy_state != &"knockdown")
+	_check("A tumble-knockback spike on a standing dummy bounces it off the ground", up and rose > 1.0 and no_lie,
+		"bounced up %s, rose to %.2f m, no knockdown %s" % [up, rose, no_lie])
+
+
+## Launch the dummy with `kb` at Melee `angle` from `at`, with an optional
+## temporary box (size, center) as a ceiling. Returns launch velocities per frame.
+func _launch_watch(at: Vector3, kb: float, angle: float, frames: int) -> Array:
+	dummy.respawn(at)
+	dummy.take_hit(kb, angle, 1, 0)
+	var out := []
+	for i in frames:
+		await physics_frame
+		out.append(dummy.launch_vel)
+	return out
+
+
+## Index of the first sample whose component `axis` changed sign from `sign_before`.
+func _flip_index(v: Array, axis: int, sign_before: float) -> int:
+	for i in range(1, v.size()):
+		if signf(v[i - 1][axis]) == sign_before and signf(v[i][axis]) == -sign_before:
+			return i
+	return -1
+
+
+func _case_wall_and_ceiling_bounce() -> void:
+	var r := world.rules
+	await _setup(0, 6)
+	# Into the pillar's right face (x = -14), launched left (attacker facing left).
+	dummy.respawn(Vector3(-12.5, 1.0, 0))
+	dummy.take_hit(100.0, 0.0, -1, 0)
+	var wall := []
+	for i in 30:
+		await physics_frame
+		wall.append(dummy.launch_vel)
+	var wi := _flip_index(wall, 0, -1.0)
+	var wall_ok := false
+	var wall_txt := "no flip"
+	if wi > 0:
+		var pre: Vector2 = wall[wi - 1]
+		var want := Vector2(-pre.x, pre.y) * r.surface_bounce_mult
+		want *= (want.length() - r.launch_decay) / want.length()
+		wall_ok = (wall[wi] as Vector2).distance_to(want) < 0.001
+		wall_txt = "%s -> %s (want %s)" % [pre, wall[wi], want]
+	# A temporary ceiling over the pit between the pillar and the stage.
+	var ceiling := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(4, 1, 2)
+	shape.shape = box
+	ceiling.add_child(shape)
+	room.add_child(ceiling)
+	ceiling.global_position = Vector3(-11, 6.5, 0)
+	await _frames(1)
+	var up := await _launch_watch(Vector3(-11, 3.0, 0), 100.0, 90.0, 20)
+	ceiling.queue_free()
+	var ci := _flip_index(up, 1, 1.0)
+	var ceil_ok := false
+	var ceil_txt := "no flip"
+	if ci > 0:
+		var pre: Vector2 = up[ci - 1]
+		var want := Vector2(pre.x, -pre.y) * r.surface_bounce_mult
+		want *= (want.length() - r.launch_decay) / want.length()
+		ceil_ok = (up[ci] as Vector2).distance_to(want) < 0.001
+		ceil_txt = "%s -> %s (want %s)" % [pre, up[ci], want]
+	dummy.respawn(Vector3(3, 0.05, 0))
+	_check("Tumbling into a wall or ceiling bounces off, whole launch x0.8 (Melee)", wall_ok and ceil_ok,
+		"wall %s; ceiling %s" % [wall_txt, ceil_txt])
+

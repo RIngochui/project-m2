@@ -100,6 +100,10 @@ Nintendo move or character. Frame data lives in move resources, not here.
   only KOs fighters in hitstun or tumble. Respawn after `respawn_delay`
   frames at the spawn point, 0%, `respawn_invincible_frames` (120) of
   invincibility, no respawn platform.
+- **Bounces (Melee):** a tumbling fighter that hits the floor without teching
+  bounces (vertical launch reflected x0.8, hitstun kept); walls and ceilings
+  reflect the whole launch x0.8. Tech takes priority. Non-tumble hits never
+  bounce. `bounce_min_speed` (0.5) is invented.
 
 ### Combat rules (decided)
 

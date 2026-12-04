@@ -136,3 +136,18 @@ extends Resource
 ## platform (SmashWiki: Revival platform). There is no platform here: the
 ## fighter drops in and the frames start right away.
 @export var respawn_invincible_frames := 120
+
+@export_group("Bounce")
+## A tumbling fighter whose launch velocity drives it into the floor, a wall or
+## a ceiling at least this fast (units/frame, the part pointing into the
+## surface) bounces off instead of stopping (and, on the floor, instead of a
+## missed-tech knockdown). A tech in the window still wins. Placeholder: no
+## Melee number is published; same as hitstun_land_speed.
+@export var bounce_min_speed := 0.5
+## Floor bounce: the vertical launch is reflected and multiplied by this; the
+## horizontal part is kept. Melee: cuts only the vertical part, by 20% (SmashWiki: Knockback).
+@export var ground_bounce_mult := 0.8
+## Wall and ceiling bounce: the launch part into the surface is reflected and
+## the whole launch multiplied by this. Melee: 20% off the total (SmashWiki:
+## Knockback). Phase 3 wall splats take over above their own threshold.
+@export var surface_bounce_mult := 0.8
