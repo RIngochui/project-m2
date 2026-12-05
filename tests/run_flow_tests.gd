@@ -382,7 +382,7 @@ func _case_pause() -> void:
 	_check("pause: resume carries on", not paused and world.tick > t and not ui.pause.visible, "")
 	room.run.waves_cleared = 7
 	ui.pause.open()
-	ui.pause.choose(1)
+	ui.pause.choose(2)
 	await _frames(3)
 	_check("pause: restart starts a fresh run", not paused and room.run.waves_cleared == 0 and room.phase == &"fight", "")
 	room.phase = &"reward"

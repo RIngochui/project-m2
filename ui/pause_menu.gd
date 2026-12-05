@@ -4,11 +4,14 @@ extends Control
 ## character select, or quit. Up/down (or left/right) to choose, attack to
 ## pick, pause or special to resume.
 
-const OPTIONS := ["Resume", "Restart run", "Character select", "Quit game"]
+const OPTIONS := ["Resume", "Options", "Restart run", "Character select", "Quit game"]
 
 var room: RunRoom
 var pick := 0
 var _labels: Array[Label] = []
+var options: OptionsMenu
+## Process frame the options closed on: the same press mustn't act here too.
+var _options_closed_at := -1
 
 
 func _ready() -> void:
@@ -37,6 +40,9 @@ func _ready() -> void:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
 		_labels.append(l)
+	options = OptionsMenu.new()
+	add_child(options)
+	options.closed.connect(func() -> void: _options_closed_at = Engine.get_process_frames())
 	_highlight()
 
 
@@ -60,7 +66,7 @@ func close() -> void:
 
 
 func _process(_delta: float) -> void:
-	if room == null:
+	if room == null or options.visible or Engine.get_process_frames() == _options_closed_at:
 		return
 	var pause_pressed := Input.is_action_just_pressed(&"pause")
 	if not visible:
@@ -89,10 +95,12 @@ func choose(i: int) -> void:
 		0:
 			close()
 		1:
+			options.open()
+		2:
 			close()
 			room.new_run()
-		2:
+		3:
 			visible = false
 			room.to_character_select()
-		3:
+		4:
 			get_tree().quit()

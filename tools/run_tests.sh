@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Runs every headless test suite in tests/. Exit code = total failed cases.
+# A SCRIPT ERROR counts as a failure (it can end a case before its check),
+# and a suite that hangs past SUITE_TIMEOUT seconds (default 600) counts as one.
 # Set GODOT to your Godot 4.7 binary if it isn't on PATH as `godot`.
 set -u
 cd "$(dirname "$0")/.."

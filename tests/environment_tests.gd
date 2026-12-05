@@ -578,7 +578,7 @@ func _case_traps_in_room_and_rearm() -> void:
 	room._want_reset = true
 	await _frames(2)
 	var rearmed := names.all(func(n): return _trap(n).is_armed())
-	var actions: Dictionary = (load("res://input/input_setup.gd") as GDScript).get_script_constant_map()["ACTIONS"]
+	var actions: Dictionary = InputBindings.ACTIONS
 	_check("Test room: fan, fence and compactor stand on the main floor, clear of the spawn; R re-arms them",
 		placed and rearmed and actions.has("debug_reset"), "placed %s, re-armed %s" % [placed, rearmed])
 

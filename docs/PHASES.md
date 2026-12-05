@@ -146,10 +146,10 @@ items, the boss, die or win, run again. (The loop is in `docs/DESIGN.md`,
 - [ ] Story: hub between runs, story flags, dialogue with portraits, 5–10 hours of writing (you write, agents implement)
 - [ ] More loot, balance passes
 - [ ] GameCube controller support: adapter detection, stick deadzones and notches, analog triggers
-- [ ] Button remapping and options menu
+- [x] Button remapping and options menu (`ui/options_menu.gd`, `GameSettings` in `user://settings.json`: SFX/music volume, fullscreen, key and pad remaps)
 - [ ] Sound effects and music (placeholder SFX done: `tools/make_sfx.py` → `assets/sfx/`, played by `Sfx` from `Juice`; SFX and Music buses; music to do)
 - [ ] Visual effects and final animations (hand polish of the scripted blockouts for Jax, the grunt and the elite)
-- [ ] Menus, title screen, accessibility options
+- [ ] Menus, title screen, accessibility options (title screen and pause menu done; accessibility to do)
 - [ ] Performance pass; Windows build
 - [ ] Outside playtesters
 - [ ] Optional: more fighters

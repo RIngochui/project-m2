@@ -16,7 +16,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 config/name="Project M²"
 config/description="Platform-fighter roguelike metroidvania. Phase 1: fighter movement."
-run/main_scene="res://scenes/character_select.tscn"
+run/main_scene="res://scenes/title.tscn"
 config/features=PackedStringArray("4.7")
 
 [autoload]

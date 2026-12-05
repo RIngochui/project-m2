@@ -10,6 +10,8 @@ extends Control
 
 @export_file("*.tscn") var run_scene := "res://scenes/run.tscn"
 @export_file("*.tscn") var training_scene := "res://scenes/test_room.tscn"
+## Special / Esc goes back here.
+@export_file("*.tscn") var title_scene := "res://scenes/title.tscn"
 @export var characters: Array[CharacterData] = [
 	preload("res://run/characters/jax.tres"), preload("res://run/characters/sparring_bot.tres"),
 ]
@@ -46,7 +48,7 @@ func _ready() -> void:
 	_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_row.add_theme_constant_override(&"separation", 16)
 	box.add_child(_row)
-	var hint := RunUI.label("←/→ choose    attack or 1-9: start", 16, Color(0.75, 0.8, 0.9))
+	var hint := RunUI.label("←/→ choose    attack or 1-9: start    special: back", 16, Color(0.75, 0.8, 0.9))
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(hint)
 	build_entries()
@@ -108,6 +110,18 @@ func _process(_delta: float) -> void:
 		confirm()
 	elif m is StringName and m == &"ok":
 		confirm()
+	elif m is StringName and m == &"back":
+		back()
+
+
+## Back to the title screen. Returns the new scene root.
+func back() -> Node:
+	var scene := (load(title_scene) as PackedScene).instantiate()
+	var tree := get_tree()
+	tree.root.add_child(scene)
+	tree.current_scene = scene
+	queue_free()
+	return scene
 
 
 ## Starts the picked entry. Locked characters do nothing. Returns the new

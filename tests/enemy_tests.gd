@@ -656,7 +656,7 @@ func _case_elite_heavy() -> void:
 
 func _case_room_wave() -> void:
 	await _new_room(61)
-	var actions: Dictionary = (load("res://input/input_setup.gd") as GDScript).get_script_constant_map()["ACTIONS"]
+	var actions: Dictionary = InputBindings.ACTIONS
 	var bound: bool = actions.has("debug_wave") and KEY_F7 in actions["debug_wave"]["keys"]
 	room.toggle_wave()
 	await _frames(2)

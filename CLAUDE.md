@@ -10,9 +10,9 @@ Roadmap and progress tracker: `docs/PHASES.md` (`/phase <number>` works through 
 
 ## Commands
 
-- Run the game: open `project.godot` in Godot 4.7 and press Play (main scene `scenes/character_select.tscn`; the training room is `scenes/test_room.tscn`).
+- Run the game: open `project.godot` in Godot 4.7 and press Play (main scene `scenes/title.tscn` → `scenes/character_select.tscn`; the training room is `scenes/test_room.tscn`).
 - Run tests: `tools/run_tests.sh` (uses `$GODOT` if set, else `godot` on PATH).
-  Exit code = failed cases. **Run before and after every change.**
+  Exit code = failed cases; script errors and hung suites count as failures. **Run before and after every change.**
 - Godot needs `--headless --fixed-fps 60` for tests so they run faster than real time.
 
 ## Hard rules
@@ -59,7 +59,7 @@ Roadmap and progress tracker: `docs/PHASES.md` (`/phase <number>` works through 
 ## Layout
 
 ```
-input/      Bindings (InputSetup), InputSource base, PlayerInput, ScriptedInput,
+input/      Bindings (InputBindings table, InputSetup autoload), InputSource base, PlayerInput, ScriptedInput,
             InputRecorder / ReplayInput
 fighter/    Fighter state machine + movement, FighterStats, fighter.tscn
 stage/      Platform, Ledge, room scripts
@@ -72,7 +72,8 @@ combat/     Move data, hit detection (CombatWorld), hitbox view, KillVolume, mov
 enemies/    EnemyInput (AI), archetypes, AttackDirector (tokens), enemy stats
 traps/      Trap base, electrified fence, vent fan, trash compactor, trap finisher
 run/        RunRoom, RunState, RunMap, arenas, waves, items, boss, unlocks
-ui/         Run HUD, reward screen, run summary, character select
+ui/         Title screen, options (GameSettings, user://settings.json), pause menu,
+            run HUD, reward screen, run summary, character select
 docs/       DESIGN.md, PHASES.md, STYLE.md (art bible),
             ANIMATIONS.md (animation checklist from the move data)
 ```
