@@ -1,0 +1,288 @@
+class_name RunRoom
+extends Node3D
+## Plays a run: builds the arena for the current grid cell, runs its wave set,
+## offers the reward, opens the exits, and moves to the next arena when the
+## player walks (or jumps, or drops) out. Owns the RunState.
+##
+## Flow, one arena at a time (`phase`):
+##   &"fight"   barriers closed, waves spawn one after another (RunRules)
+##   &"reward"  set cleared: pick 1 of 3 (choose_reward), the fight is over
+##   &"explore" exits open; leaving through one enters the next arena
+##   &"over"    the run ended (run.result is &"won" or &"lost")
+## Every arena entry is a fight, cleared or not: re-entering a cleared arena
+## spawns a new wave set, built from total waves cleared like any other.
+##
+## Determinism: arena layouts, waves, offers and enemy AI are all seeded from
+## the run seed + cell + how many times that cell was cleared (RunState
+## .cell_seed). Gameplay runs in _physics_process; UI requests (reward picks)
+## arrive as calls and are applied on the next physics tick.
+
+signal phase_changed(phase: StringName)
+## Rewards are on offer (the reward screen shows them).
+signal reward_offered(items: Array[ItemData])
+## A new arena was entered (the HUD map updates).
+signal arena_entered(cell: Vector2i)
+signal run_over(result: StringName)
+
+@export var rules: RunRules = preload("res://run/run_rules.tres")
+@export var item_pool: ItemPool = preload("res://run/item_pool.tres")
+@export var arena_sets: Array[ArenaSet] = [
+	preload("res://run/arenas/set_docks.tres"), preload("res://run/arenas/set_rooftops.tres"),
+]
+## Seed for the run. 0 = pick one from the clock when the run starts (the
+## only non-seeded choice; everything after derives from it).
+@export var run_seed := 0
+## Blast lines sit this far outside each arena's camera bounds (meters).
+@export var blast_margin := 4.0
+## Hit feedback tuning. Null = defaults.
+@export var juice_settings: JuiceSettings
+## Attack tokens the enemies share.
+@export var max_tokens := 3
+## Frames between one wave dying and the next spawning.
+@export var wave_gap_frames := 45
+## Start a run on ready (off for tests, which call start_run themselves).
+@export var auto_start := true
+
+var run: RunState
+var map: RunMap
+var arena: Arena
+var phase: StringName = &""
+## Waves of the current fight (arrays of archetypes) and which one is up.
+var waves: Array = []
+var wave_index := 0
+var enemies: Array[Fighter] = []
+var offer: Array[ItemData] = []
+var director: AttackDirector
+var juice: Juice
+var blast_zones: BlastZones
+## Enemy AI randomness, reseeded for every fight.
+var rng := RandomNumberGenerator.new()
+## The player's stats before items (items are applied on top of a copy).
+var base_stats: FighterStats
+var _gap_left := 0
+var _pending_choice := {}
+
+@onready var fighter: Fighter = $Fighter
+@onready var camera: FightCamera = $Camera
+@onready var world: CombatWorld = $CombatWorld
+@onready var environment: WorldEnvironment = get_node_or_null(^"WorldEnvironment")
+
+
+func _ready() -> void:
+	map = RunMap.new(arena_sets)
+	base_stats = fighter.stats
+	fighter.fighter_id = 0
+	camera.target = fighter
+	world.fighter_ko.connect(_on_fighter_ko)
+	director = AttackDirector.new()
+	director.name = "AttackDirector"
+	director.max_tokens = max_tokens
+	director.set_physics_process(false)
+	add_child(director)
+	world.tick_started.connect(func(_t: int) -> void: director.step())
+	juice = Juice.new()
+	juice.name = "Juice"
+	juice.settings = juice_settings
+	add_child(juice)
+	juice.setup(world, camera, self)
+	juice.watch_fighter(fighter)
+	world.slow_motion.enabled = fighter.input is PlayerInput
+	if auto_start:
+		start_run(run_seed if run_seed != 0 else int(Time.get_unix_time_from_system()))
+
+
+## Starts a fresh run with `seed` in the first arena.
+func start_run(seed: int, who: StringName = &"jax") -> void:
+	run = RunState.create(seed, rules, who)
+	world.set_physics_process(true)
+	fighter.stats = base_stats
+	fighter.kos = 0
+	_enter(Vector2i.ZERO, &"left", true)
+
+
+func _physics_process(_delta: float) -> void:
+	if run == null or phase == &"over":
+		return
+	run.frames += 1
+	match phase:
+		&"fight": _tick_fight()
+		&"reward": _tick_reward()
+		&"explore": _tick_explore()
+
+
+# --- Arenas ---------------------------------------------------------------------
+
+## Builds the arena at `c`, puts the player at the entry for `side`, and
+## starts its fight.
+func _enter(c: Vector2i, side: StringName, first := false) -> void:
+	if not first:
+		run.percent = fighter.percent
+	run.enter(c)
+	_clear_enemies()
+	if arena != null:
+		remove_child(arena)
+		arena.queue_free()
+	var layout := map.layout_for(run, c)
+	arena = Arena.new()
+	arena.build(layout, map.set_for(c))
+	add_child(arena)
+	for t in arena.traps():
+		juice.watch_trap(t)
+	if environment != null and environment.environment != null:
+		environment.environment.background_color = map.set_for(c).sky_color
+	blast_zones = BlastZones.from_bounds(layout.camera_bounds, blast_margin)
+	world.blast_zones = blast_zones
+	camera.bounds = layout.camera_bounds
+	var at := arena.entry_point(side)
+	fighter.respawn(at)
+	fighter.percent = run.percent
+	fighter.spawn_point = at
+	fighter.invincible_frames = 0
+	camera.snap()
+	arena_entered.emit(c)
+	_start_fight()
+
+
+func _start_fight() -> void:
+	var visit := run.clears_at(run.cell)
+	var wave_rng := RandomNumberGenerator.new()
+	wave_rng.seed = run.cell_seed(run.cell, RunMap.SALT_WAVES, visit)
+	waves = WavePlan.build(rules, run.waves_cleared, wave_rng)
+	rng.seed = run.cell_seed(run.cell, RunMap.SALT_AI, visit)
+	wave_index = 0
+	arena.set_exits(false, false, false)
+	_set_phase(&"fight")
+	_spawn_wave()
+
+
+func _tick_fight() -> void:
+	if not enemies.is_empty():
+		return
+	if _gap_left > 0:
+		_gap_left -= 1
+		if _gap_left == 0:
+			_spawn_wave()
+		return
+	if wave_index < waves.size():
+		_gap_left = wave_gap_frames
+		return
+	_set_cleared()
+
+
+func _spawn_wave() -> void:
+	var wave: Array = waves[wave_index]
+	wave_index += 1
+	for i in wave.size():
+		var at := arena.enemy_spawn(i)
+		var face := 1 if at.x < fighter.global_position.x else -1
+		var e := EnemySpawner.spawn(self, wave[i], at, face, i + 1, fighter, director, rng)
+		enemies.append(e)
+		juice.watch_fighter(e)
+
+
+func _set_cleared() -> void:
+	run.record_clear(waves.size())
+	juice.wave_cleared()
+	var offer_rng := RandomNumberGenerator.new()
+	offer_rng.seed = run.cell_seed(run.cell, RunMap.SALT_OFFER, run.clears_at(run.cell) - 1)
+	offer = item_pool.offer(offer_rng, rules.offer_count, run, run.taken)
+	if offer.is_empty():
+		_open_exits()
+		return
+	_set_phase(&"reward")
+	reward_offered.emit(offer)
+
+
+# --- Rewards --------------------------------------------------------------------
+
+## The reward screen's answer: take offer[index]; with every slot full,
+## `replace` is the slot it goes into (-1 = skip the item). Applied next tick.
+func choose_reward(index: int, replace := -1) -> void:
+	_pending_choice = {"index": index, "replace": replace}
+
+
+## True if taking offer[index] needs a slot to replace.
+func needs_replace(index: int) -> bool:
+	return index >= 0 and index < offer.size() and not offer[index].is_instant() and run.slots_full()
+
+
+func _tick_reward() -> void:
+	if _pending_choice.is_empty():
+		return
+	var c := _pending_choice
+	_pending_choice = {}
+	var i: int = c.index
+	if i >= 0 and i < offer.size():
+		var item := offer[i]
+		var hp_before := run.percent
+		run.percent = fighter.percent
+		if item_pool.take(item, run, c.replace):
+			if item.is_instant():
+				run.taken[item.id] = int(run.taken.get(item.id, 0)) + 1
+			fighter.percent = run.percent
+			apply_items()
+		else:
+			run.percent = hp_before
+	offer = []
+	_open_exits()
+
+
+## The player's stats = base stats with every held item applied.
+func apply_items() -> void:
+	var jumps_used := fighter.stats.air_jumps - fighter.jumps_left
+	fighter.stats = item_pool.stats_for(base_stats, run)
+	fighter.jumps_left = maxi(0, fighter.stats.air_jumps - jumps_used)
+
+
+# --- Exits ----------------------------------------------------------------------
+
+func _open_exits() -> void:
+	var ex := map.exits(run, run.cell)
+	arena.set_exits(ex[&"left"], ex[&"right"], ex[&"bottom"])
+	_set_phase(&"explore")
+
+
+func _tick_explore() -> void:
+	if fighter.is_ko():
+		return
+	var ex := arena.exit_taken(fighter.global_position, true)
+	if ex == &"":
+		return
+	_enter(map.neighbor(run.cell, ex), RunMap.ENTRY_SIDE[ex])
+
+
+# --- KOs ------------------------------------------------------------------------
+
+func _on_fighter_ko(f: Fighter, _at: Vector3, _side: StringName) -> void:
+	if f == fighter:
+		run.stocks -= 1
+		if run.stocks <= 0:
+			_end(&"lost")
+		return
+	if f in enemies:
+		enemies.erase(f)
+		director.release(f)
+		run.enemies_kod += 1
+		f.remove_from_group(&"fighters")
+		f.queue_free()
+
+
+func _clear_enemies() -> void:
+	for e in enemies:
+		e.remove_from_group(&"fighters")
+		e.queue_free()
+	enemies.clear()
+	director.clear()
+	_gap_left = 0
+
+
+func _end(result: StringName) -> void:
+	run.result = result
+	world.set_physics_process(false)  # freeze the fight under the summary
+	_set_phase(&"over")
+	run_over.emit(result)
+
+
+func _set_phase(p: StringName) -> void:
+	phase = p
+	phase_changed.emit(p)

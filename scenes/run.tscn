@@ -1,0 +1,45 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://run/run_room.gd" id="1_room"]
+[ext_resource type="PackedScene" path="res://fighter/fighter.tscn" id="2_fighter"]
+[ext_resource type="Script" path="res://combat/combat_world.gd" id="3_combat"]
+[ext_resource type="Script" path="res://stage/fight_camera.gd" id="4_camera"]
+[ext_resource type="Resource" path="res://combat/juice_settings.tres" id="5_juice"]
+[ext_resource type="Script" path="res://fighter/fighter_visual.gd" id="6_visual"]
+[ext_resource type="PackedScene" path="res://assets/models/jax.glb" id="7_jax"]
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 1
+background_color = Color(0.09, 0.1, 0.13, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.65, 0.68, 0.78, 1)
+ambient_light_energy = 0.7
+
+[node name="Run" type="Node3D"]
+process_mode = 3
+script = ExtResource("1_room")
+juice_settings = ExtResource("5_juice")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.25, 0.433, 0, 0.866, 0.5, -0.5, -0.433, 0.75, 0, 10, 0)
+light_energy = 1.1
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 16)
+fov = 50.0
+script = ExtResource("4_camera")
+
+[node name="Fighter" parent="." instance=ExtResource("2_fighter")]
+fighter_id = 0
+
+[node name="ModelVisual" type="Node3D" parent="Fighter"]
+script = ExtResource("6_visual")
+model_scene = ExtResource("7_jax")
+placeholder_paths = Array[NodePath]([NodePath("Visual/Body"), NodePath("Visual/Nose")])
+
+[node name="CombatWorld" type="Node" parent="."]
+process_mode = 1
+script = ExtResource("3_combat")

@@ -28,6 +28,9 @@ var percent := 0.0
 var items: Array[StringName] = []
 ## Item slots you have (an extra-slot item adds one).
 var slots := 4
+## Instant item id -> times picked (they take no slot, but max_stacks still
+## limits how often they're offered).
+var taken := {}
 ## The playable character (Jax for now; bosses unlock more).
 var character: StringName = &"jax"
 ## Enemies KO'd this run, for the summary.
@@ -97,9 +100,17 @@ func to_dict() -> Dictionary:
 		"visited": visited.map(func(c: Vector2i) -> Array: return [c.x, c.y]), "cleared": cl,
 		"waves_cleared": waves_cleared, "sets_cleared": sets_cleared, "stocks": stocks, "percent": percent,
 		"items": items.map(func(i: StringName) -> String: return String(i)), "slots": slots,
+		"taken": _taken_dict(),
 		"character": String(character), "enemies_kod": enemies_kod, "frames": frames, "at_boss": at_boss,
 		"result": String(result),
 	}
+
+
+func _taken_dict() -> Dictionary:
+	var out := {}
+	for k: StringName in taken:
+		out[String(k)] = taken[k]
+	return out
 
 
 static func from_dict(d: Dictionary) -> RunState:
@@ -119,6 +130,9 @@ static func from_dict(d: Dictionary) -> RunState:
 	for i: String in d.get("items", []):
 		r.items.append(StringName(i))
 	r.slots = int(d.get("slots", 4))
+	var t: Dictionary = d.get("taken", {})
+	for k: String in t:
+		r.taken[StringName(k)] = int(t[k])
 	r.character = StringName(d.get("character", "jax"))
 	r.enemies_kod = int(d.get("enemies_kod", 0))
 	r.frames = int(d.get("frames", 0))

@@ -1,0 +1,242 @@
+extends SceneTree
+## Run flow tests on scenes/run.tscn: the arena grid, fights and wave sets,
+## rewards and item slots in play, exits and backtracking, carried damage and
+## stocks. Enemies are KO'd through CombatWorld.ko so the cases don't depend
+## on how a fight plays out; the player is driven by a ScriptedInput.
+##
+## Run from the project folder:
+##   godot --headless --fixed-fps 60 --script res://tests/run_flow_tests.gd
+## Exit code is the number of failed cases.
+
+const SEED := 4242
+
+var room: RunRoom
+var fighter: Fighter
+var world: CombatWorld
+var input: ScriptedInput
+var failures := 0
+var results: Array[String] = []
+var entered: Array[Vector2i] = []
+
+
+func _initialize() -> void:
+	room = (load("res://scenes/run.tscn") as PackedScene).instantiate()
+	room.auto_start = false
+	fighter = room.get_node("Fighter")
+	world = room.get_node("CombatWorld")
+	fighter.use_player_input = false
+	input = ScriptedInput.new()
+	fighter.input = input
+	root.add_child(room)
+	room.arena_entered.connect(func(c: Vector2i) -> void: entered.append(c))
+	_run_all.call_deferred()
+
+
+func _run_all() -> void:
+	await _case_start()
+	await _case_same_seed_same_run()
+	await _case_waves_then_reward()
+	await _case_reward_applies_item()
+	await _case_exit_right_carries_percent()
+	await _case_backtrack_is_a_new_fight()
+	await _case_top_exit_and_hatch()
+	await _case_full_slots_replace()
+	await _case_stocks_end_the_run()
+	print("\n".join(results))
+	print("\n%d failed" % failures)
+	quit(failures)
+
+
+func _check(name: String, ok: bool, detail: String) -> void:
+	if not ok:
+		failures += 1
+	results.append("%s  %s  (%s)" % ["PASS" if ok else "FAIL", name, detail])
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await physics_frame
+	await process_frame
+
+
+func _start(seed := SEED) -> void:
+	input.load_steps([])
+	entered.clear()
+	room.start_run(seed)
+	await _frames(2)
+
+
+## KOs every enemy now (as if launched off the top).
+func _ko_enemies() -> void:
+	for e in room.enemies.duplicate():
+		world.ko(e, e.global_position, &"top")
+	await _frames(1)
+
+
+## KOs waves until the set is cleared. Returns the waves it took.
+func _clear_set() -> int:
+	var n := 0
+	for guard in 10:
+		if room.phase != &"fight":
+			break
+		if not room.enemies.is_empty():
+			await _ko_enemies()
+			n += 1
+		await _frames(room.wave_gap_frames + 2)
+	return n
+
+
+func _names(waves: Array) -> String:
+	var out := []
+	for w: Array in waves:
+		out.append(w.map(func(a: EnemyArchetype) -> String: return a.resource_name))
+	return str(out)
+
+
+# --- Cases ----------------------------------------------------------------------
+
+func _case_start() -> void:
+	await _start()
+	var a := room.arena
+	_check("start: first arena at (0, 0), from the docks set", room.run.cell == Vector2i.ZERO
+			and a.arena_set.id == &"docks", "%s %s" % [room.run.cell, a.layout.id])
+	_check("start: fight with the barriers closed", room.phase == &"fight" and not a.left_barrier.open
+			and not a.right_barrier.open and not a.is_hatch_open(), room.phase)
+	_check("start: first wave spawned", room.enemies.size() == (room.waves[0] as Array).size()
+			and room.enemies.size() > 0, "%d enemies" % room.enemies.size())
+	_check("start: player at the left entry, 3 stocks", fighter.global_position.distance_to(
+			a.entry_point(&"left")) < 0.3 and room.run.stocks == 3, str(fighter.global_position))
+
+
+func _case_same_seed_same_run() -> void:
+	await _start(777)
+	var a := [room.arena.layout.id, _names(room.waves)]
+	await _start(777)
+	var b := [room.arena.layout.id, _names(room.waves)]
+	await _start(778)
+	_check("seed: same seed, same arena and waves", str(a) == str(b), str(a))
+
+
+func _case_waves_then_reward() -> void:
+	await _start()
+	var expected := room.waves.size()
+	var first := room.enemies.duplicate()
+	await _ko_enemies()
+	_check("waves: no next wave during the gap", room.enemies.is_empty() and room.phase == &"fight", "")
+	await _frames(room.wave_gap_frames + 2)
+	_check("waves: next wave after the gap", not room.enemies.is_empty() and room.wave_index == 2
+			and room.enemies[0] not in first, "%d enemies" % room.enemies.size())
+	var n := 1 + await _clear_set()
+	_check("waves: whole set fought", n == expected, "%d of %d" % [n, expected])
+	_check("reward: offered after the set", room.phase == &"reward" and room.offer.size() == 3,
+			"%s, %d items" % [room.phase, room.offer.size()])
+	_check("reward: run counts the clear", room.run.waves_cleared == expected and room.run.sets_cleared == 1
+			and room.run.is_cleared(Vector2i.ZERO) and room.run.enemies_kod > 0, str(room.run.to_dict()))
+	_check("reward: exits stay shut until you pick", not room.arena.right_barrier.open, "")
+
+
+func _case_reward_applies_item() -> void:
+	# Force a known offer so the case doesn't depend on the seed.
+	room.offer = [room.item_pool.find(&"feather_pack"), room.item_pool.find(&"first_aid"),
+			room.item_pool.find(&"jet_booster")]
+	fighter.percent = 40.0
+	room.choose_reward(0)
+	await _frames(2)
+	_check("reward: item in a slot", room.run.items.size() == 1 and room.run.items[0] == &"feather_pack", str(room.run.items))
+	_check("reward: fighter stats changed, base untouched", fighter.stats.gravity < room.base_stats.gravity
+			and is_equal_approx(room.base_stats.gravity, 0.1), "%.4f" % fighter.stats.gravity)
+	_check("exits: right and top open, no way back yet", room.phase == &"explore" and room.arena.right_barrier.open
+			and not room.arena.left_barrier.open and not room.arena.is_hatch_open(), room.phase)
+
+
+## Puts the player by the `side` entry (layouts can have pits in the middle).
+func _walk_out(side: StringName, x: float) -> void:
+	var pct := fighter.percent
+	fighter.respawn(room.arena.entry_point(side))
+	fighter.percent = pct
+	await _frames(2)
+	input.load_steps([[240, {"x": x}]])
+
+
+func _case_exit_right_carries_percent() -> void:
+	fighter.percent = 40.0
+	await _walk_out(&"right", 1.0)
+	for i in 240:
+		await _frames(1)
+		if room.run.cell != Vector2i.ZERO:
+			break
+	input.load_steps([])
+	_check("exit right: next arena is (1, 0)", room.run.cell == Vector2i(1, 0) and entered.back() == Vector2i(1, 0),
+			str(room.run.cell))
+	_check("exit right: enter by the left edge, new fight", fighter.global_position.distance_to(
+			room.arena.entry_point(&"left")) < 0.3 and room.phase == &"fight" and not room.enemies.is_empty(), room.phase)
+	_check("exit right: damage carried", is_equal_approx(fighter.percent, 40.0) and is_equal_approx(room.run.percent, 40.0),
+			"%.1f" % fighter.percent)
+	_check("exit right: neighbor layout differs", room.arena.layout != room.map.layout_for(room.run, Vector2i.ZERO), "")
+
+
+func _case_backtrack_is_a_new_fight() -> void:
+	var cleared_before := room.run.waves_cleared
+	await _clear_set()
+	room.choose_reward(0)
+	await _frames(2)
+	_check("backtrack: way back left opens", room.arena.left_barrier.open, "")
+	await _walk_out(&"left", -1.0)
+	for i in 240:
+		await _frames(1)
+		if room.run.cell != Vector2i(1, 0):
+			break
+	input.load_steps([])
+	_check("backtrack: back in (0, 0), entering from the right", room.run.cell == Vector2i.ZERO
+			and fighter.global_position.distance_to(room.arena.entry_point(&"right")) < 0.3, str(room.run.cell))
+	_check("backtrack: a cleared arena spawns a new fight", room.phase == &"fight" and not room.enemies.is_empty(), "")
+	_check("backtrack: difficulty kept climbing", room.run.waves_cleared > cleared_before, "%d waves cleared" % room.run.waves_cleared)
+
+
+func _case_top_exit_and_hatch() -> void:
+	await _clear_set()
+	room.choose_reward(0)
+	await _frames(2)
+	var zone := room.arena.layout.top_exit
+	fighter.respawn(Vector3(zone.get_center().x, zone.get_center().y, 0))
+	await _frames(2)
+	_check("top exit: up a row into the rooftops", room.run.cell == Vector2i(0, 1)
+			and room.arena.arena_set.id == &"rooftops", "%s" % room.run.cell)
+	_check("top exit: enter up through the hatch", fighter.global_position.distance_to(
+			room.arena.entry_point(&"bottom")) < 0.3, str(fighter.global_position))
+	await _clear_set()
+	room.choose_reward(0)
+	await _frames(2)
+	_check("hatch: way down opens once the cell below is visited", room.arena.is_hatch_open()
+			and not room.arena.left_barrier.open, "")
+
+
+func _case_full_slots_replace() -> void:
+	var run := room.run
+	while run.items.size() < run.slots:
+		run.items.append(&"lead_boots")
+	room.apply_items()
+	room.offer = [room.item_pool.find(&"brass_knuckles")]
+	room.phase = &"reward"
+	_check("slots: full slots need a replace", room.needs_replace(0), str(run.items))
+	room.choose_reward(0, 2)
+	await _frames(2)
+	_check("slots: replace swaps that slot", run.items[2] == &"brass_knuckles" and run.items.size() == run.slots
+			and is_equal_approx(fighter.stats.damage_dealt_mult, 1.15), str(run.items))
+
+
+func _case_stocks_end_the_run() -> void:
+	await _start()
+	fighter.percent = 55.0
+	var over := []
+	room.run_over.connect(func(r: StringName) -> void: over.append(r), CONNECT_ONE_SHOT)
+	world.ko(fighter, fighter.global_position, &"bottom")
+	await _frames(fighter.rules.respawn_delay + 2)
+	_check("stocks: a KO costs one, respawn at the entry at 0%", room.run.stocks == 2 and fighter.percent == 0.0
+			and fighter.global_position.distance_to(room.arena.entry_point(&"left")) < 0.3 and fighter.invincible_frames > 0,
+			"%d stocks" % room.run.stocks)
+	for k in 2:
+		world.ko(fighter, fighter.global_position, &"bottom")
+		await _frames(fighter.rules.respawn_delay + 2)
+	_check("stocks: last stock lost ends the run", room.run.stocks == 0 and room.phase == &"over"
+			and room.run.result == &"lost" and over == [&"lost"], "%s %s" % [room.phase, room.run.result])
