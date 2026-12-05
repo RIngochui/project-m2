@@ -27,6 +27,7 @@ var hud: RunHud
 var reward: RewardScreen
 var summary: RunSummary
 var pause: PauseMenu
+var overhead: OverheadPercents
 
 
 func _ready() -> void:
@@ -40,6 +41,14 @@ func _ready() -> void:
 	pause = PauseMenu.new()
 	add_child(pause)
 	pause.room = room
+	overhead = OverheadPercents.new()
+	overhead.name = "OverheadPercents"
+	room.add_child.call_deferred(overhead)
+	overhead.world = room.get_node_or_null(^"CombatWorld") as CombatWorld
+	overhead.player = room.get_node_or_null(^"Fighter") as Fighter  # room.fighter is @onready, not set yet
+	overhead.enabled = GameSettings.load_file(pause.options.settings_path).enemy_percent
+	pause.options.closed.connect(func() -> void:
+		overhead.enabled = pause.options.settings.enemy_percent)
 	hud.room = room
 	reward.room = room
 	summary.room = room

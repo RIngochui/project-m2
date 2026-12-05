@@ -159,6 +159,7 @@ func _case_options_menu() -> void:
 	m.change(&"sfx", -1)
 	m.change(&"sfx", -1)
 	m.change(&"music", 1)
+	m.change(&"enemy_percent", 1)
 	m.activate(&"grab")
 	var listening := m.listening == "grab"
 	var k := InputEventKey.new()
@@ -178,7 +179,7 @@ func _case_options_menu() -> void:
 	var saved := GameSettings.load_file(SETTINGS)
 	_check("options: volume steps, rebind by pressing a key, Esc cancels, Back saves and closes",
 		listening and bound and cancelled and closed[0] and not m.visible and saved.sfx_volume == 6
-			and saved.music_volume == 8 and int(saved.keys.get("grab", 0)) == KEY_Q,
+			and saved.music_volume == 8 and int(saved.keys.get("grab", 0)) == KEY_Q and not saved.enemy_percent,
 		"listen %s bound %s cancel %s closed %s; saved sfx %d music %d keys %s" % [listening, bound, cancelled,
 			closed[0], saved.sfx_volume, saved.music_volume, saved.keys])
 	m.open()

@@ -60,6 +60,11 @@ static func _weighted(options: Array[WaveEntry], rng: RandomNumberGenerator) -> 
 
 
 ## A copy of `a` tuned for `level` waves cleared (one copy per archetype per wave).
+## Enemy knockback multiplier at `level` (waves cleared before the wave).
+static func knockback_mult(rules: RunRules, level: int) -> float:
+	return minf(rules.knockback_max_mult, rules.knockback_base_mult + rules.knockback_per_wave * level)
+
+
 static func _scaled(a: EnemyArchetype, rules: RunRules, level: int, cache: Dictionary) -> EnemyArchetype:
 	if cache.has(a):
 		return cache[a]
@@ -71,5 +76,8 @@ static func _scaled(a: EnemyArchetype, rules: RunRules, level: int, cache: Dicti
 	s.reaction_frames = maxi(mini(rules.reaction_min, a.reaction_frames), a.reaction_frames - faster)
 	s.di_chance = minf(1.0, a.di_chance + rules.defence_per_wave * level)
 	s.tech_chance = minf(1.0, a.tech_chance + rules.defence_per_wave * level)
+	if a.stats != null:
+		s.stats = a.stats.duplicate()
+		s.stats.knockback_dealt_mult = a.stats.knockback_dealt_mult * knockback_mult(rules, level)
 	cache[a] = s
 	return s

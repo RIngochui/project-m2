@@ -271,6 +271,15 @@ func _case_wave_plan_scales_with_waves_cleared() -> void:
 	_check("difficulty: AI more aggressive", aggr_late > aggr_early, "%.2f vs %.2f" % [aggr_early, aggr_late])
 	var base := preload("res://enemies/archetypes/baton_grunt.tres")
 	_check("difficulty: archetype files untouched", is_equal_approx(base.aggression, 0.45), "%.2f" % base.aggression)
+	# Playtest: enemies barely launched the player. Run enemies hit harder,
+	# more with waves cleared, capped; the shared stats file is untouched.
+	var e0: EnemyArchetype = WavePlan.build(RULES, 0, _rng(1))[0][0]
+	var e40: EnemyArchetype = WavePlan.build(RULES, 40, _rng(1))[0][0]
+	var k0 := e0.stats.knockback_dealt_mult
+	var k40 := e40.stats.knockback_dealt_mult
+	_check("difficulty: enemy knockback x1.2 at the start, grows with waves, capped at x1.5",
+		is_equal_approx(k0, RULES.knockback_base_mult) and is_equal_approx(k40, RULES.knockback_max_mult)
+			and is_equal_approx(base.stats.knockback_dealt_mult, 1.0), "%.2f -> %.2f (file %.2f)" % [k0, k40, base.stats.knockback_dealt_mult])
 
 
 # --- Stat hooks -----------------------------------------------------------------

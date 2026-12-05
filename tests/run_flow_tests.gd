@@ -48,6 +48,7 @@ func _run_all() -> void:
 	await _case_stocks_end_the_run()
 	await _case_ui()
 	await _case_pause()
+	await _case_overhead_percents()
 	await _case_boss()
 	await _case_unlocked_character()
 	await _case_character_select()
@@ -388,3 +389,30 @@ func _case_pause() -> void:
 	room.phase = &"reward"
 	_check("pause: not over the reward screen", not room.can_pause(), "")
 	room.phase = &"fight"
+
+
+## Playtest request: enemy percents above their heads, toggled in Options.
+func _case_overhead_percents() -> void:
+	var ui: RunUI = room.get_node("UI")
+	await _start()
+	await _frames(5)
+	var ov := ui.overhead
+	ov.enabled = true
+	await _frames(2)
+	var enemies := world.fighters_sorted().filter(func(f: Fighter) -> bool: return f != room.fighter)
+	var e: Fighter = enemies[0] if not enemies.is_empty() else null
+	if e != null:
+		e.percent = 87.0
+	await _frames(2)
+	var l: Label3D = ov.labels.get(e.get_instance_id()) if e != null else null
+	var above := l != null and l.global_position.y > e.global_position.y + e.body_height()
+	var player_none := not ov.labels.has(room.fighter.get_instance_id())
+	_check("overhead %: a label per enemy above its head, none for the player",
+		e != null and l != null and l.text == "87%" and above and player_none and ov.labels.size() == enemies.size(),
+		"%d labels for %d enemies, text %s" % [ov.labels.size(), enemies.size(), l.text if l != null else "-"])
+	ov.enabled = false
+	await _frames(2)
+	_check("overhead %: off in Options = no labels", ov.labels.is_empty(), "")
+	ov.enabled = true
+	_check("overhead %: colour goes white -> red", OverheadPercents.percent_color(0.0).is_equal_approx(Color(1, 1, 1))
+		and OverheadPercents.percent_color(200.0).g < 0.3, "")

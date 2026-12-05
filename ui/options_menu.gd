@@ -44,7 +44,7 @@ func _ready() -> void:
 	var title := RunUI.label("OPTIONS", 30, Color(1, 0.85, 0.4))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(title)
-	rows = [&"sfx", &"music", &"fullscreen"]
+	rows = [&"sfx", &"music", &"fullscreen", &"enemy_percent"]
 	for r: Array in GameSettings.REMAPPABLE:
 		rows.append(StringName(r[0]))
 	rows.append_array([&"reset", &"back"])
@@ -103,6 +103,8 @@ func _row_name(id: StringName) -> String:
 			return "Music"
 		&"fullscreen":
 			return "Fullscreen"
+		&"enemy_percent":
+			return "Enemy % overhead"
 		&"reset":
 			return "Reset controls"
 		&"back":
@@ -118,6 +120,8 @@ func _row_value(id: StringName) -> String:
 			return _bar(settings.music_volume)
 		&"fullscreen":
 			return "On" if settings.fullscreen else "Off"
+		&"enemy_percent":
+			return "On" if settings.enemy_percent else "Off"
 		&"reset", &"back":
 			return ""
 	if listening == String(id):
@@ -149,13 +153,15 @@ func change(id: StringName, dir: int) -> void:
 		&"fullscreen":
 			settings.fullscreen = not settings.fullscreen
 			settings.apply_window()
+		&"enemy_percent":
+			settings.enemy_percent = not settings.enemy_percent
 	refresh()
 
 
 ## Attack on row `id` (public so tests can drive it).
 func activate(id: StringName) -> void:
 	match id:
-		&"sfx", &"music", &"fullscreen":
+		&"sfx", &"music", &"fullscreen", &"enemy_percent":
 			change(id, 1)
 		&"reset":
 			settings.reset_bindings()

@@ -23,6 +23,8 @@ var path := DEFAULT_PATH
 var sfx_volume := 8
 var music_volume := 7
 var fullscreen := false
+## Show each enemy's percent above its head.
+var enemy_percent := true
 ## action -> physical keycode (int); only remapped actions are listed.
 var keys := {}
 ## action -> joypad button index (int); only remapped actions are listed.
@@ -42,6 +44,7 @@ static func load_file(p := DEFAULT_PATH) -> GameSettings:
 	s.sfx_volume = clampi(int(d.get("sfx_volume", s.sfx_volume)), 0, VOLUME_STEPS)
 	s.music_volume = clampi(int(d.get("music_volume", s.music_volume)), 0, VOLUME_STEPS)
 	s.fullscreen = bool(d.get("fullscreen", false))
+	s.enemy_percent = bool(d.get("enemy_percent", true))
 	for k: String in (d.get("keys", {}) as Dictionary):
 		if _remappable(k):
 			s.keys[k] = int(d.keys[k])
@@ -57,7 +60,7 @@ func save() -> void:
 		return
 	f.store_string(JSON.stringify({
 		"version": VERSION, "sfx_volume": sfx_volume, "music_volume": music_volume,
-		"fullscreen": fullscreen, "keys": keys, "buttons": buttons,
+		"fullscreen": fullscreen, "enemy_percent": enemy_percent, "keys": keys, "buttons": buttons,
 	}, "\t"))
 
 

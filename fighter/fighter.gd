@@ -576,6 +576,12 @@ var _base_capsule := Vector2(-1.0, -1.0)
 
 
 ## Sets the unscaled capsule size (height, radius in meters) and applies body_scale.
+## Standing height in meters, with body_scale (for UI above the head).
+func body_height() -> float:
+	var h := _base_capsule.x if _base_capsule.x > 0.0 else 1.8
+	return h * body_scale()
+
+
 func set_body_size(height: float, radius: float) -> void:
 	_base_capsule = Vector2(height, radius)
 	apply_body_scale()

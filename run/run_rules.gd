@@ -39,3 +39,10 @@ extends Resource
 @export var reaction_min := 8
 ## Added to DI and tech chances per wave cleared (capped at 1).
 @export var defence_per_wave := 0.012
+## Enemy knockback in runs: their hits launch this much harder from the
+## start (playtest: high % barely moved the player)...
+@export var knockback_base_mult := 1.2
+## ...plus this much per wave cleared...
+@export var knockback_per_wave := 0.01
+## ...up to this. Multiplies the archetype's own knockback_dealt_mult.
+@export var knockback_max_mult := 1.5
