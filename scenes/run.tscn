@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://run/run_room.gd" id="1_room"]
 [ext_resource type="PackedScene" path="res://fighter/fighter.tscn" id="2_fighter"]
@@ -7,6 +7,7 @@
 [ext_resource type="Resource" path="res://combat/juice_settings.tres" id="5_juice"]
 [ext_resource type="Script" path="res://fighter/fighter_visual.gd" id="6_visual"]
 [ext_resource type="PackedScene" path="res://assets/models/jax.glb" id="7_jax"]
+[ext_resource type="Script" path="res://ui/run_ui.gd" id="8_ui"]
 
 [sub_resource type="Environment" id="Env"]
 background_mode = 1
@@ -43,3 +44,6 @@ placeholder_paths = Array[NodePath]([NodePath("Visual/Body"), NodePath("Visual/N
 [node name="CombatWorld" type="Node" parent="."]
 process_mode = 1
 script = ExtResource("3_combat")
+
+[node name="UI" type="CanvasLayer" parent="."]
+script = ExtResource("8_ui")

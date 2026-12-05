@@ -42,6 +42,8 @@ signal run_over(result: StringName)
 @export var wave_gap_frames := 45
 ## Start a run on ready (off for tests, which call start_run themselves).
 @export var auto_start := true
+## Scene the summary's "character select" goes to. Empty = just a new run.
+@export_file("*.tscn") var character_select_scene := "res://scenes/character_select.tscn"
 
 var run: RunState
 var map: RunMap
@@ -61,6 +63,10 @@ var rng := RandomNumberGenerator.new()
 var base_stats: FighterStats
 var _gap_left := 0
 var _pending_choice := {}
+## The player's input while a menu is up (they get a neutral one meanwhile).
+var _held_input: InputSource
+## A new run was asked for (summary screen); started on the next tick.
+var _want_new_run := false
 
 @onready var fighter: Fighter = $Fighter
 @onready var camera: FightCamera = $Camera
@@ -88,11 +94,14 @@ func _ready() -> void:
 	juice.watch_fighter(fighter)
 	world.slow_motion.enabled = fighter.input is PlayerInput
 	if auto_start:
-		start_run(run_seed if run_seed != 0 else int(Time.get_unix_time_from_system()))
+		start_run(run_seed if run_seed != 0 else new_seed())
 
 
 ## Starts a fresh run with `seed` in the first arena.
 func start_run(seed: int, who: StringName = &"jax") -> void:
+	_hold_input(false)
+	_pending_choice = {}
+	offer = []
 	run = RunState.create(seed, rules, who)
 	world.set_physics_process(true)
 	fighter.stats = base_stats
@@ -101,6 +110,10 @@ func start_run(seed: int, who: StringName = &"jax") -> void:
 
 
 func _physics_process(_delta: float) -> void:
+	if _want_new_run:
+		_want_new_run = false
+		start_run(new_seed(), run.character if run != null else &"jax")
+		return
 	if run == null or phase == &"over":
 		return
 	run.frames += 1
@@ -108,6 +121,37 @@ func _physics_process(_delta: float) -> void:
 		&"fight": _tick_fight()
 		&"reward": _tick_reward()
 		&"explore": _tick_explore()
+
+
+## A fresh run seed. The clock is the one non-seeded input; everything in the
+## run derives from the seed it gives.
+static func new_seed() -> int:
+	return hash([Time.get_unix_time_from_system(), Time.get_ticks_usec()]) & 0x7fffffff
+
+
+## Summary screen: start another run with the same character next tick.
+func new_run() -> void:
+	_want_new_run = true
+
+
+## Summary screen: back to character select (or a new run if there's none).
+func to_character_select() -> void:
+	if character_select_scene != "" and ResourceLoader.exists(character_select_scene):
+		get_tree().change_scene_to_file(character_select_scene)
+	else:
+		new_run()
+
+
+## HUD text for the extra exits that are open (the way back).
+func exit_hint() -> String:
+	if arena == null:
+		return ""
+	var parts := PackedStringArray()
+	if arena.left_barrier.open:
+		parts.append("back left")
+	if arena.is_hatch_open():
+		parts.append("drop through the hatch")
+	return (", " + ", ".join(parts)) if not parts.is_empty() else ""
 
 
 # --- Arenas ---------------------------------------------------------------------
@@ -190,6 +234,7 @@ func _set_cleared() -> void:
 		_open_exits()
 		return
 	_set_phase(&"reward")
+	_hold_input(true)
 	reward_offered.emit(offer)
 
 
@@ -224,7 +269,24 @@ func _tick_reward() -> void:
 		else:
 			run.percent = hp_before
 	offer = []
+	_hold_input(false)
 	_open_exits()
+
+
+## While a menu is up the player stands still: menu presses mustn't jump or
+## attack. The real input comes back when the menu closes.
+func _hold_input(hold: bool) -> void:
+	if hold and _held_input == null:
+		_held_input = fighter.input
+		fighter.input = InputSource.new()
+	elif not hold and _held_input != null:
+		fighter.input = _held_input
+		_held_input = null
+
+
+## Wave n of the current fight (1-based) and how many there are.
+func wave_progress() -> Vector2i:
+	return Vector2i(wave_index, waves.size())
 
 
 ## The player's stats = base stats with every held item applied.
@@ -277,6 +339,7 @@ func _clear_enemies() -> void:
 
 
 func _end(result: StringName) -> void:
+	_hold_input(true)
 	run.result = result
 	world.set_physics_process(false)  # freeze the fight under the summary
 	_set_phase(&"over")

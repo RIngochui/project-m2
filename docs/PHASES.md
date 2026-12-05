@@ -123,9 +123,9 @@ items, the boss, die or win, run again. (The loop is in `docs/DESIGN.md`,
 - [x] Item framework: items as data that modify the fighter for the run
 - [x] Items: healing, floatier, heavier, faster, stronger hits, extra jump, extra stock, extra slot, and more (13 in `run/items/`)
 - [x] Item slots: 4, extra slot item adds one, replace when full
-- [ ] Reward screen: pick 1 of 3 after each cleared wave set (seeded offers; choose a slot to replace when full)
-- [ ] Run flow: start, arena → reward → exits → next arena, death → run summary → new run
-- [ ] HUD: %, stocks, waves cleared, items held, a small grid map
+- [x] Reward screen (`ui/reward_screen.gd`): pick 1 of 3 after each cleared wave set (seeded offers; choose a slot to replace when full)
+- [x] Run flow: start, arena → reward → exits → next arena, death → run summary → new run
+- [x] HUD (`ui/run_hud.gd`): %, stocks, waves cleared, items held, a small grid map
 - [ ] Boss framework: boss arena after 10 cleared wave sets, 1v1 with a placeholder fighter (identity, moveset and look open)
 - [ ] Unlocks: beating the boss unlocks it as a playable character (versioned save file)
 - [ ] Character select (Jax plus unlocked characters)

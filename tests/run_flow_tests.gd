@@ -42,6 +42,7 @@ func _run_all() -> void:
 	await _case_top_exit_and_hatch()
 	await _case_full_slots_replace()
 	await _case_stocks_end_the_run()
+	await _case_ui()
 	print("\n".join(results))
 	print("\n%d failed" % failures)
 	quit(failures)
@@ -240,3 +241,43 @@ func _case_stocks_end_the_run() -> void:
 		await _frames(fighter.rules.respawn_delay + 2)
 	_check("stocks: last stock lost ends the run", room.run.stocks == 0 and room.phase == &"over"
 			and room.run.result == &"lost" and over == [&"lost"], "%s %s" % [room.phase, room.run.result])
+
+
+func _case_ui() -> void:
+	var ui: RunUI = room.get_node("UI")
+	await _start()
+	await _frames(2)
+	_check("ui: HUD shows percent, stocks, wave", ui.hud._percent.text == "0%" and ui.hud._stocks.text.count("●") == 3
+			and ui.hud._status.text.contains("wave 1/"), ui.hud._status.text)
+	await _clear_set()
+	await _frames(1)
+	_check("ui: reward screen opens with 3 cards", ui.reward.visible and ui.reward._cards.size() == 3, "")
+	_check("ui: player held still during the reward", not (fighter.input is ScriptedInput), "")
+	ui.reward._pick = 1
+	var want: ItemData = room.offer[1]
+	ui.reward._confirm()
+	await _frames(2)
+	_check("ui: confirm takes that card", not ui.reward.visible and room.phase == &"explore"
+			and (want.is_instant() or room.run.items.has(want.id)), want.id)
+	_check("ui: player input back after the reward", fighter.input == input, "")
+	# Full slots: confirming a slot item asks which slot to replace.
+	while room.run.items.size() < room.run.slots:
+		room.run.items.append(&"lead_boots")
+	room.phase = &"reward"
+	room.offer = [room.item_pool.find(&"air_fins")]
+	ui.reward.open(room.offer)
+	ui.reward._confirm()
+	_check("ui: full slots switch to choosing a slot", ui.reward.visible and ui.reward._slot == 0
+			and ui.reward._cards.size() == room.run.slots, "%d cards" % ui.reward._cards.size())
+	ui.reward._slot = 3
+	ui.reward._confirm()
+	await _frames(2)
+	_check("ui: replaced the chosen slot", room.run.items[3] == &"air_fins", str(room.run.items))
+	for k in 3:
+		world.ko(fighter, fighter.global_position, &"bottom")
+		await _frames(fighter.rules.respawn_delay + 2)
+	_check("ui: summary on run over", ui.summary.visible and ui.summary._text.text.begins_with("RUN OVER"), "")
+	room.new_run()
+	await _frames(3)
+	_check("ui: new run from the summary", room.phase == &"fight" and room.run.stocks == 3
+			and room.run.sets_cleared == 0 and not ui.summary.visible and fighter.input == input, room.phase)
