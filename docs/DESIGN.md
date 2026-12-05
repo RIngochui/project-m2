@@ -184,36 +184,54 @@ die easily. Moves are MoveData like the player's, with Melee-style numbers.
 
 ## Runs (Phase 4, decided by the user)
 
-The loop (replaces the earlier metroidvania room-stitching plan):
+The loop (replaces the earlier metroidvania room-stitching plan and the
+first "ten walled stages" version):
 
-1. **Stage fight.** A stage is an arena with solid walls on the left and
-   right. The walls hold for the whole fight: enemies (and you) get
-   wall-splatted on them, and KOs happen off the top or the bottom. The
-   walls drop when the stage is cleared.
-2. **Waves.** Each stage is 2–3 waves of enemies. Enemy count, types
-   (grunts, rushers, grabbers, elites) and AI aggression go up with the stage
-   number.
-3. **Reward.** After a cleared stage you pick one item from three (healing,
-   floatier, heavier, and so on).
-4. **Ten stages, then the boss.** After stage 10 you fight a boss 1v1. Beating
-   it unlocks the boss as a playable character.
-5. **Losing.** 3 stocks for the whole run. Your damage % carries from stage to
-   stage, so healing items lower it. Lose all 3 stocks and the run ends.
+1. **Map: arenas on a grid.** You start in the bottom-left arena. Clearing an
+   arena opens its **right** and **top** exits, each leading to a different
+   arena from a different arena set, so every clear is a branch.
+2. **Backtracking.** You can go back to an arena you cleared. Re-entering a
+   cleared arena spawns a new wave set there.
+3. **Difficulty scales with total waves cleared**, not with where the arena
+   sits on the map: enemy count, types (grunts, rushers, grabbers, elites) and
+   AI aggression all go up with every wave cleared, so backtracking can't farm
+   easy fights.
+4. **Side barriers.** During a fight the arena's left and right edges are
+   barriers. They're solid to normal movement, but a fighter in hitstun or
+   tumble that crosses one is KO'd, the player included. When the arena is
+   cleared, its exits open so you can walk to the next arena; in the new
+   arena they're barriers again. No solid side walls and no side wall splats
+   in runs.
+5. **Waves.** Each arena fight is a wave set of 2–3 waves.
+6. **Reward.** After each cleared wave set, pick one item from three.
+7. **Item slots.** 4 slots. An "extra slot" item adds one. Picking an item
+   with every slot full means replacing one of them.
+8. **Losing.** 3 stocks for the whole run. Your damage % carries from arena to
+   arena, so healing items lower it. Lose all 3 stocks and the run ends.
+9. **Boss.** A 1v1 boss ends the run; beating it unlocks the boss as a
+   playable character. The boss itself is undecided (see Open questions);
+   Phase 4 builds the framework with a placeholder fighter.
 
 Rules that follow from it:
 
 - **Pure roguelike for power:** items last one run. Only unlocked characters
   persist (a small versioned save file).
-- **One seed per run** picks stage layouts, waves and the item offers, so a
-  run can be replayed from its seed.
+- **One seed per run** picks the arena layouts per grid cell, the waves and
+  the item offers, so a run can be replayed from its seed.
 - Defaults chosen by the lead (change freely):
-  - Stage layouts are hand-built arenas (platforms, traps), picked per stage
-    from the seed; the wave director fills them.
-  - Respawn on a KO: back to the stage's spawn at 0% with respawn
-    invincibility; enemies keep their state.
-  - The boss is a full Fighter with its own moveset and AI, on an open stage
-    (blast lines on every side), KO'd by blast zones like a Smash 1v1. It
-    gets 2 stocks to your remaining ones.
+  - Arena sets go by grid row: going right stays in the row's set (a
+    different layout), going up moves to the next set. Layouts per cell come
+    from the seed.
+  - Exits: a cleared arena opens right and top, plus the way back (left or
+    bottom) to any arena next to it you've visited. The top exit is a gap
+    you jump up through; the way down is a drop through the floor gap.
+  - Healing, extra stocks and the extra slot are used up when picked and take
+    no slot.
+  - The boss arena opens after 10 cleared wave sets: the next exit you take
+    leads to it. It's an open arena (blast lines on every side), the boss
+    gets 2 stocks, KO'd by blast zones like a Smash 1v1.
+  - Respawn on a KO: back to the arena's entry point at 0% with respawn
+    invincibility; the enemies keep fighting.
 
 ## Story (later)
 
@@ -259,6 +277,6 @@ Rules that follow from it:
 
 ## Open questions
 
-- The boss: who it is, its moveset and look (the lead will block out a first
-  one; replace freely).
+- The boss: who it is, its moveset and look (user decides later; Phase 4 uses
+  a placeholder fighter).
 - Setting, tone and story premise (story is deferred).

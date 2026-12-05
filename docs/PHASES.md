@@ -80,7 +80,7 @@ To do:
 
 ---
 
-## Phase 3: Crowds and first art
+## Phase 3: Crowds and first art (done)
 
 **Time:** 8–12 weeks. Animation is the bottleneck; start the Blender work during Phase 2.
 **Agents:** enemy-ai, combat, blender-pipeline, test-runner.
@@ -96,8 +96,8 @@ To do:
 - [x] Juice: screen shake, KO flash, slow motion on the last enemy
 - [x] Camera follows you and zooms to fit nearby enemies; camera bounds become blast lines
 - [x] Blender pipeline: animation naming, export settings, playback synced to the fighter's frame count
-- [ ] **Art (you):** brawler model and 40–60 animations, blocked out first, polished later (starter model + all 83 actions blocked out by script: `tools/blender/make_jax.py`, `pose_jax.py`; hand polish to go)
-- [ ] **Art (you):** grunt and elite models with basic animations (starter models + blockout animations by script: `tools/blender/make_enforcers.py`, `pose_jax.py`; hand polish to go)
+- [x] **Art (you):** brawler model and 40–60 animations, blocked out first, polished later (blockout accepted: starter model + all 83 actions by script, `tools/blender/make_jax.py`, `pose_jax.py`; polish moved to Phase 5)
+- [x] **Art (you):** grunt and elite models with basic animations (blockout accepted: `tools/blender/make_enforcers.py`, `pose_jax.py`; polish moved to Phase 5)
 - [x] Capsule replaced by the model; tests still pass (player uses `assets/models/jax.glb`, enemies `grunt.glb` / `elite.glb` via `EnemyArchetype.model_scene`; the training dummy stays a capsule)
 - [x] **(playtest)** Crowd fights: fair, readable, satisfying
 
@@ -109,20 +109,24 @@ To do:
 
 **Time:** 8–12 weeks.
 **Agents:** run-systems, ui-hud, enemy-ai, combat, blender-pipeline, test-runner.
-**Goal:** the full loop works: start a run, ten stages, items, the boss, die
-or win, run again. (The loop is in `docs/DESIGN.md`, "Runs".)
+**Goal:** the full loop works: start a run, fight across the arena grid,
+items, the boss, die or win, run again. (The loop is in `docs/DESIGN.md`,
+"Runs".)
 
-- [x] **Decide:** the run loop (stages with walls, waves, pick 1 of 3 items, 3 stocks with % carried, boss after 10 that unlocks)
-- [ ] Run state: seed, stage number, stocks, carried %, items held (serializable)
-- [ ] Arena stages: walls that hold during the fight and drop when cleared, spawn points, platforms, traps; 3+ layouts
-- [ ] Wave director: seeded waves (2–3 per stage) scaled by stage number
+- [x] **Decide:** the run loop (arena grid with right/top branches and backtracking, side barriers that KO in hitstun, difficulty by waves cleared, 4 item slots, 3 stocks with % carried, boss framework)
+- [ ] Run state: seed, grid position, visited and cleared arenas, waves cleared, stocks, carried %, items and slots (serializable)
+- [ ] Side barriers: solid to normal movement, KO for a fighter in hitstun or tumble; exits open when the arena is cleared
+- [ ] Arena layouts and sets: data-built arenas (floor, gaps, platforms, traps, spawns); 3+ layouts in 2+ sets
+- [ ] Arena grid: seeded layout per cell, right/top exits after a clear, backtracking (re-entry spawns a new wave set)
+- [ ] Wave director: seeded wave sets (2–3 waves) scaled by total waves cleared
 - [ ] Stocks: 3 per run, respawn on KO, run over at 0
 - [ ] Item framework: items as data that modify the fighter for the run
-- [ ] Items: healing, floatier, heavier, faster, stronger hits, extra jump, extra stock, and more
-- [ ] Reward screen: pick 1 of 3 (seeded offers)
-- [ ] Run flow: start, stage → reward → next stage, death → run summary → new run
-- [ ] HUD: %, stocks, stage n/10, items held
-- [ ] Boss: a full fighter with its own moveset, AI and model, 1v1 after stage 10
+- [ ] Items: healing, floatier, heavier, faster, stronger hits, extra jump, extra stock, extra slot, and more
+- [ ] Item slots: 4, extra slot item adds one, replace when full
+- [ ] Reward screen: pick 1 of 3 after each cleared wave set (seeded offers; choose a slot to replace when full)
+- [ ] Run flow: start, arena → reward → exits → next arena, death → run summary → new run
+- [ ] HUD: %, stocks, waves cleared, items held, a small grid map
+- [ ] Boss framework: boss arena after 10 cleared wave sets, 1v1 with a placeholder fighter (identity, moveset and look open)
 - [ ] Unlocks: beating the boss unlocks it as a playable character (versioned save file)
 - [ ] Character select (Jax plus unlocked characters)
 - [ ] **(playtest)** 5 full runs: pacing, item variety, difficulty curve
@@ -144,7 +148,7 @@ or win, run again. (The loop is in `docs/DESIGN.md`, "Runs".)
 - [ ] GameCube controller support: adapter detection, stick deadzones and notches, analog triggers
 - [ ] Button remapping and options menu
 - [ ] Sound effects and music
-- [ ] Visual effects and final animations
+- [ ] Visual effects and final animations (hand polish of the scripted blockouts for Jax, the grunt and the elite)
 - [ ] Menus, title screen, accessibility options
 - [ ] Performance pass; Windows build
 - [ ] Outside playtesters
