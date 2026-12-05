@@ -3,8 +3,10 @@ class_name SideBarrier
 extends Node3D
 ## The left or right edge of a run arena during a fight. Solid to normal
 ## movement: the fighter clamps itself to it, like platforms and ledges it's
-## custom, not physics. A fighter in hitstun or tumble that crosses it is KO'd
-## (CombatWorld checks), player and enemies alike. When the arena is cleared
+## custom, not physics. A fighter in hitstun or tumble that reaches it is
+## zapped and bounces back, unless the launch is strong or its damage high
+## (CombatRules.barrier_ko_speed / barrier_ko_percent): then it goes through
+## and CombatWorld KOs it. Player and enemies alike. When the arena is cleared
 ## the room sets `open`, and the barrier is an exit: no clamp, no KO.
 ##
 ## The node's x is the barrier line. It covers `bottom`..`top` meters relative

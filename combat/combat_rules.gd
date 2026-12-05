@@ -182,6 +182,20 @@ extends Resource
 ## reflects its horizontal part. Invented.
 @export var body_hit_keep := 0.7
 
+@export_group("Side barriers (runs)")
+## A fighter in hitstun or tumble reaching a closed side barrier at least this
+## fast (units/frame, launch speed into the barrier) is KO'd through it.
+## Invented: 4.0 is about a 133-knockback launch (a strong smash at mid %).
+@export var barrier_ko_speed := 4.0
+## ...or at this damage % or more (after the zap's damage), at any speed.
+@export var barrier_ko_percent := 130.0
+## Otherwise the barrier zaps: this much damage...
+@export var barrier_damage := 4.0
+## ...this many frames of hitlag (the zap freeze)...
+@export var barrier_hitlag := 8
+## ...and the launch bounces back off it, times this (keeps the hitstun).
+@export var barrier_bounce_mult := 0.7
+
 @export_group("Wall splat")
 ## A tumbling fighter hitting a wall at least this fast (units/frame, the part
 ## of the launch pointing into the wall) splats instead of bouncing. Below it

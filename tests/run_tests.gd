@@ -452,22 +452,47 @@ func _case_barrier_blocks_movement() -> void:
 	_clear_barriers(bs)
 
 
-## A launched enemy crossing the right barrier in hitstun is KO'd.
-func _case_barrier_kos_in_hitstun() -> void:
-	var bs := _barriers()
+## Launches the dummy right into the barrier at x = 5 and watches for 60
+## frames. Returns {ko, shocks, max_x, percent, launch_x}.
+func _launch_dummy(kb: float, start_percent: float) -> Dictionary:
 	await _place(-3.0, 3.5)
-	dummy.percent = 0.0
-	dummy.take_hit(60.0, 45.0, 1, 0, 0.0)
-	var crossed := false
+	dummy.percent = start_percent
+	var shocks: Array = []
+	var cb := func(side: int, ko: bool) -> void: shocks.append([side, ko])
+	dummy.barrier_shocked.connect(cb)
+	dummy.take_hit(kb, 45.0, 1, 0, 0.0)
+	var max_x := -100.0
+	var after_launch := 0.0
 	for i in 60:
 		await _frames(1)
+		max_x = maxf(max_x, dummy.global_position.x)
+		if not shocks.is_empty() and after_launch == 0.0:
+			after_launch = dummy.launch_vel.x
 		if not kos.is_empty():
-			crossed = true
 			break
-	var k: Dictionary = kos[0] if crossed else {}
-	_check("barrier: enemy in hitstun crossing it is KO'd", crossed and k.id == dummy.fighter_id and k.side == &"right",
-			str(k))
-	_check("barrier: KO effect at the barrier", crossed and absf(k.point.x - 5.0) < 0.01, str(k.get("point")))
+	dummy.barrier_shocked.disconnect(cb)
+	return {"ko": not kos.is_empty(), "k": kos[0] if not kos.is_empty() else {}, "shocks": shocks, "max_x": max_x,
+			"percent": dummy.percent, "launch_x": after_launch}
+
+
+## A weak launch into a barrier zaps and bounces back: damage, no KO.
+func _case_barrier_kos_in_hitstun() -> void:
+	var bs := _barriers()
+	var r := await _launch_dummy(60.0, 0.0)  # ~1.8 units/frame, under barrier_ko_speed
+	_check("barrier: weak launch bounces off, no KO", not r.ko and r.shocks == [[1, false]]
+			and r.max_x <= bs[1].limit_x() + 0.001, str(r))
+	_check("barrier: the zap deals damage and turns the launch around", is_equal_approx(r.percent,
+			dummy.rules.barrier_damage) and r.launch_x < 0.0, "%.1f%%, launch x %.2f" % [r.percent, r.launch_x])
+	await _frames(60)
+	# Strong launch: past barrier_ko_speed = KO through the barrier.
+	r = await _launch_dummy(200.0, 0.0)  # ~6 units/frame
+	_check("barrier: strong launch KOs through it", r.ko and r.k.id == dummy.fighter_id and r.k.side == &"right"
+			and r.shocks == [[1, true]], str(r.get("k")))
+	_check("barrier: KO effect at the barrier", r.ko and absf(r.k.point.x - 5.0) < 0.01, str(r.k.get("point")))
+	await _frames(int(dummy.rules.respawn_delay) + 10)
+	# High damage: a weak launch at barrier_ko_percent KOs too.
+	r = await _launch_dummy(60.0, dummy.rules.barrier_ko_percent)
+	_check("barrier: weak launch at high % KOs", r.ko and r.k.side == &"right", str(r.get("k")))
 	await _frames(int(dummy.rules.respawn_delay) + 10)
 	_clear_barriers(bs)
 
@@ -476,13 +501,19 @@ func _case_barrier_kos_player_too() -> void:
 	var bs := _barriers()
 	await _place(-3.5, 3.0)
 	fighter.take_hit(60.0, 45.0, -1, 0, 0.0)
+	await _frames(40)
+	_check("barrier: player bounces off on a weak launch", kos.is_empty() and fighter.global_position.x >= bs[0].limit_x() - 0.001
+			and is_equal_approx(fighter.percent, fighter.rules.barrier_damage), "%.1f%%" % fighter.percent)
+	await _frames(60)
+	await _place(-3.5, 3.0)
+	fighter.take_hit(200.0, 45.0, -1, 0, 0.0)
 	var hit := false
 	for i in 60:
 		await _frames(1)
 		if not kos.is_empty():
 			hit = kos[0].id == fighter.fighter_id and kos[0].side == &"left"
 			break
-	_check("barrier: player in hitstun is KO'd too", hit, str(kos))
+	_check("barrier: player KO'd on a strong launch, same rule", hit, str(kos))
 	await _frames(int(fighter.rules.respawn_delay) + 10)
 	_clear_barriers(bs)
 
@@ -496,7 +527,7 @@ func _case_open_barrier_is_an_exit() -> void:
 	_check("open barrier: walk through it", fighter.global_position.x > 5.5 and kos.is_empty(),
 			"x %.2f" % fighter.global_position.x)
 	await _place(-3.0, 3.5)
-	dummy.take_hit(60.0, 45.0, 1, 0, 0.0)
+	dummy.take_hit(200.0, 45.0, 1, 0, 0.0)
 	await _frames(40)
 	_check("open barrier: no barrier KO through it", kos.filter(func(k: Dictionary) -> bool:
 			return absf(k.point.x - 5.0) < 0.01).is_empty(), str(kos))

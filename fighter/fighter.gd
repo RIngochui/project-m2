@@ -46,6 +46,9 @@ signal bounced(surface: StringName)
 ## Splatted against a wall (see _wall_splat); `ko` = the splat will KO.
 ## For effects; gameplay never listens to it.
 signal wall_splatted(ko: bool)
+## A closed side barrier zapped us (we bounced) or let us through to be KO'd.
+## `side` = the barrier's side (-1 left, 1 right).
+signal barrier_shocked(side: int, ko: bool)
 
 const UNIT := 0.1  # meters per Melee unit
 const GROUND_STICK := -1.0  # m/s pushed into the floor so the fighter notices walking off edges
@@ -835,22 +838,45 @@ func _move() -> void:
 		_leave_ground()
 
 
-## Closed side barriers (run arenas) hold us in, unless we're in hitstun or
-## tumble: then we pass through and CombatWorld KOs us for crossing.
+## Closed side barriers (run arenas) hold us in. In hitstun or tumble they
+## zap: a strong enough launch (rules.barrier_ko_speed) or high enough damage
+## (rules.barrier_ko_percent) carries us through and CombatWorld KOs us for
+## crossing; anything weaker bounces back off with damage and hitlag.
 func _resolve_barriers() -> void:
-	if in_damage_state():
-		return
 	for b: SideBarrier in get_tree().get_nodes_in_group(&"side_barriers"):
 		if b.open or not b.covers(global_position.y):
 			continue
 		var lim := b.limit_x()
 		if (global_position.x - lim) * b.side <= 0.0:
 			continue
+		if in_damage_state():
+			if (global_position.x - b.line_x()) * b.side > 0.0:
+				continue  # already through: CombatWorld KOs us this tick
+			if _barrier_zap(b):
+				continue
 		global_position.x = lim
 		if vel.x * b.side > 0.0:
 			vel.x = 0.0
 		if launch_vel.x * b.side > 0.0:
 			launch_vel.x = 0.0
+
+
+## Hitting barrier `b` in hitstun. True = KO: we keep going through the line.
+## False = zapped: damage, hitlag, and the launch bounces back (the caller
+## clamps us inside).
+func _barrier_zap(b: SideBarrier) -> bool:
+	var speed := maxf(launch_vel.x * b.side, 0.0)
+	percent = minf(percent + rules.barrier_damage, rules.max_percent)
+	if speed >= rules.barrier_ko_speed or percent >= rules.barrier_ko_percent:
+		global_position.x = b.line_x() + b.side * 0.05
+		barrier_shocked.emit(b.side, true)
+		return true
+	launch_vel.x = -launch_vel.x * rules.barrier_bounce_mult
+	if vel.x * b.side > 0.0:
+		vel.x = -vel.x * rules.barrier_bounce_mult
+	start_hitlag(rules.barrier_hitlag)
+	barrier_shocked.emit(b.side, false)
+	return false
 
 
 func _resolve_platforms(prev_feet: float) -> void:

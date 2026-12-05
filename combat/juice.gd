@@ -69,6 +69,8 @@ func setup(combat_world: CombatWorld, cam: Camera3D, parent_for_effects: Node = 
 func watch_fighter(f: Fighter) -> void:
 	if not f.wall_splatted.is_connected(_on_wall_splatted):
 		f.wall_splatted.connect(_on_wall_splatted.bind(f))
+	if not f.barrier_shocked.is_connected(_on_barrier_shocked):
+		f.barrier_shocked.connect(_on_barrier_shocked.bind(f))
 
 
 func watch_trap(t: Trap) -> void:
@@ -135,6 +137,12 @@ func _on_wall_splatted(_ko: bool, f: Fighter) -> void:
 			world.slow_motion if world != null else null)
 	sparks_spawned += 1
 	shake(settings.shake_splat, settings.shake_splat_frames, Vector2.RIGHT)
+
+
+## Barrier zap: the splat spark and shake (a KO through it gets the KO effect).
+func _on_barrier_shocked(_side: int, ko: bool, f: Fighter) -> void:
+	if not ko:
+		_on_wall_splatted(false, f)
 
 
 func _on_trap_fired(_victim: Fighter, _by: Fighter, _t: Trap) -> void:

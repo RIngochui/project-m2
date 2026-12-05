@@ -197,8 +197,12 @@ first "ten walled stages" version):
    AI aggression all go up with every wave cleared, so backtracking can't farm
    easy fights.
 4. **Side barriers.** During a fight the arena's left and right edges are
-   barriers. They're solid to normal movement, but a fighter in hitstun or
-   tumble that crosses one is KO'd, the player included. When the arena is
+   barriers. They're solid to normal movement. A fighter launched into one
+   (hitstun or tumble) gets zapped: a little damage, a hitlag freeze, and the
+   launch bounces back into the arena. Only a strong launch (barrier_ko_speed)
+   or a fighter at high damage (barrier_ko_percent) goes through and is KO'd.
+   Same rule for the player and enemies. (Revised after the first playtest:
+   the original instant KO on any crossing felt too harsh.) When the arena is
    cleared, its exits open so you can walk to the next arena; in the new
    arena they're barriers again. No solid side walls and no side wall splats
    in runs.
