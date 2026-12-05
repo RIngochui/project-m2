@@ -824,6 +824,7 @@ func _move() -> void:
 			launch_vel.y = minf(launch_vel.y, 0.0)
 
 	_resolve_platforms(prev_feet)
+	_resolve_barriers()
 
 	var grounded := is_grounded()
 	if grounded:
@@ -832,6 +833,24 @@ func _move() -> void:
 		_land()
 	elif state in GROUND_STATES and grounded_before and not grounded:
 		_leave_ground()
+
+
+## Closed side barriers (run arenas) hold us in, unless we're in hitstun or
+## tumble: then we pass through and CombatWorld KOs us for crossing.
+func _resolve_barriers() -> void:
+	if in_damage_state():
+		return
+	for b: SideBarrier in get_tree().get_nodes_in_group(&"side_barriers"):
+		if b.open or not b.covers(global_position.y):
+			continue
+		var lim := b.limit_x()
+		if (global_position.x - lim) * b.side <= 0.0:
+			continue
+		global_position.x = lim
+		if vel.x * b.side > 0.0:
+			vel.x = 0.0
+		if launch_vel.x * b.side > 0.0:
+			launch_vel.x = 0.0
 
 
 func _resolve_platforms(prev_feet: float) -> void:

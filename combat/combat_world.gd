@@ -24,7 +24,8 @@ extends Node
 ##      frames, hold or KO their victims, and fire on tumbling fighters that
 ##      fly into an armed one.
 ##   6. KOs: a fighter that asked for one (a wall splat KO), crossed a blast
-##      line (BlastZones; the top one only in hitstun or tumble) or entered a
+##      line (BlastZones; the top one only in hitstun or tumble), crossed a closed
+##      SideBarrier in hitstun or tumble, or entered a
 ##      KillVolume is KO'd. It counts its respawn delay in its own `ko` state
 ##      and comes back at its spawn_point, invincible.
 ## Nothing depends on node order or frame rate. The room's own
@@ -187,9 +188,20 @@ func _kill_volumes() -> Array[KillVolume]:
 	return out
 
 
-## Wall splat KOs (Fighter.ko_request), blast lines, then kill volumes.
+func _side_barriers() -> Array[SideBarrier]:
+	var out: Array[SideBarrier] = []
+	for n in get_tree().get_nodes_in_group(&"side_barriers"):
+		var b := n as SideBarrier
+		if b != null and not b.open:
+			out.append(b)
+	return out
+
+
+## Wall splat KOs (Fighter.ko_request), blast lines, side barriers (a fighter
+## in hitstun or tumble past a closed one), then kill volumes.
 func _check_kos(fighters: Array[Fighter]) -> void:
 	var volumes := _kill_volumes()
+	var barriers := _side_barriers()
 	for f in fighters:
 		if f.is_ko():
 			continue
@@ -202,10 +214,24 @@ func _check_kos(fighters: Array[Fighter]) -> void:
 			if side != &"":
 				ko(f, blast_zones.exit_point(pos), side)
 				continue
+		if _barrier_ko(f, pos, barriers):
+			continue
 		for v in volumes:
 			if v.contains(pos, f.in_damage_state()):
 				ko(f, v.exit_point(pos), v.side)
 				break
+
+
+## KOs `f` if it's in hitstun or tumble past a closed side barrier. The
+## effect goes on the barrier line, reading toward its side.
+func _barrier_ko(f: Fighter, pos: Vector3, barriers: Array[SideBarrier]) -> bool:
+	if not f.in_damage_state():
+		return false
+	for b in barriers:
+		if b.covers(pos.y) and b.is_past(pos):
+			ko(f, Vector3(b.line_x(), pos.y + 0.7, 0.0), &"left" if b.side < 0 else &"right")
+			return true
+	return false
 
 
 # --- Holds --------------------------------------------------------------------------------

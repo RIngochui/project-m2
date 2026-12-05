@@ -115,7 +115,7 @@ items, the boss, die or win, run again. (The loop is in `docs/DESIGN.md`,
 
 - [x] **Decide:** the run loop (arena grid with right/top branches and backtracking, side barriers that KO in hitstun, difficulty by waves cleared, 4 item slots, 3 stocks with % carried, boss framework)
 - [x] Run state: seed, grid position, visited and cleared arenas, waves cleared, stocks, carried %, items and slots (serializable)
-- [ ] Side barriers: solid to normal movement, KO for a fighter in hitstun or tumble; exits open when the arena is cleared
+- [x] Side barriers (`stage/side_barrier.gd`): solid to normal movement, KO for a fighter in hitstun or tumble; exits open when the arena is cleared
 - [ ] Arena layouts and sets: data-built arenas (floor, gaps, platforms, traps, spawns); 3+ layouts in 2+ sets
 - [ ] Arena grid: seeded layout per cell, right/top exits after a clear, backtracking (re-entry spawns a new wave set)
 - [ ] Wave director: seeded wave sets (2–3 waves) scaled by total waves cleared

@@ -12,9 +12,27 @@ const JAX_STATS := preload("res://fighter/brawler_stats.tres")
 
 var failures := 0
 var results: Array[String] = []
+var room: Node3D
+var fighter: Fighter
+var dummy: Fighter
+var world: CombatWorld
+var input: ScriptedInput
+## Every KO during the current case: {id, side, point}.
+var kos: Array = []
 
 
 func _initialize() -> void:
+	room = (load("res://scenes/test_room.tscn") as PackedScene).instantiate()
+	fighter = room.get_node("Fighter")
+	dummy = room.get_node("Dummy")
+	world = room.get_node("CombatWorld")
+	fighter.use_player_input = false
+	input = ScriptedInput.new()
+	fighter.input = input
+	dummy.input = ScriptedInput.new()
+	world.fighter_ko.connect(func(f: Fighter, point: Vector3, side: StringName) -> void:
+		kos.append({"id": f.fighter_id, "side": side, "point": point}))
+	root.add_child(room)
 	_run_all.call_deferred()
 
 
@@ -28,6 +46,10 @@ func _run_all() -> void:
 	_case_wave_plan_seeded()
 	_case_wave_plan_scales_with_waves_cleared()
 	_case_damage_mult_stat()
+	await _case_barrier_blocks_movement()
+	await _case_barrier_kos_in_hitstun()
+	await _case_barrier_kos_player_too()
+	await _case_open_barrier_is_an_exit()
 	print("\n".join(results))
 	print("\n%d failed" % failures)
 	quit(failures)
@@ -227,3 +249,109 @@ func _case_wave_plan_scales_with_waves_cleared() -> void:
 func _case_damage_mult_stat() -> void:
 	var s: FighterStats = JAX_STATS.duplicate()
 	_check("stats: damage and knockback dealt default to 1", s.damage_dealt_mult == 1.0 and s.knockback_dealt_mult == 1.0, "")
+
+
+# --- Side barriers --------------------------------------------------------------
+
+func _frames(n: int) -> void:
+	for i in n:
+		await physics_frame
+	await process_frame
+
+
+## Barriers at x = -5 and x = +5 (left and right edges of a small arena).
+func _barriers() -> Array[SideBarrier]:
+	var out: Array[SideBarrier] = []
+	for side in [-1, 1]:
+		var b := SideBarrier.new()
+		b.side = side
+		b.position = Vector3(5.0 * side, 0.0, 0.0)
+		room.add_child(b)
+		out.append(b)
+	return out
+
+
+func _clear_barriers(bs: Array[SideBarrier]) -> void:
+	for b in bs:
+		room.remove_child(b)
+		b.free()
+
+
+func _place(px: float, dx: float) -> void:
+	input.load_steps([])
+	fighter.respawn(Vector3(px, 0.05, 0))
+	dummy.respawn(Vector3(dx, 0.05, 0))
+	fighter.invincible_frames = 0
+	dummy.invincible_frames = 0
+	await _frames(10)
+	kos.clear()
+
+
+func _case_barrier_blocks_movement() -> void:
+	var bs := _barriers()
+	await _place(2.0, -3.0)
+	input.load_steps([[90, {"x": 1.0}]])
+	await _frames(90)
+	var x_run := fighter.global_position.x
+	var limit := bs[1].limit_x()
+	_check("barrier: running stops at the barrier", x_run <= limit + 0.001 and x_run > limit - 0.3 and kos.is_empty(),
+			"x %.2f, limit %.2f" % [x_run, limit])
+	input.load_steps([[1, {"x": 1.0, "jump": true}], [60, {"x": 1.0}]])
+	await _frames(40)
+	_check("barrier: jumping into it is blocked too", fighter.global_position.x <= limit + 0.001 and kos.is_empty(),
+			"x %.2f" % fighter.global_position.x)
+	await _frames(40)
+	_clear_barriers(bs)
+
+
+## A launched enemy crossing the right barrier in hitstun is KO'd.
+func _case_barrier_kos_in_hitstun() -> void:
+	var bs := _barriers()
+	await _place(-3.0, 3.5)
+	dummy.percent = 0.0
+	dummy.take_hit(60.0, 45.0, 1, 0, 0.0)
+	var crossed := false
+	for i in 60:
+		await _frames(1)
+		if not kos.is_empty():
+			crossed = true
+			break
+	var k: Dictionary = kos[0] if crossed else {}
+	_check("barrier: enemy in hitstun crossing it is KO'd", crossed and k.id == dummy.fighter_id and k.side == &"right",
+			str(k))
+	_check("barrier: KO effect at the barrier", crossed and absf(k.point.x - 5.0) < 0.01, str(k.get("point")))
+	await _frames(int(dummy.rules.respawn_delay) + 10)
+	_clear_barriers(bs)
+
+
+func _case_barrier_kos_player_too() -> void:
+	var bs := _barriers()
+	await _place(-3.5, 3.0)
+	fighter.take_hit(60.0, 45.0, -1, 0, 0.0)
+	var hit := false
+	for i in 60:
+		await _frames(1)
+		if not kos.is_empty():
+			hit = kos[0].id == fighter.fighter_id and kos[0].side == &"left"
+			break
+	_check("barrier: player in hitstun is KO'd too", hit, str(kos))
+	await _frames(int(fighter.rules.respawn_delay) + 10)
+	_clear_barriers(bs)
+
+
+func _case_open_barrier_is_an_exit() -> void:
+	var bs := _barriers()
+	bs[1].open = true
+	await _place(2.0, -3.0)
+	input.load_steps([[60, {"x": 1.0}]])
+	await _frames(60)
+	_check("open barrier: walk through it", fighter.global_position.x > 5.5 and kos.is_empty(),
+			"x %.2f" % fighter.global_position.x)
+	await _place(-3.0, 3.5)
+	dummy.take_hit(60.0, 45.0, 1, 0, 0.0)
+	await _frames(40)
+	_check("open barrier: no barrier KO through it", kos.filter(func(k: Dictionary) -> bool:
+			return absf(k.point.x - 5.0) < 0.01).is_empty(), str(kos))
+	await _frames(int(dummy.rules.respawn_delay) + 10)
+	input.load_steps([])
+	_clear_barriers(bs)
