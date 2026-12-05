@@ -150,7 +150,7 @@ items, the boss, die or win, run again. (The loop is in `docs/DESIGN.md`,
 - [ ] Sound effects and music (placeholder SFX done: `tools/make_sfx.py` → `assets/sfx/`, played by `Sfx` from `Juice`; SFX and Music buses; music to do)
 - [ ] Visual effects and final animations (hand polish of the scripted blockouts for Jax, the grunt and the elite)
 - [ ] Menus, title screen, accessibility options (title screen and pause menu done; accessibility to do)
-- [ ] Performance pass; Windows build
+- [ ] Performance pass; Windows build (export preset and `tools/build_windows.sh` ready; needs export templates installed)
 - [ ] Outside playtesters
 - [ ] Optional: more fighters
 
