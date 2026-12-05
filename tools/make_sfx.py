@@ -191,6 +191,12 @@ def sounds():
                         (env_exp(tone(990, 0.1, "square"), 0.04), 0.6, 0.06)), 0.32)
     s["menu_back"] = (mix((env_exp(tone(660, 0.07, "square"), 0.03), 0.6, 0),
                           (env_exp(tone(440, 0.1, "square"), 0.04), 0.6, 0.06)), 0.3)
+    # Bomb (made last so adding it left the earlier sounds unchanged): a long, deep explosion with rumble and debris crackle.
+    rumble = env_exp(lowpass(noise(2.0), 300), 0.7, attack=0.005)
+    blast = env_exp(sweep(90, 25, 1.6, curve=0.35), 0.5)
+    debris = [x if rng.random() < 0.05 else 0.0 for x in noise(1.6)]
+    s["boom"] = (mix((rumble, 1.0, 0), (blast, 1.0, 0), (hit(60, 0.4, 0.08, 1)[0], 0.9, 0),
+                     (env_exp(bandpass(debris, 1200, 6000), 0.5), 0.5, 0.1)), 1.0)
     return s
 
 

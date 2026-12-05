@@ -18,6 +18,7 @@ const SALT_LAYOUT := 1
 const SALT_WAVES := 2
 const SALT_OFFER := 3
 const SALT_AI := 4
+const SALT_MODE := 5
 
 const DIRS := {
 	&"right": Vector2i(1, 0), &"left": Vector2i(-1, 0), &"top": Vector2i(0, 1), &"bottom": Vector2i(0, -1),
@@ -55,6 +56,15 @@ func _raw_pick(run: RunState, c: Vector2i, n: int) -> int:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = run.cell_seed(c, SALT_LAYOUT)
 	return rng.randi_range(0, n - 1)
+
+
+## True if the arena at `c` is a bomb defusal arena (never the first one).
+func is_bomb(run: RunState, c: Vector2i, chance: float) -> bool:
+	if c == Vector2i.ZERO or chance <= 0.0:
+		return false
+	var rng := RandomNumberGenerator.new()
+	rng.seed = run.cell_seed(c, SALT_MODE)
+	return rng.randf() < chance
 
 
 ## Exits a cleared arena at `c` opens: {&"right": bool, &"top": .., &"left": .., &"bottom": ..}.

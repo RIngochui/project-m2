@@ -31,6 +31,10 @@ signal boss_started(boss: BossData)
 signal wave_started(index: int, kinds: Array)
 ## The reward screen's choice was applied (&"" = skipped).
 signal reward_chosen(item: StringName, replace: int)
+## Bomb defusal arena: the timer started (frames), was beaten, or ran out.
+signal bomb_armed(frames: int)
+signal bomb_defused
+signal bomb_exploded
 
 @export var rules: RunRules = preload("res://run/run_rules.tres")
 @export var item_pool: ItemPool = preload("res://run/item_pool.tres")
@@ -77,6 +81,12 @@ var director: AttackDirector
 var juice: Juice
 ## Playtest recording (only with `-- --record`; see PlaytestLog).
 var playtest_log: PlaytestLog
+## Bomb defusal (RunRules bomb_*): frames left (-1 = no bomb this fight),
+## the timer's full length, &"armed" / &"defused" / &"exploded" (&"" = none).
+var bomb_left := -1
+var bomb_total := 0
+var bomb_state: StringName = &""
+var bomb_prop: BombProp
 var blast_zones: BlastZones
 ## Enemy AI randomness, reseeded for every fight.
 var rng := RandomNumberGenerator.new()
@@ -241,6 +251,13 @@ func exit_hint() -> String:
 	var hint := (", " + ", ".join(parts)) if not parts.is_empty() else ""
 	if boss_ready():
 		hint += ". THE BOSS AWAITS: any exit"
+	else:
+		var bombs := PackedStringArray()
+		for ex: StringName in [&"right", &"top"]:
+			if is_bomb_arena(map.neighbor(run.cell, ex)):
+				bombs.append(ex)
+		if not bombs.is_empty():
+			hint += ". BOMB ahead: %s" % " and ".join(bombs)
 	return hint
 
 
@@ -301,10 +318,18 @@ func _start_fight() -> void:
 	wave_index = 0
 	arena.set_exits(false, false, false)
 	_set_phase(&"fight")
+	_arm_bomb()
 	_spawn_wave()
 
 
 func _tick_fight() -> void:
+	if bomb_state == &"armed":
+		bomb_left -= 1
+		if is_instance_valid(bomb_prop):
+			bomb_prop.frames_left = bomb_left
+		if bomb_left <= 0:
+			_bomb_explode()
+			return
 	if not enemies.is_empty():
 		return
 	if _gap_left > 0:
@@ -333,15 +358,95 @@ func _spawn_wave() -> void:
 func _set_cleared() -> void:
 	run.record_clear(waves.size())
 	juice.wave_cleared()
+	var count := rules.offer_count
+	if bomb_state == &"armed":
+		bomb_state = &"defused"
+		if is_instance_valid(bomb_prop):
+			bomb_prop.state = bomb_state
+		count += rules.bomb_bonus_offers
+		bomb_defused.emit()
 	var offer_rng := RandomNumberGenerator.new()
 	offer_rng.seed = run.cell_seed(run.cell, RunMap.SALT_OFFER, run.clears_at(run.cell) - 1)
-	offer = item_pool.offer(offer_rng, rules.offer_count, run, run.taken)
+	offer = item_pool.offer(offer_rng, count, run, run.taken)
 	if offer.is_empty():
 		_open_exits()
 		return
 	_set_phase(&"reward")
 	_hold_input(true)
 	reward_offered.emit(offer)
+
+
+# --- Bomb defusal -----------------------------------------------------------------
+
+## True if the arena at `c` (default: this one) is a bomb defusal arena.
+func is_bomb_arena(c := Vector2i(-999, -999)) -> bool:
+	if run == null or run.at_boss:
+		return false
+	return map.is_bomb(run, run.cell if c == Vector2i(-999, -999) else c, rules.bomb_chance)
+
+
+## Starts the timer and places the bomb if this is a bomb arena.
+func _arm_bomb() -> void:
+	bomb_state = &""
+	bomb_left = -1
+	if is_instance_valid(bomb_prop):
+		bomb_prop.queue_free()
+	bomb_prop = null
+	if not is_bomb_arena():
+		return
+	var n := 0
+	for w: Array in waves:
+		n += w.size()
+	bomb_total = rules.bomb_base_frames + rules.bomb_frames_per_enemy * n
+	bomb_left = bomb_total
+	bomb_state = &"armed"
+	bomb_prop = BombProp.new()
+	bomb_prop.name = "Bomb"
+	bomb_prop.frames_left = bomb_left
+	arena.add_child(bomb_prop)
+	bomb_prop.position = _bomb_spot()
+	bomb_prop.scale = Vector3.ONE * 1.3
+	bomb_armed.emit(bomb_total)
+
+
+## Behind the fight on the main floor, as near the middle as it can be
+## while staying clear of block edges and traps.
+func _bomb_spot() -> Vector3:
+	for trap_gap in [3.0, 0.0]:  # second pass: next to a trap beats over a pit
+		var best_d := INF
+		var best := Vector3.ZERO
+		var lim := arena.layout.half_width - 1.2
+		for r: Rect2 in arena.layout.floor_blocks:
+			if absf(r.end.y) > 0.01:
+				continue
+			var x := maxf(r.position.x + 1.2, -lim)
+			while x <= minf(r.end.x - 1.2, lim):
+				var clear := true
+				for t in arena.traps():
+					if absf(t.global_position.x - arena.global_position.x - x) < trap_gap:
+						clear = false
+				if clear and absf(x) < best_d:
+					best_d = absf(x)
+					best = Vector3(x, r.end.y, -0.75)
+				x += 0.5
+		if best_d < INF:
+			return best
+	return Vector3(0, 0, -0.75)
+
+
+func _bomb_explode() -> void:
+	bomb_state = &"exploded"
+	bomb_left = 0
+	var at := fighter.global_position
+	if is_instance_valid(bomb_prop):
+		bomb_prop.state = bomb_state
+		at = bomb_prop.global_position + Vector3(0, 1, 0)
+	juice.explosion(at)
+	bomb_exploded.emit()
+	if rules.bomb_loses_run:
+		_end(&"bomb")
+	else:
+		world.ko(fighter, fighter.global_position, &"top")
 
 
 # --- Rewards --------------------------------------------------------------------

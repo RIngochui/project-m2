@@ -108,6 +108,16 @@ def report_run(n, run):
             print("  offered %-50s took %s%s" % (", ".join(o["items"]), p["item"] or "(skipped)",
                                                "" if p["replace"] < 0 else " (replaced slot %d)" % (p["replace"] + 1)))
 
+    armed = [e for e in ev if e["e"] == "bomb_armed"]
+    if armed:
+        defused = [e for e in ev if e["e"] == "bomb_defused"]
+        boom = [e for e in ev if e["e"] == "bomb_exploded"]
+        spare = ", ".join("%s of %s left" % (secs(d["frames_left"]), secs(d["of"])) for d in defused)
+        print("
+Bombs: %d armed, %d defused (%s), %d exploded%s" % (
+            len(armed), len(defused), spare or "-", len(boom),
+            "" if not boom else " (wave %d, %d enemies left)" % (boom[-1]["wave"], boom[-1]["enemies_left"])))
+
     zaps = [e for e in ev if e["e"] == "player_barrier"]
     traps = [e for e in ev if e["e"] == "trap"]
     enemy_kos = collections.Counter(e["side"] for e in ev if e["e"] == "ko" and e["who"] != "player")

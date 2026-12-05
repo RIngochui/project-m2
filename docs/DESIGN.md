@@ -199,7 +199,8 @@ first "ten walled stages" version):
 4. **Side barriers.** During a fight the arena's left and right edges are
    barriers. They're solid to normal movement. A fighter launched into one
    (hitstun or tumble) gets zapped: a little damage, a hitlag freeze, and the
-   launch bounces back into the arena. Only a strong launch (barrier_ko_speed)
+   launch bounces back into the arena (only a real impact zaps, at most once
+   per barrier_rezap_frames, so nobody gets zap-locked against it). Only a strong launch (barrier_ko_speed)
    or a fighter at high damage (barrier_ko_percent) goes through and is KO'd.
    Same rule for the player and enemies. (Revised after the first playtest:
    the original instant KO on any crossing felt too harsh.) When the arena is
@@ -208,11 +209,19 @@ first "ten walled stages" version):
    in runs.
 5. **Waves.** Each arena fight is a wave set of 2–3 waves.
 6. **Reward.** After each cleared wave set, pick one item from three.
-7. **Item slots.** 4 slots. An "extra slot" item adds one. Picking an item
+7. **Item slots.** 4 slots, one copy of each stat item (duplicates stacked
+   into broken builds in the first playtest). An "extra slot" item adds one. Picking an item
    with every slot full means replacing one of them.
 8. **Losing.** 3 stocks for the whole run. Your damage % carries from arena to
    arena, so healing items lower it. Lose all 3 stocks and the run ends.
-9. **Boss.** A 1v1 boss ends the run; beating it unlocks the boss as a
+9. **Bomb defusal arenas** (the user's idea, after the first playtest). Some
+   arenas carry a bomb: clear every wave before its timer runs out or you
+   lose the run. Defaults chosen by the lead: ~30% of arenas (never the first,
+   seeded per cell so a bomb arena stays one), timer = 20 s + 5 s per enemy
+   in the wave set, defusing offers one extra item (pick 1 of 4), the map
+   marks bomb arenas and the exit hint warns about bombs ahead. Tunable in
+   `RunRules` (bomb_*); `bomb_loses_run` off makes it cost a stock instead.
+10. **Boss.** A 1v1 boss ends the run; beating it unlocks the boss as a
    playable character. The boss itself is undecided (see Open questions);
    Phase 4 builds the framework with a placeholder fighter.
 

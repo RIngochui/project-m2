@@ -63,6 +63,9 @@ func attach(r: RunRoom, folder := "") -> void:
 	r.reward_chosen.connect(_on_chosen)
 	r.wave_started.connect(_on_wave)
 	r.run_over.connect(_on_over)
+	r.bomb_armed.connect(func(frames: int) -> void: log_event("bomb_armed", {"frames": frames}))
+	r.bomb_defused.connect(func() -> void: log_event("bomb_defused", {"frames_left": r.bomb_left, "of": r.bomb_total}))
+	r.bomb_exploded.connect(func() -> void: log_event("bomb_exploded", {"enemies_left": r.enemies.size(), "wave": r.wave_index}))
 	r.boss_started.connect(func(b: BossData) -> void: log_event("boss_start", {"boss": String(b.resource_path.get_file())}))
 	r.fighter.barrier_shocked.connect(func(side: int, ko: bool) -> void:
 		log_event("player_barrier", {"side": side, "ko": ko, "percent": r.fighter.percent}))

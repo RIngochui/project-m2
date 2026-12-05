@@ -1,0 +1,87 @@
+class_name BombProp
+extends Node3D
+## The bomb in a defusal arena: a crate of charges with a blinking light and
+## a countdown readout. Visual only; RunRoom owns the timer and sets
+## `frames_left` / `state` each tick. Blinks faster as time runs out.
+
+const BODY := Color(0.22, 0.24, 0.2)
+const STRIPE := Color(0.95, 0.76, 0.16)
+const RED := Color(1.0, 0.18, 0.12)
+const GREEN := Color(0.3, 1.0, 0.45)
+
+## Frames left on the timer (set by the room).
+var frames_left := 0
+## &"armed", &"defused" or &"exploded".
+var state: StringName = &"armed"
+var _light: MeshInstance3D
+var _light_mat: StandardMaterial3D
+var _readout: Label3D
+
+
+func _ready() -> void:
+	_box(Vector3(1.6, 0.9, 0.9), Vector3(0, 0.45, 0), BODY)
+	_box(Vector3(1.62, 0.12, 0.92), Vector3(0, 0.75, 0), STRIPE)
+	for x in [-0.5, 0.0, 0.5]:
+		var c := MeshInstance3D.new()
+		var m := CylinderMesh.new()
+		m.top_radius = 0.17
+		m.bottom_radius = 0.17
+		m.height = 0.7
+		m.radial_segments = 8
+		c.mesh = m
+		c.position = Vector3(x, 1.25, 0)
+		c.material_override = _mat(Color(0.55, 0.2, 0.15))
+		add_child(c)
+	_box(Vector3(0.9, 0.4, 0.1), Vector3(0, 0.45, 0.47), Color(0.05, 0.06, 0.05))
+	_light = _box(Vector3(0.22, 0.22, 0.22), Vector3(0.62, 1.0, 0.3), RED)
+	_light_mat = _light.material_override
+	_readout = Label3D.new()
+	_readout.font_size = 64
+	_readout.pixel_size = 0.004
+	_readout.outline_size = 0
+	_readout.modulate = RED
+	_readout.position = Vector3(0, 0.45, 0.53)
+	add_child(_readout)
+
+
+func _box(size: Vector3, at: Vector3, c: Color) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = size
+	mi.mesh = b
+	mi.position = at
+	mi.material_override = _mat(c)
+	add_child(mi)
+	return mi
+
+
+func _mat(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	return m
+
+
+## Visual update (blink and readout); time-based blink is display only.
+func _process(_delta: float) -> void:
+	if _readout == null:
+		return
+	match state:
+		&"defused":
+			_readout.text = "SAFE"
+			_readout.modulate = GREEN
+			_set_light(GREEN, true)
+		&"exploded":
+			_readout.text = "0:00"
+			_set_light(RED, true)
+		_:
+			var s := ceili(frames_left / 60.0)
+			_readout.text = "%d:%02d" % [s / 60, s % 60]
+			var rate := 2.0 if s > 10 else 6.0
+			_set_light(RED, fmod(Time.get_ticks_msec() * 0.001 * rate, 1.0) < 0.5)
+
+
+func _set_light(c: Color, on: bool) -> void:
+	_light_mat.albedo_color = c if on else c.darkened(0.7)
+	_light_mat.emission_enabled = on
+	_light_mat.emission = c
+	_light_mat.emission_energy_multiplier = 2.0

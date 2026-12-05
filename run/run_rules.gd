@@ -13,6 +13,19 @@ extends Resource
 ## Wave sets to clear before the boss arena opens (the next exit leads there).
 @export var boss_after_sets := 10
 
+@export_group("Bomb defusal arenas")
+## Chance an arena (not the first) is a bomb arena: clear every wave before
+## the timer runs out. Seeded per cell, so it stays one on a revisit.
+@export var bomb_chance := 0.3
+## Timer = this many frames...
+@export var bomb_base_frames := 1200
+## ...plus this many per enemy in the arena's waves.
+@export var bomb_frames_per_enemy := 300
+## The bomb going off ends the run (else it only costs a stock).
+@export var bomb_loses_run := true
+## Extra items offered for defusing (pick 1 of offer_count + this).
+@export var bomb_bonus_offers := 1
+
 @export_group("Waves")
 ## Waves per wave set, before and after `late_from_waves` waves cleared.
 @export var waves_early := 2

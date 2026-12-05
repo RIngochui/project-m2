@@ -35,7 +35,7 @@ func open(result: StringName) -> void:
 		items.append(it.display_name if it != null else String(id))
 	var secs := run.frames / 60
 	_text.text = "\n".join([
-		"VICTORY" if result == &"won" else "RUN OVER",
+		"VICTORY" if result == &"won" else ("BOOM. The bomb went off" if result == &"bomb" else "RUN OVER"),
 		"",
 		"Waves cleared: %d" % run.waves_cleared,
 		"Arenas cleared: %d" % run.sets_cleared,

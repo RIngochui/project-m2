@@ -50,6 +50,7 @@ func _run_all() -> void:
 	await _case_pause()
 	await _case_overhead_percents()
 	await _case_playtest_log()
+	await _case_bomb_arena()
 	await _case_boss()
 	await _case_unlocked_character()
 	await _case_character_select()
@@ -455,3 +456,72 @@ func _case_playtest_log() -> void:
 	for f in DirAccess.get_files_at(log_dir):
 		DirAccess.remove_absolute(log_dir + "/" + f)
 	DirAccess.remove_absolute(log_dir)
+
+
+## Bomb defusal arenas: seeded per cell (never the first), a timer sized by
+## the waves, defusing gives a bigger pick, the timer running out loses the
+## run (or only a stock with bomb_loses_run off).
+func _case_bomb_arena() -> void:
+	var ui: RunUI = room.get_node("UI")
+	var base_rules := room.rules
+	await _start()
+	var bombs := 0
+	var first := room.map.is_bomb(room.run, Vector2i.ZERO, 1.0)
+	for x in 20:
+		for y in 10:
+			if room.map.is_bomb(room.run, Vector2i(x, y), base_rules.bomb_chance):
+				bombs += 1
+	var again := room.map.is_bomb(room.run, Vector2i(3, 2), 0.5) == room.map.is_bomb(room.run, Vector2i(3, 2), 0.5)
+	_check("bomb: about bomb_chance of arenas, seeded per cell, never the first",
+		not first and bombs > 30 and bombs < 90 and again, "%d of 200" % bombs)
+	var r: RunRules = base_rules.duplicate()
+	r.bomb_chance = 1.0
+	room.rules = r
+	room._enter(Vector2i(1, 0), &"left")
+	await _frames(3)
+	var n := 0
+	for w: Array in room.waves:
+		n += w.size()
+	# The bomb stands on solid floor in every layout (not over a pit).
+	var off_floor := []
+	for set: ArenaSet in room.arena_sets:
+		for l: ArenaLayout in set.layouts:
+			room._build_arena(l, set)
+			var at := room._bomb_spot()
+			var ok := false
+			for fb: Rect2 in l.floor_blocks:
+				if at.x > fb.position.x + 0.5 and at.x < fb.end.x - 0.5 and absf(fb.end.y - at.y) < 0.01:
+					ok = true
+			if not ok:
+				off_floor.append(l.id)
+	_check("bomb: always placed on solid floor", off_floor.is_empty(), "off floor in %s" % [off_floor])
+	room._enter(Vector2i(1, 0), &"left")
+	await _frames(3)
+	var armed := room.bomb_state == &"armed" and room.bomb_total == r.bomb_base_frames + r.bomb_frames_per_enemy * n 		and is_instance_valid(room.bomb_prop) and room.bomb_left < room.bomb_total and ui.hud._bomb.visible
+	await _clear_set()
+	await _frames(3)
+	_check("bomb: armed on entry (timer = base + per enemy, bomb in the arena, HUD countdown); defusing offers one more item",
+		armed and room.bomb_state == &"defused" and room.offer.size() == r.offer_count + r.bomb_bonus_offers,
+		"armed %s, state %s, offer %d" % [armed, room.bomb_state, room.offer.size()])
+	room.choose_reward(-1)
+	await _frames(3)
+	# Running out: the run is lost.
+	room._enter(Vector2i(2, 0), &"left")
+	await _frames(3)
+	room.bomb_left = 3
+	await _frames(6)
+	_check("bomb: the timer running out ends the run", room.phase == &"over" and room.run.result == &"bomb",
+		"phase %s result %s" % [room.phase, room.run.result])
+	# With bomb_loses_run off it only costs a stock.
+	await _start()
+	r.bomb_loses_run = false
+	room._enter(Vector2i(1, 0), &"left")
+	await _frames(3)
+	var stocks := room.run.stocks
+	room.bomb_left = 2
+	await _frames(6)
+	_check("bomb: with bomb_loses_run off, it costs a stock and the run goes on",
+		room.run.stocks == stocks - 1 and room.phase != &"over" and room.bomb_state == &"exploded", "stocks %d -> %d" % [stocks, room.run.stocks])
+	room.rules = base_rules
+	await _start()
+	_check("bomb: no bomb in the first arena", room.bomb_state == &"" and not is_instance_valid(room.bomb_prop), "")

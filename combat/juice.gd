@@ -171,6 +171,16 @@ func _on_trap_fired(_victim: Fighter, _by: Fighter, _t: Trap) -> void:
 	_sound(&"trap")
 
 
+## A bomb going off at `at`: a huge spark, the biggest shake, a long flash.
+func explosion(at: Vector3) -> void:
+	HitSpark.spawn(effect_parent, at, 40.0, 90.0, settings, false, null)
+	shake(settings.shake_ko * 1.6, settings.shake_ko_frames * 2)
+	_flash_left = settings.ko_flash_frames * 2
+	_show_flash()
+	flashes += 1
+	_sound(&"boom")
+
+
 # --- Sound ----------------------------------------------------------------------------------
 
 ## The hit sound for `damage` (shielded hits get the shield sound).

@@ -15,6 +15,9 @@ var _status: Label
 var _items: Label
 var _map: Control
 var _boss: Label
+var _bomb: Label
+## Bomb cells seen on the map get a red dot.
+const BOMB_DOT := Color(1.0, 0.25, 0.2)
 
 
 func _ready() -> void:
@@ -33,6 +36,11 @@ func _ready() -> void:
 	_boss = RunUI.label("", 26, Color(1.0, 0.55, 0.45))
 	_boss.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_boss)
+	_bomb = RunUI.label("", 40, Color(1.0, 0.3, 0.25))
+	_bomb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_bomb.add_theme_constant_override(&"outline_size", 8)
+	_bomb.add_theme_color_override(&"font_outline_color", Color(0.1, 0.02, 0.02))
+	add_child(_bomb)
 	_map = Control.new()
 	_map.draw.connect(_draw_map)
 	_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -55,6 +63,7 @@ func _process(_delta: float) -> void:
 		_boss.text = "%s   %d%%   %s" % [room.boss.display_name.to_upper(), floori(b.percent),
 				"● ".repeat(room.boss_stocks).strip_edges()]
 		_boss.position = Vector2(size.x * 0.5 - _boss.size.x * 0.5, 14)
+	_update_bomb()
 	_stocks.text = "● ".repeat(maxi(run.stocks, 0)).strip_edges() if run.stocks > 0 else "no stocks"
 	_status.text = "%s\n%s" % [_phase_text(), "Waves cleared: %d   Sets: %d/%d" % [run.waves_cleared,
 			run.sets_cleared, room.rules.boss_after_sets]]
@@ -67,6 +76,27 @@ func _process(_delta: float) -> void:
 			slots.append("[ — ]")
 	_items.text = "  ".join(slots)
 	_map.queue_redraw()
+
+
+## Big countdown at the top center during a bomb fight; red and pulsing in
+## the last 10 seconds; "DEFUSED" once cleared.
+func _update_bomb() -> void:
+	var st := room.bomb_state
+	_bomb.visible = st != &"" and room.boss_fighter == null and (st == &"armed" or room.phase != &"explore")
+	if not _bomb.visible:
+		return
+	if st == &"defused":
+		_bomb.text = "BOMB DEFUSED"
+		_bomb.add_theme_color_override(&"font_color", Color(0.4, 1.0, 0.5))
+	else:
+		var s := ceili(maxi(room.bomb_left, 0) / 60.0)
+		_bomb.text = "BOMB  %d:%02d" % [s / 60, s % 60]
+		var col := Color(1.0, 0.85, 0.4)
+		if s <= 10:
+			var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012)
+			col = Color(1.0, 0.25, 0.2).lerp(Color(1, 1, 1), pulse * 0.4)
+		_bomb.add_theme_color_override(&"font_color", col)
+	_bomb.position = Vector2(size.x * 0.5 - _bomb.size.x * 0.5, 12)
 
 
 func _phase_text() -> String:
@@ -108,3 +138,5 @@ func _draw_map() -> void:
 			col = Color(1.0, 0.85, 0.35, 1.0)
 		_map.draw_rect(r, col)
 		_map.draw_rect(r, Color(0, 0, 0, 0.8), false, 1.5)
+		if room.is_bomb_arena(c):
+			_map.draw_circle(r.get_center(), CELL * 0.22, BOMB_DOT)
