@@ -203,6 +203,12 @@ extends Resource
 ## so a pinned fighter can't be zap-locked.
 @export var barrier_rezap_frames := 45
 
+@export_group("Grabs")
+## A fighter in hitstun or tumble can be grabbed out of the air (regrab a
+## thrown or bounced enemy before it lands), once per airtime. A normal
+## jumping fighter still can't be grabbed.
+@export var air_grab_in_hitstun := true
+
 @export_group("Wall splat")
 ## A tumbling fighter hitting a wall at least this fast (units/frame, the part
 ## of the launch pointing into the wall) splats instead of bouncing. Below it

@@ -117,6 +117,14 @@ def report_run(n, run):
             len(armed), len(defused), spare or "-", len(boom),
             "" if not boom else " (wave %d, %d enemies left)" % (boom[-1]["wave"], boom[-1]["enemies_left"])))
 
+    techs = [e for e in ev if e["e"] == "tech"]
+    if techs:
+        by = collections.Counter("%s %s after %s" % (t["who"], t["kind"], t["last_move"] or "?") for t in techs)
+        print("\nTechs: " +", ".join("%s x%d" % (k, v) for k, v in by.most_common(8)))
+    air_grabs = sum(1 for e in ev if e["e"] == "grabbed" and e["airborne"] and e["who"] != "player")
+    if air_grabs:
+        print("Air regrabs: %d" % air_grabs)
+
     zaps = [e for e in ev if e["e"] == "player_barrier"]
     traps = [e for e in ev if e["e"] == "trap"]
     enemy_kos = collections.Counter(e["side"] for e in ev if e["e"] == "ko" and e["who"] != "player")

@@ -170,6 +170,13 @@ var _ledge_cooldowns := {}
 var _jumpsquat_dodge := false
 ## Frames left in which a side barrier only blocks us (no zap).
 var _zap_cooldown := 0
+## Side (-1 / 1) of the barrier whose zap rule just sent us through it; 0 =
+## none. CombatWorld only KOs at a barrier we were sent through, so being
+## carried past it (held, thrown from a hold) never KOs on its own.
+var barrier_ko_side := 0
+## Grabbed out of the air (in hitstun) this airtime: no second air grab
+## until we land (CombatRules.air_grab_in_hitstun).
+var _air_grabbed := false
 var _landing_lag := 0
 var _move_from := Vector3.ZERO
 var _move_to := Vector3.ZERO
@@ -264,6 +271,8 @@ func tick() -> void:
 		_tick_hitlag()
 		return
 	_since_hitlag += 1
+	if _air_grabbed and is_grounded() and grabbed_by == null:
+		_air_grabbed = false
 	if _zap_cooldown > 0:
 		_zap_cooldown -= 1
 	_track_tech_press(false)
@@ -383,6 +392,7 @@ func hit_follow_up() -> MoveData:
 ## Hook for combat: crossed a blast line. Lets go of everything and waits in
 ## the `ko` state for rules.respawn_delay frames (see _tick_ko).
 func start_ko() -> void:
+	barrier_ko_side = 0
 	if grabbed_target != null and grabbed_target.grabbed_by == self:
 		grabbed_target.release_from_grab(0.0)
 	_break_grab_links()
@@ -478,7 +488,8 @@ func take_shield_hit(damage: float, from_x: float, hitlag: int) -> void:
 
 ## Hook for combat: can a grab box catch us right now?
 func can_be_grabbed() -> bool:
-	return is_grounded() and not is_intangible() and hitlag_frames == 0 and grabbed_by == null \
+	var air_ok := rules != null and rules.air_grab_in_hitstun and in_damage_state() and not _air_grabbed
+	return (is_grounded() or air_ok) and not is_intangible() and hitlag_frames == 0 and grabbed_by == null \
 		and grabbed_target == null and not (state in UNGRABBABLE_STATES)
 
 
@@ -493,6 +504,8 @@ func start_grab(target: Fighter) -> void:
 
 
 func _caught_by(grabber: Fighter) -> void:
+	if not is_grounded():
+		_air_grabbed = true
 	_release_ledge()
 	grabbed_by = grabber
 	current_move = null
@@ -790,6 +803,8 @@ func change_state(s: StringName) -> void:
 
 
 func respawn(at: Vector3) -> void:
+	barrier_ko_side = 0
+	_air_grabbed = false
 	_release_ledge(false)
 	global_position = at
 	vel = Vector2.ZERO
@@ -899,8 +914,8 @@ func _resolve_barriers() -> void:
 		if (global_position.x - lim) * b.side <= 0.0:
 			continue
 		if in_damage_state():
-			if (global_position.x - b.line_x()) * b.side > 0.0:
-				continue  # already through: CombatWorld KOs us this tick
+			if (global_position.x - b.line_x()) * b.side > 0.0 and barrier_ko_side == b.side:
+				continue  # sent through by the zap rule: CombatWorld KOs us this tick
 			if _barrier_zap(b):
 				continue
 		global_position.x = lim
@@ -920,6 +935,7 @@ func _barrier_zap(b: SideBarrier) -> bool:
 	_zap_cooldown = rules.barrier_rezap_frames
 	percent = minf(percent + rules.barrier_damage, rules.max_percent)
 	if speed >= rules.barrier_ko_speed or percent >= rules.barrier_ko_percent:
+		barrier_ko_side = b.side
 		global_position.x = b.line_x() + b.side * 0.05
 		barrier_shocked.emit(b.side, true)
 		return true

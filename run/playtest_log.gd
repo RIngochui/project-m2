@@ -69,6 +69,7 @@ func attach(r: RunRoom, folder := "") -> void:
 	r.boss_started.connect(func(b: BossData) -> void: log_event("boss_start", {"boss": String(b.resource_path.get_file())}))
 	r.fighter.barrier_shocked.connect(func(side: int, ko: bool) -> void:
 		log_event("player_barrier", {"side": side, "ko": ko, "percent": r.fighter.percent}))
+	_watch(r.fighter)
 	if r.fighter.input is PlayerInput:
 		recorder = InputRecorder.new(r.fighter.input)
 		r.fighter.input = recorder
@@ -156,7 +157,29 @@ func _on_trap(victim: Fighter, by: Fighter, t: Trap) -> void:
 		_last_by[victim.get_instance_id()] = "trap"
 
 
+const TECH_STATES := [&"tech_in_place", &"tech_roll", &"wall_tech", &"ceiling_tech"]
+
+
+## Techs and floor/wall bounces, for "why didn't that spike bounce?".
+func _watch(f: Fighter) -> void:
+	if f.state_changed.is_connected(_on_state.bind(f)):
+		return
+	f.state_changed.connect(_on_state.bind(f))
+	f.bounced.connect(func(surface: StringName) -> void:
+		log_event("bounce", {"who": who(f), "surface": String(surface), "percent": f.percent}))
+
+
+func _on_state(_from: StringName, to: StringName, f: Fighter) -> void:
+	if to in TECH_STATES:
+		log_event("tech", {"who": who(f), "kind": String(to), "percent": f.percent,
+			"last_move": String(f.last_hit.get("move", ""))})
+	elif to == &"grabbed":
+		log_event("grabbed", {"who": who(f), "airborne": not f.is_grounded(), "percent": f.percent})
+
+
 func _on_wave(index: int, kinds: Array) -> void:
+	for e in room.enemies:
+		_watch(e)
 	if index > 1:
 		log_event("wave_end", {"wave": index - 1, "frames": room.run.frames - _wave_start, "damage_taken": _wave_damage})
 	_wave_start = room.run.frames

@@ -60,6 +60,7 @@ func _run_all() -> void:
 	await _case_barrier_kos_in_hitstun()
 	await _case_barrier_kos_player_too()
 	await _case_barrier_no_zap_lock()
+	await _case_barrier_throw_exploit()
 	await _case_open_barrier_is_an_exit()
 	print("\n".join(results))
 	print("\n%d failed" % failures)
@@ -658,6 +659,36 @@ func _case_barrier_no_zap_lock() -> void:
 	_check("barrier: a soft touch in hitstun only blocks; one bounce zaps once, never a zap lock",
 		soft == 0 and soft_pct < 20.0 and bounce == 1 and kos.is_empty(),
 		"soft: %d zaps, %.0f%%; bounce: %d zaps; kos %s" % [soft, soft_pct, bounce, kos])
+	await _frames(30)
+	_clear_barriers(bs)
+
+
+## Playtest exploit: grabbing someone against the barrier held them past the
+## line, and a forward throw KO'd them at 4-55%. Held fighters stay inside,
+## and only the zap rule sends anyone through.
+func _case_barrier_throw_exploit() -> void:
+	var bs := _barriers()
+	var limit := bs[1].limit_x()
+	await _place(limit - 0.2, limit)
+	fighter.facing = 1
+	dummy.percent = 20.0
+	var held_x := -100.0
+	input.load_steps([[1, {"grab": true}], [10, {}], [1, {"x": 1.0}], [90, {}]])
+	for i in 100:
+		await _frames(1)
+		if dummy.state == &"grabbed":
+			held_x = maxf(held_x, dummy.global_position.x)
+	_check("barrier: a held fighter stays inside; a throw into the barrier at low % bounces, no KO",
+		held_x > -100.0 and held_x <= limit + 0.001 and kos.is_empty() and dummy.percent < 40.0,
+		"held at x %.2f (limit %.2f), kos %s, %.0f%%" % [held_x, limit, kos, dummy.percent])
+	# Even if something carries a fighter past the line, being past it isn't a KO.
+	await _place(-3.0, 0.0)
+	dummy.global_position.x = bs[1].line_x() + 0.3
+	dummy.take_hit(30.0, 0.0, 1, 0, 0.0)
+	await _frames(20)
+	_check("barrier: being carried past the line is not a KO (only the zap rule sends you through)",
+		kos.is_empty() and dummy.global_position.x <= limit + 0.001, "kos %s, x %.2f" % [kos, dummy.global_position.x])
+	input.load_steps([])
 	await _frames(30)
 	_clear_barriers(bs)
 

@@ -39,7 +39,8 @@ extends Resource
 @export var shield_damage := 0.0
 ## Hitlag multiplier for the target only (Melee electric = 1.5). 1 = normal.
 @export var hitlag_mult := 1.0
-## A grab box: catches instead of hitting (grounded, tangible targets only;
+## A grab box: catches instead of hitting (grounded targets, or airborne ones
+## in hitstun once per airtime: CombatRules.air_grab_in_hitstun; tangible only;
 ## goes through shields). Damage and knockback fields are ignored.
 @export var is_grab := false
 ## Hit group. Within one use of a move, each group hits a given target at most

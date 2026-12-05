@@ -225,10 +225,10 @@ func _check_kos(fighters: Array[Fighter]) -> void:
 ## KOs `f` if it's in hitstun or tumble past a closed side barrier. The
 ## effect goes on the barrier line, reading toward its side.
 func _barrier_ko(f: Fighter, pos: Vector3, barriers: Array[SideBarrier]) -> bool:
-	if not f.in_damage_state():
-		return false
+	if not f.in_damage_state() or f.barrier_ko_side == 0:
+		return false  # only a launch the zap rule sent through (never a carry or a throw from past it)
 	for b in barriers:
-		if b.covers(pos.y) and b.is_past(pos):
+		if b.side == f.barrier_ko_side and b.covers(pos.y) and b.is_past(pos):
 			ko(f, Vector3(b.line_x(), pos.y + 0.7, 0.0), &"left" if b.side < 0 else &"right")
 			return true
 	return false
@@ -267,7 +267,13 @@ func _place_held(fighters: Array[Fighter]) -> void:
 		var v := f.grabbed_target
 		if v == null or v.grabbed_by != f:
 			continue
-		v.global_position = f.global_position + Vector3(f.facing * f.stats.grab_hold_offset * f.body_scale() * Fighter.UNIT, 0.0, 0.0)
+		var at := f.global_position + Vector3(f.facing * f.stats.grab_hold_offset * f.body_scale() * Fighter.UNIT, 0.0, 0.0)
+		# Never hold someone past a closed side barrier (they'd be thrown from
+		# outside it): keep them on the inside line.
+		for b in _side_barriers():
+			if b.covers(at.y) and (at.x - b.limit_x()) * b.side > 0.0:
+				at.x = b.limit_x()
+		v.global_position = at
 		v.facing = -f.facing
 
 

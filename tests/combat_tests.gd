@@ -113,6 +113,7 @@ func _run_all() -> void:
 	await _case_grab_range()
 	await _case_shield_grab()
 	await _case_grab_intangible()
+	await _case_air_regrab()
 	await _case_grab_mash()
 	await _case_pummel()
 	await _case_throws()
@@ -1386,6 +1387,40 @@ func _case_grab_intangible() -> void:
 	var air: bool = _first_dummy([&"grabbed"]) == -1 and samples[6].dummy_state == &"airborne"
 	_check("Can't grab an intangible (spot dodging) or airborne target", dodged and air,
 		"spot dodge grabbed %s, airborne grabbed %s" % [not dodged, not air])
+
+
+## Playtest request: regrab a thrown / bounced enemy before it lands. A
+## target in hitstun can be grabbed out of the air, once per airtime.
+func _case_air_regrab() -> void:
+	var best := {}
+	for kb in [20.0, 30.0, 40.0]:
+		await _setup(0, 1.1)
+		dummy.take_hit(kb, 90.0, 1, 0, 0.0)
+		await _play([[1, {"grab": true}], [30, {}]], 31)
+		var grabbed := _first_dummy([&"grabbed"])
+		if grabbed != -1:
+			best = {"kb": kb, "frame": grabbed, "air": samples[grabbed - 1].dummy_state}
+			break
+	var caught: bool = not best.is_empty() and best.air in [&"hitstun", &"tumble"]
+	var once := dummy._air_grabbed
+	await _frames(1)
+	# Already grabbed this airtime: not again until it lands.
+	dummy.respawn(Vector3(1.1, 1.5, 0))
+	dummy.take_hit(30.0, 90.0, 1, 0, 0.0)
+	dummy._air_grabbed = true
+	await _frames(2)
+	var blocked := not dummy.can_be_grabbed() and not dummy.is_grounded()
+	var landed := false
+	for i in 120:
+		await _frames(1)
+		if dummy.is_grounded() and dummy.state != &"tumble":
+			landed = true
+			break
+	await _frames(2)
+	_check("Regrab: a target in hitstun is grabbed out of the air, once per airtime (resets on landing)",
+		caught and once and blocked and landed and not dummy._air_grabbed,
+		"caught %s (%s), flagged %s, second air grab blocked %s, reset on landing %s"
+			% [caught, best, once, blocked, landed and not dummy._air_grabbed])
 
 
 func _held_frames(percent: float, dummy_steps: Array) -> int:
