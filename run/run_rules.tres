@@ -1,0 +1,40 @@
+[gd_resource type="Resource" script_class="RunRules" load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://run/run_rules.gd" id="1_rules"]
+[ext_resource type="Script" path="res://run/wave_entry.gd" id="2_entry"]
+[ext_resource type="Resource" path="res://enemies/archetypes/baton_grunt.tres" id="3_baton"]
+[ext_resource type="Resource" path="res://enemies/archetypes/rusher.tres" id="4_rusher"]
+[ext_resource type="Resource" path="res://enemies/archetypes/grabber.tres" id="5_grabber"]
+[ext_resource type="Resource" path="res://enemies/archetypes/elite.tres" id="6_elite"]
+
+[sub_resource type="Resource" id="E_baton"]
+script = ExtResource("2_entry")
+archetype = ExtResource("3_baton")
+cost = 1.0
+min_waves = 0
+weight = 1.5
+
+[sub_resource type="Resource" id="E_rusher"]
+script = ExtResource("2_entry")
+archetype = ExtResource("4_rusher")
+cost = 1.0
+min_waves = 2
+weight = 1.0
+
+[sub_resource type="Resource" id="E_grabber"]
+script = ExtResource("2_entry")
+archetype = ExtResource("5_grabber")
+cost = 1.25
+min_waves = 4
+weight = 0.9
+
+[sub_resource type="Resource" id="E_elite"]
+script = ExtResource("2_entry")
+archetype = ExtResource("6_elite")
+cost = 3.0
+min_waves = 8
+weight = 0.6
+
+[resource]
+script = ExtResource("1_rules")
+spawn_table = Array[ExtResource("2_entry")]([SubResource("E_baton"), SubResource("E_rusher"), SubResource("E_grabber"), SubResource("E_elite")])

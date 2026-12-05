@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://run/item_data.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+id = &"first_aid"
+display_name = "First Aid"
+description = "Heal 30%."
+weight = 1.4
+max_stacks = 0
+heal = 30.0
+extra_stocks = 0
+stat_mult = {}
+stat_add = {}

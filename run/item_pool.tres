@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ItemPool" format=3]
+
+[ext_resource type="Script" path="res://run/item_pool.gd" id="1_pool"]
+[ext_resource type="Script" path="res://run/item_data.gd" id="2_item"]
+[ext_resource type="Resource" path="res://run/items/air_fins.tres" id="i0"]
+[ext_resource type="Resource" path="res://run/items/brass_knuckles.tres" id="i1"]
+[ext_resource type="Resource" path="res://run/items/extra_life.tres" id="i2"]
+[ext_resource type="Resource" path="res://run/items/extra_slot.tres" id="i3"]
+[ext_resource type="Resource" path="res://run/items/feather_pack.tres" id="i4"]
+[ext_resource type="Resource" path="res://run/items/first_aid.tres" id="i5"]
+[ext_resource type="Resource" path="res://run/items/grip_sneakers.tres" id="i6"]
+[ext_resource type="Resource" path="res://run/items/haymaker_wraps.tres" id="i7"]
+[ext_resource type="Resource" path="res://run/items/jet_booster.tres" id="i8"]
+[ext_resource type="Resource" path="res://run/items/lead_boots.tres" id="i9"]
+[ext_resource type="Resource" path="res://run/items/med_kit.tres" id="i10"]
+[ext_resource type="Resource" path="res://run/items/riot_padding.tres" id="i11"]
+[ext_resource type="Resource" path="res://run/items/spring_soles.tres" id="i12"]
+
+[resource]
+script = ExtResource("1_pool")
+items = Array[ExtResource("2_item")]([ExtResource("i0"), ExtResource("i1"), ExtResource("i2"), ExtResource("i3"), ExtResource("i4"), ExtResource("i5"), ExtResource("i6"), ExtResource("i7"), ExtResource("i8"), ExtResource("i9"), ExtResource("i10"), ExtResource("i11"), ExtResource("i12")])

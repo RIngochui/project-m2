@@ -114,15 +114,15 @@ items, the boss, die or win, run again. (The loop is in `docs/DESIGN.md`,
 "Runs".)
 
 - [x] **Decide:** the run loop (arena grid with right/top branches and backtracking, side barriers that KO in hitstun, difficulty by waves cleared, 4 item slots, 3 stocks with % carried, boss framework)
-- [ ] Run state: seed, grid position, visited and cleared arenas, waves cleared, stocks, carried %, items and slots (serializable)
+- [x] Run state: seed, grid position, visited and cleared arenas, waves cleared, stocks, carried %, items and slots (serializable)
 - [ ] Side barriers: solid to normal movement, KO for a fighter in hitstun or tumble; exits open when the arena is cleared
 - [ ] Arena layouts and sets: data-built arenas (floor, gaps, platforms, traps, spawns); 3+ layouts in 2+ sets
 - [ ] Arena grid: seeded layout per cell, right/top exits after a clear, backtracking (re-entry spawns a new wave set)
 - [ ] Wave director: seeded wave sets (2–3 waves) scaled by total waves cleared
 - [ ] Stocks: 3 per run, respawn on KO, run over at 0
-- [ ] Item framework: items as data that modify the fighter for the run
-- [ ] Items: healing, floatier, heavier, faster, stronger hits, extra jump, extra stock, extra slot, and more
-- [ ] Item slots: 4, extra slot item adds one, replace when full
+- [x] Item framework: items as data that modify the fighter for the run
+- [x] Items: healing, floatier, heavier, faster, stronger hits, extra jump, extra stock, extra slot, and more (13 in `run/items/`)
+- [x] Item slots: 4, extra slot item adds one, replace when full
 - [ ] Reward screen: pick 1 of 3 after each cleared wave set (seeded offers; choose a slot to replace when full)
 - [ ] Run flow: start, arena → reward → exits → next arena, death → run summary → new run
 - [ ] HUD: %, stocks, waves cleared, items held, a small grid map

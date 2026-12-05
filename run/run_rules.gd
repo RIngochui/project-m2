@@ -1,0 +1,41 @@
+class_name RunRules
+extends Resource
+## Tuning for a run: stocks, item slots, when the boss opens, and how wave
+## sets grow with the number of waves cleared. One file: run/run_rules.tres.
+
+@export_group("Run")
+## Stocks at the start of a run.
+@export var start_stocks := 3
+## Item slots at the start of a run.
+@export var start_slots := 4
+## Items offered after each cleared wave set (pick one).
+@export var offer_count := 3
+## Wave sets to clear before the boss arena opens (the next exit leads there).
+@export var boss_after_sets := 10
+
+@export_group("Waves")
+## Waves per wave set, before and after `late_from_waves` waves cleared.
+@export var waves_early := 2
+@export var waves_late := 3
+@export var late_from_waves := 8
+## Enemy budget of a wave with nothing cleared, and how much it grows per
+## wave cleared. Each WaveEntry costs some of it (a grunt 1, an elite 3).
+@export var budget_base := 2.0
+@export var budget_per_wave := 0.2
+## The last wave of a set gets this much extra budget.
+@export var last_wave_bonus := 1.0
+## Never more enemies than this in one wave (the attack director still lets
+## only a few attack at once).
+@export var max_wave_size := 5
+## What waves are made of.
+@export var spawn_table: Array[WaveEntry] = []
+
+@export_group("Enemy difficulty")
+## Added to each enemy's aggression per wave cleared (capped at 1).
+@export var aggression_per_wave := 0.015
+## Reaction frames taken off per this many waves cleared.
+@export var waves_per_reaction_frame := 3
+## Reaction time never goes below this, frames.
+@export var reaction_min := 8
+## Added to DI and tech chances per wave cleared (capped at 1).
+@export var defence_per_wave := 0.012

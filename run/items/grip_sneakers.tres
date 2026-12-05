@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://run/item_data.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+id = &"grip_sneakers"
+display_name = "Grip Sneakers"
+description = "Run and dash 12% faster."
+weight = 1.0
+max_stacks = 3
+heal = 0.0
+extra_stocks = 0
+stat_mult = {&"run_max": 1.12, &"dash_initial": 1.1, &"walk_max": 1.1}
+stat_add = {}

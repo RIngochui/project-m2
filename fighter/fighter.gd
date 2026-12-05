@@ -568,9 +568,10 @@ func mark_hit(id: int, group: int) -> void:
 ## Damage multiplier of the current move: smash charge (1 uncharged, up to
 ## CombatRules.smash_charge_mult at full charge). CombatWorld scales hits by it.
 func damage_scale() -> float:
+	var item := stats.damage_dealt_mult if stats != null else 1.0
 	if current_move == null or current_move.charge_frame <= 0:
-		return 1.0
-	return 1.0 + (rules.smash_charge_mult - 1.0) * float(_charge) / rules.smash_charge_frames
+		return item
+	return item * (1.0 + (rules.smash_charge_mult - 1.0) * float(_charge) / rules.smash_charge_frames)
 
 
 ## Frames the current smash has charged (for the debug overlay).

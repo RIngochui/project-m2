@@ -187,6 +187,13 @@ extends Resource
 ## percent. 0 = never by speed alone. Invented.
 @export var wall_splat_ko_speed := 0.0
 
+@export_group("Run modifiers (items)")
+## Multiplies the damage this fighter's hits and throws deal. 1 = normal; run
+## items raise it (run/items/). Applied after smash charge.
+@export var damage_dealt_mult := 1.0
+## Multiplies the knockback this fighter's hits and throws deal. 1 = normal.
+@export var knockback_dealt_mult := 1.0
+
 @export_group("Tech and getups")
 ## Stick x past this when a tech lands = tech roll that way; also picks a getup roll.
 @export var tech_roll_stick := 0.5

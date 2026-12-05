@@ -285,18 +285,19 @@ func _apply_throw(thrower: Fighter, victim: Fighter) -> void:
 	if h == null:
 		victim.release_from_grab(thrower.facing * victim.stats.grab_release_speed)
 		return
-	var p := floorf(victim.percent) + h.damage
-	victim.percent = minf(victim.percent + h.damage, rules.max_percent)
-	var kb := Knockback.knockback(rules, p, h.damage, rules.throw_weight, h.knockback_growth, h.base_knockback,
-			h.fixed_knockback)
+	var dmg := h.damage * thrower.stats.damage_dealt_mult
+	var p := floorf(victim.percent) + dmg
+	victim.percent = minf(victim.percent + dmg, rules.max_percent)
+	var kb := Knockback.knockback(rules, p, dmg, rules.throw_weight, h.knockback_growth, h.base_knockback,
+			h.fixed_knockback) * thrower.stats.knockback_dealt_mult
 	var angle := Knockback.launch_angle(rules, h.angle, kb, true)
 	victim.last_hit = {
 		"tick": tick, "attacker": thrower.fighter_id, "move": m.id, "move_frame": thrower.state_frame,
-		"priority": 0, "group": 0, "damage": h.damage, "shielded": false, "hitlag": 0,
+		"priority": 0, "group": 0, "damage": dmg, "shielded": false, "hitlag": 0,
 		"kb": kb, "hitstun": Knockback.hitstun(rules, kb), "angle": angle,
 		"launch_angle": Knockback.world_angle(angle, thrower.facing), "di": 0.0, "combo": true,
 	}
-	victim.take_hit(kb, angle, thrower.facing, 0, h.damage)
+	victim.take_hit(kb, angle, thrower.facing, 0, dmg)
 	if kb >= rules.body_hit_min_kb:
 		victim.start_body_launch(thrower.fighter_id)
 	victim.hits_taken += 1
@@ -399,7 +400,7 @@ func _apply(attacker: Fighter, target: Fighter, h: HitboxData, move_id: StringNa
 		var p := floorf(target.percent) + dmg
 		target.percent = minf(target.percent + dmg, rules.max_percent)
 		var kb := Knockback.knockback(rules, p, dmg, target.stats.weight,
-				h.knockback_growth, h.base_knockback, h.fixed_knockback)
+				h.knockback_growth, h.base_knockback, h.fixed_knockback) * attacker.stats.knockback_dealt_mult
 		var angle := Knockback.launch_angle(rules, h.angle, kb, target.is_grounded())
 		rec.kb = kb
 		rec.hitstun = Knockback.hitstun(rules, kb)

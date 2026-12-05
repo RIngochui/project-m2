@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://run/item_data.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+id = &"extra_life"
+display_name = "Spare Battery"
+description = "+1 stock."
+weight = 0.35
+max_stacks = 2
+heal = 0.0
+extra_stocks = 1
+stat_mult = {}
+stat_add = {}

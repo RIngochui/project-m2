@@ -78,17 +78,18 @@ Planned folders as phases start: `run/` and `ui/` (Phase 4), `story/` (later).
 
 ## Current phase
 
-**Phase 3: crowds and first art** (code done, crowd playtest passed; art is
-scripted blockouts waiting on polish). Built: AI enemies (`enemies/`: EnemyInput, archetypes, attack
-tokens), 3 grunt types and the riot-shield elite, body hits, wall splats,
-kill volumes, traps (`traps/`: fence, fan, compactor, grab-again finisher),
-juice (shake, KO flash, hit sparks, frame-counted slow motion on wave clear),
-FightCamera with per-room camera bounds that define the blast lines, and the
-Blender pipeline (`FighterVisual`, `FighterAnimMap`, `tools/blender/`).
-Starter models by script (`tools/blender/make_jax.py`, `make_enforcers.py`)
-with every action blocked out by `pose_jax.py`; the player plays `jax.glb`,
-enemies `grunt.glb` / `elite.glb` (`EnemyArchetype.model_scene`). Left: playtest
-the art, hand polish.
+**Phase 4: runs** (in progress; loop in `docs/DESIGN.md`, "Runs"). Built so
+far (`run/`): `RunState` (seed, grid cell, visited/cleared cells, waves
+cleared, stocks, carried %, items in slots; JSON round trip), `RunRules`
+(`run/run_rules.tres`), `WavePlan` (seeded wave sets scaled by total waves
+cleared via `WaveEntry` costs and min_waves), items as data (`ItemData`,
+`ItemPool`, 13 items in `run/items/`, 4 slots, replace when full), and
+`FighterStats.damage_dealt_mult` / `knockback_dealt_mult`.
+Phase 3 (crowds and first art) is done, blockout art accepted: AI enemies
+(`enemies/`: EnemyArchetype, EnemyInput, AttackDirector tokens), grunts and
+the riot-shield elite, body hits, wall splats, kill volumes, traps
+(`traps/`), juice, FightCamera, and the Blender pipeline (`FighterVisual`,
+`tools/blender/`; player `jax.glb`, enemies `grunt.glb` / `elite.glb`).
 Phase 2 (combat) is done and playtested. Phase 1 (movement) is done: ground and air movement,
 wavedash, platforms, ledges, Melee shield, spot dodge, rolls, out-of-shield
 options, tap jump, input recorder. Moveset and combat rules are decided (see

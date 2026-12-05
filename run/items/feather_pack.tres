@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://run/item_data.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+id = &"feather_pack"
+display_name = "Feather Pack"
+description = "Floatier: fall slower, drift longer."
+weight = 1.0
+max_stacks = 3
+heal = 0.0
+extra_stocks = 0
+stat_mult = {&"gravity": 0.85, &"max_fall": 0.88}
+stat_add = {}
