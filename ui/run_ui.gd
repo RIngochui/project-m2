@@ -11,6 +11,14 @@ extends CanvasLayer
 
 ## Frames a menu ignores input after opening, so a held attack doesn't pick.
 const MENU_GRACE := 20
+## Menu stick: push past this to move one card...
+const STICK_PRESS := 0.7
+## ...and come back under this before the next move (no wobble repeats).
+const STICK_RELEASE := 0.3
+## Held past STICK_PRESS: first repeat after this many frames, then every
+## STICK_REPEAT_EVERY frames.
+const STICK_REPEAT_DELAY := 24
+const STICK_REPEAT_EVERY := 9
 
 @export var room_path: NodePath = ^".."
 
@@ -42,10 +50,9 @@ func _ready() -> void:
 ## Shared menu input for the screens: -1 / +1 for left / right, &"ok",
 ## &"back", or a digit 1-9 as an int >= 10 (10 + n). 0 = nothing.
 static func menu_input() -> Variant:
-	if Input.is_action_just_pressed(&"move_left") or Input.is_action_just_pressed(&"ui_left"):
-		return -1
-	if Input.is_action_just_pressed(&"move_right") or Input.is_action_just_pressed(&"ui_right"):
-		return 1
+	var step := _stick_step()
+	if step != 0:
+		return step
 	if Input.is_action_just_pressed(&"attack") or Input.is_action_just_pressed(&"ui_accept"):
 		return &"ok"
 	if Input.is_action_just_pressed(&"special") or Input.is_action_just_pressed(&"ui_cancel"):
@@ -60,6 +67,32 @@ static func menu_input() -> Variant:
 
 
 static var _digit_held := {}
+## Direction the stick is latched in (0 = released) and frames held there.
+static var _stick_dir := 0
+static var _stick_held := 0
+
+
+## Left/right from the stick or keys, with a firm press threshold, a release
+## threshold (hysteresis) and hold-to-repeat. Keys read as full presses.
+static func _stick_step() -> int:
+	var x := Input.get_axis(&"move_left", &"move_right")
+	var ui := Input.get_axis(&"ui_left", &"ui_right")
+	if absf(ui) > absf(x):
+		x = ui
+	if _stick_dir != 0:
+		if x * _stick_dir < STICK_RELEASE:
+			_stick_dir = 0  # released (or reversed): the next push moves again
+		else:
+			_stick_held += 1
+			var past := _stick_held - STICK_REPEAT_DELAY
+			if past >= 0 and past % STICK_REPEAT_EVERY == 0:
+				return _stick_dir
+			return 0
+	if absf(x) >= STICK_PRESS:
+		_stick_dir = 1 if x > 0.0 else -1
+		_stick_held = 0
+		return _stick_dir
+	return 0
 
 
 ## A panel style used by the screens.
