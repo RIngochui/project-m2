@@ -166,7 +166,9 @@ func _case_facing_mirrors() -> void:
 	var left := visual.scale.x
 	fighter.facing = 1
 	visual.update_pose()
-	_check("Facing mirrors the model", right == 1.0 and left == -1.0 and visual.scale.x == 1.0,
+	var s := fighter.body_scale()  # the model is also scaled by body_scale
+	_check("Facing mirrors the model", is_equal_approx(right, s) and is_equal_approx(left, -s)
+			and is_equal_approx(visual.scale.x, s),
 		"right=%s left=%s back=%s" % [right, left, visual.scale.x])
 
 
@@ -278,9 +280,11 @@ func _case_travel_tilt() -> void:
 	_check("Before travel_start the model is upright", is_zero_approx(before), "rot=%.3f" % before)
 	_check("Aiming straight up tilts the dash pose up (90 - pose angle)", is_equal_approx(up, PI / 2.0 - base),
 		"rot=%.3f want %.3f" % [up, PI / 2.0 - base])
-	var pivot := Vector3(0.0, visual.travel_pivot_height, 0.0)
-	_check("Tilt turns around the pivot (hips), not the feet", visual.transform * pivot == pivot or
-		(visual.transform * pivot).is_equal_approx(pivot), "pivot -> %s" % (visual.transform * pivot))
+	# The model's hips (model space) stay where they'd be untilted (scaled by body_scale).
+	var hips := Vector3(0.0, visual.travel_pivot_height, 0.0)
+	var hips_want := hips * fighter.body_scale()
+	_check("Tilt turns around the pivot (hips), not the feet", (visual.transform * hips).is_equal_approx(hips_want),
+		"pivot -> %s, want %s" % [visual.transform * hips, hips_want])
 	fighter.set(&"_travel_dir", Vector2(1.0, 0.0))
 	_set_state(&"air_attack", 60)
 	var fwd := visual.rotation.z

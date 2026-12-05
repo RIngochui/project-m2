@@ -126,6 +126,7 @@ func start_run(seed: int, who: StringName = &"jax") -> void:
 	world.set_physics_process(true)
 	_apply_character(find_character(who))
 	fighter.stats = base_stats
+	fighter.set_body_size(character.height, EnemyLook.radius_for(character.height))
 	fighter.kos = 0
 	_enter(Vector2i.ZERO, &"left", true)
 
@@ -168,13 +169,6 @@ func _apply_character(c: CharacterData) -> void:
 	base_stats = c.stats
 	fighter.moveset = c.moveset
 	fighter.body_color = c.body_color
-	var col := fighter.get_node_or_null(^"Collision") as CollisionShape3D
-	if col != null:
-		var shape := CapsuleShape3D.new()
-		shape.radius = EnemyLook.radius_for(c.height)
-		shape.height = c.height
-		col.shape = shape
-		col.position = Vector3(0.0, c.height * 0.5, 0.0)
 	var old := fighter.get_node_or_null(^"ModelVisual")
 	if old != null:
 		fighter.remove_child(old)

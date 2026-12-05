@@ -119,8 +119,10 @@ func _move(damage: float, angle: int, bkb: float, kbg: float) -> MoveData:
 	var h := HitboxData.new()
 	h.start = 3
 	h.end = 5
-	h.offset = Vector2(8.0, 8.0)
-	h.radius = 5.0
+	# Authored for a scale-1 body: divide out the player's body_scale so the
+	# test hitbox keeps the same reach in the world (hitboxes scale with it).
+	h.offset = Vector2(8.0, 8.0) / fighter.body_scale()
+	h.radius = 5.0 / fighter.body_scale()
 	h.damage = damage
 	h.angle = angle
 	h.base_knockback = bkb

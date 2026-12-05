@@ -187,6 +187,13 @@ extends Resource
 ## percent. 0 = never by speed alone. Invented.
 @export var wall_splat_ko_speed := 0.0
 
+@export_group("Body size")
+## Scales the whole body: hurtboxes, this fighter's own attack hitboxes, the
+## shield and riot guard, grab hold distance, ledge grab reach and hang
+## position, the collision capsule and the model. Speeds, jump heights and
+## move travel distances are not scaled. 1 = the size the data is authored at.
+@export var body_scale := 1.0
+
 @export_group("Run modifiers (items)")
 ## Multiplies the damage this fighter's hits and throws deal. 1 = normal; run
 ## items raise it (run/items/). Applied after smash charge.

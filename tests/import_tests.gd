@@ -103,7 +103,7 @@ func _hand() -> Vector3:
 
 func _want(action: String, frame: int) -> Vector3:
 	var p: Array = expected[action]["hand_R"][str(frame)]
-	return Vector3(p[0], p[1], p[2])
+	return Vector3(p[0], p[1], p[2]) * fighter.body_scale()  # the model is drawn at body_scale
 
 
 ## Worst distance between the shown hand and Blender's, over `frames`.
@@ -161,7 +161,7 @@ func _case_jab_every_frame() -> void:
 		"worst %.4f m on frame %d" % [r[0], r[1]])
 	_pose(&"attack", 3, &"jab_1")
 	var h := _hand()
-	_check("jab_1 frame 3 (first hit frame): fist forward along +X", h.x > 0.35 and absf(h.y - 1.35) < 0.02,
+	_check("jab_1 frame 3 (first hit frame): fist forward along +X", h.x > 0.35 * fighter.body_scale() and absf(h.y - 1.35 * fighter.body_scale()) < 0.02,
 		"hand %s" % h)
 	_pose(&"attack", 40, &"jab_1")
 	var held := _hand().distance_to(_want("jab_1", 21))

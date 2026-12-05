@@ -87,14 +87,18 @@ starts `scenes/run.tscn` (`RunRoom`). Built (`run/`, `ui/`): `RunState`
 (serializable), `RunRules` (`run/run_rules.tres`), `RunMap` (grid: set per
 row, seeded layout per cell, right/top exits, backtracking), `Arena` built
 from `ArenaLayout` data (`run/arenas/`, written by `tools/make_arenas.py`),
-`SideBarrier` (`stage/`: solid, KOs in hitstun/tumble, opens as an exit),
+`SideBarrier` (`stage/`: solid, zaps and bounces launched fighters, KOs only
+strong launches or high %, opens as an exit),
 floor hatch for the way down, `WavePlan` (scaled by total waves cleared),
 items as data (`ItemData`/`ItemPool`, 13 in `run/items/`, 4 slots),
 `FighterStats.damage_dealt_mult` / `knockback_dealt_mult`, 3 stocks with %
 carried, `BossData` with a placeholder boss (Sparring Bot), `Unlocks`
 (`user://save.json`), `CharacterData`, and the UI (`RunHud`, `RewardScreen`,
 `RunSummary`, `CharacterSelect`). Tests: `tests/run_tests.gd`,
-`tests/run_flow_tests.gd`.
+`tests/run_flow_tests.gd`. `FighterStats.body_scale` (1.25 for Jax and all
+enemies) scales the whole body (hurtboxes, own hitboxes, shield, guard, grab
+hold, ledge reach/hang, capsule, model) but not speeds or move travel; data
+files stay authored at scale 1.
 Phase 3 (crowds and first art) is done, blockout art accepted: AI enemies
 (`enemies/`: EnemyArchetype, EnemyInput, AttackDirector tokens), grunts and
 the riot-shield elite, body hits, wall splats, kill volumes, traps

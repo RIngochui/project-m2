@@ -307,9 +307,10 @@ func _case_shield_hold_and_release() -> void:
 	_check("Release shield: lag, then health regenerates",
 		lag == st.shield_release_frames and absf(regen - st.shield_regen) < 0.0001,
 		"release lag %d (want %d), regen %.3f/frame" % [lag, st.shield_release_frames, regen])
-	var want_scale := maxf(st.shield_min_scale, held.health / st.shield_max)
+	# The bubble is also drawn at body_scale.
+	var want_scale := maxf(st.shield_min_scale, held.health / st.shield_max) * st.body_scale
 	_check("Shield bubble shows while held and shrinks with health",
-		absf(held.bubble - want_scale) < 0.001 and held.bubble < 1.0 and samples[-1].bubble == 0.0,
+		absf(held.bubble - want_scale) < 0.001 and held.bubble < st.body_scale and samples[-1].bubble == 0.0,
 		"held scale %.3f (want %.3f), after release %.3f" % [held.bubble, want_scale, samples[-1].bubble])
 
 

@@ -236,6 +236,7 @@ func _ready() -> void:
 	if rules == null:
 		rules = CombatRules.new()
 	add_to_group(&"fighters")
+	apply_body_scale()
 	spawn_point = global_position
 	jumps_left = stats.air_jumps
 	shield_health = stats.shield_max
@@ -426,7 +427,7 @@ func blocks(shape: CombatShape, from_x: float) -> bool:
 		return true
 	var me := _units_pos()
 	var center := (shape.a + shape.b) * 0.5
-	return (from_x - me.x) * facing > 0.0 and center.y - me.y <= stats.guard_top
+	return (from_x - me.x) * facing > 0.0 and center.y - me.y <= stats.guard_top * body_scale()
 
 
 ## Hook for combat: lowers shield health. At 0 the shield breaks: right away
@@ -446,11 +447,13 @@ func shield_shape() -> CombatShape:
 	if stats.front_guard:
 		# The riot shield: an upright slab in front, full size at any health.
 		var p := _units_pos()
-		var x := stats.guard_x * facing
-		return CombatShape.capsule(p + Vector2(x, stats.guard_bottom), p + Vector2(x, stats.guard_top),
-				stats.guard_radius)
-	var c := stats.shield_center
-	return CombatShape.circle(_units_pos() + Vector2(c.x * facing, c.y), stats.shield_radius * shield_scale())
+		var s := body_scale()
+		var x := stats.guard_x * facing * s
+		return CombatShape.capsule(p + Vector2(x, stats.guard_bottom * s), p + Vector2(x, stats.guard_top * s),
+				stats.guard_radius * s)
+	var c := stats.shield_center * body_scale()
+	return CombatShape.circle(_units_pos() + Vector2(c.x * facing, c.y),
+			stats.shield_radius * body_scale() * shield_scale())
 
 
 ## Hook for combat: a hit landed on the shield (damage already taken off).
@@ -539,19 +542,53 @@ func active_hitboxes() -> Array[HitboxData]:
 	return out
 
 
-## A hitbox placed in the world: units, x mirrored by facing.
+## stats.body_scale (1 without stats).
+func body_scale() -> float:
+	return stats.body_scale if stats != null else 1.0
+
+
+## A hitbox placed in the world: units, x mirrored by facing, scaled with the body.
 func hitbox_shape(h: HitboxData) -> CombatShape:
-	return CombatShape.circle(_units_pos() + Vector2(h.offset.x * facing, h.offset.y), h.radius)
+	var s := body_scale()
+	return CombatShape.circle(_units_pos() + Vector2(h.offset.x * facing, h.offset.y) * s, h.radius * s)
 
 
-## Hurtboxes placed in the world (units), from stats.hurtboxes.
+## Hurtboxes placed in the world (units), from stats.hurtboxes, scaled with the body.
 func hurtbox_shapes() -> Array[CombatShape]:
 	var out: Array[CombatShape] = []
 	var p := _units_pos()
+	var s := body_scale()
 	for hb in stats.hurtboxes:
-		out.append(CombatShape.capsule(p + Vector2(hb.start.x * facing, hb.start.y),
-				p + Vector2(hb.end.x * facing, hb.end.y), hb.radius))
+		out.append(CombatShape.capsule(p + Vector2(hb.start.x * facing, hb.start.y) * s,
+				p + Vector2(hb.end.x * facing, hb.end.y) * s, hb.radius * s))
 	return out
+
+
+## Collision capsule size before body_scale (meters). Read from the scene's
+## capsule on ready unless set_body_size was called first.
+var _base_capsule := Vector2(-1.0, -1.0)
+
+
+## Sets the unscaled capsule size (height, radius in meters) and applies body_scale.
+func set_body_size(height: float, radius: float) -> void:
+	_base_capsule = Vector2(height, radius)
+	apply_body_scale()
+
+
+## Resizes the collision capsule and the visuals for stats.body_scale. Call
+## after swapping `stats` for one with a different scale.
+func apply_body_scale() -> void:
+	var col := get_node_or_null(^"Collision") as CollisionShape3D
+	if col != null and col.shape is CapsuleShape3D:
+		var cap := col.shape as CapsuleShape3D
+		if _base_capsule.x < 0.0:
+			_base_capsule = Vector2(cap.height, cap.radius)
+		var s := body_scale()
+		var shape := CapsuleShape3D.new()  # new shape: the scene's is shared
+		shape.height = _base_capsule.x * s
+		shape.radius = _base_capsule.y * s
+		col.shape = shape
+		col.position = Vector3(0.0, shape.height * 0.5, 0.0)
 
 
 ## True if the current move already hit target `id` with hit group `group`.
@@ -2162,8 +2199,9 @@ func _try_ledge_grab(rising := false) -> bool:
 		if l.occupied_by != null and l.occupied_by != self:
 			continue
 		var lp := l.global_position
-		var outward := (pos.x - lp.x) * l.facing_out
-		var dy := lp.y - pos.y
+		var s := body_scale()
+		var outward := (pos.x - lp.x) * l.facing_out / s
+		var dy := (lp.y - pos.y) / s
 		# Facing the stage, or already out recovering. Running off forward
 		# doesn't snap to the ledge, so you can still drop past it.
 		var facing_ok := facing == -l.facing_out or outward >= 0.3
@@ -2189,7 +2227,7 @@ func _grab_ledge(l: Ledge) -> void:
 
 
 func _hang_position(l: Ledge) -> Vector3:
-	return l.global_position + Vector3(l.facing_out * 0.4, -1.4, 0.0)
+	return l.global_position + Vector3(l.facing_out * 0.4, -1.4, 0.0) * body_scale()
 
 
 func _release_ledge(cooldown := true) -> void:
@@ -2342,12 +2380,15 @@ func _find_shield_material() -> StandardMaterial3D:
 
 func _update_visual() -> void:
 	if _visual:
-		_visual.scale.x = facing
+		var vs := body_scale()
+		_visual.scale = Vector3(facing * vs, vs, vs)
 		_visual.visible = state != &"ko"
 	if _shield_bubble:
 		_shield_bubble.visible = is_shielding() and not stats.front_guard
 		var health := shield_health / stats.shield_max
-		_shield_bubble.scale = Vector3.ONE * shield_scale()
+		var bs := body_scale()
+		_shield_bubble.scale = Vector3.ONE * shield_scale() * bs
+		_shield_bubble.position = Vector3(stats.shield_center.x * facing, stats.shield_center.y, 0.0) * bs * UNIT
 		if _shield_mat:
 			_shield_mat.albedo_color = SHIELD_LOW_COLOR.lerp(SHIELD_FULL_COLOR, health)
 	if _body_mat:

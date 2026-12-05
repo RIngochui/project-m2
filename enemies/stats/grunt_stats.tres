@@ -19,6 +19,7 @@ radius = 2.625
 
 [resource]
 script = ExtResource("1_stats")
+body_scale = 1.25
 shield_radius = 8.312
 shield_center = Vector2(0.0, 7.0)
 grab_hold_offset = 7.0

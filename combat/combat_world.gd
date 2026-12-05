@@ -267,7 +267,7 @@ func _place_held(fighters: Array[Fighter]) -> void:
 		var v := f.grabbed_target
 		if v == null or v.grabbed_by != f:
 			continue
-		v.global_position = f.global_position + Vector3(f.facing * f.stats.grab_hold_offset * Fighter.UNIT, 0.0, 0.0)
+		v.global_position = f.global_position + Vector3(f.facing * f.stats.grab_hold_offset * f.body_scale() * Fighter.UNIT, 0.0, 0.0)
 		v.facing = -f.facing
 
 

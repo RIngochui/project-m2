@@ -1344,14 +1344,15 @@ func _case_shield_poke() -> void:
 
 func _case_grab_range() -> void:
 	var st := fighter.stats
-	await _setup(0, 1.2)
+	var s := st.body_scale  # grab reach and hold distance grow with the body
+	await _setup(0, 1.2 * s)
 	await _play([[1, {"grab": true}], [20, {}]], 21)
 	var caught := dummy.state == &"grabbed" and fighter.state == &"grab_hold" and fighter.grabbed_target == dummy
-	var held_x := absf(dummy.global_position.x - (fighter.global_position.x + fighter.facing * st.grab_hold_offset * Fighter.UNIT)) < 0.001
+	var held_x := absf(dummy.global_position.x - (fighter.global_position.x + fighter.facing * st.grab_hold_offset * s * Fighter.UNIT)) < 0.001
 	var g := base_moveset.get_move(&"grab")
 	var gi := _first_dummy([&"grabbed"])
 	var catch_frame: int = samples[gi - 1].frame + 1 if gi > 0 else -1
-	await _setup(0, 1.7)
+	await _setup(0, 1.7 * s)
 	await _play([[1, {"grab": true}], [40, {}]], 41)
 	var missed := _first_dummy([&"grabbed"]) == -1 and _count_move(&"grab") == g.total_frames
 	_check("Standing grab: catches a dummy in range on its grab frame, holds it in front; misses out of range",

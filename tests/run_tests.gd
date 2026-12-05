@@ -53,6 +53,7 @@ func _run_all() -> void:
 	_case_arena_data()
 	_case_arena_build()
 	_case_unlocks_file()
+	await _case_body_scale()
 	await _case_barrier_blocks_movement()
 	await _case_barrier_kos_in_hitstun()
 	await _case_barrier_kos_player_too()
@@ -397,6 +398,50 @@ func _case_unlocks_file() -> void:
 	f.close()
 	_check("unlocks: a broken file reads as empty", Unlocks.unlocked(path).is_empty(), "")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+# --- Body scale -----------------------------------------------------------------
+
+## FighterStats.body_scale grows the whole body together (hurtboxes, own
+## hitboxes, shield, capsule, model) and leaves speeds alone.
+func _case_body_scale() -> void:
+	await _place(0.0, 4.0)
+	var big: FighterStats = fighter.stats
+	var small: FighterStats = big.duplicate()
+	small.body_scale = 1.0
+	var s := big.body_scale
+	_check("body scale: Jax and enemies are 1.25x", is_equal_approx(s, 1.25), "%.2f" % s)
+	var hb_big := fighter.hurtbox_shapes()
+	var cap_big := ((fighter.get_node("Collision") as CollisionShape3D).shape as CapsuleShape3D).height
+	var jab: HitboxData = fighter.moveset.get_move(&"jab_1").hitboxes[0]
+	var hit_big := fighter.hitbox_shape(jab)
+	var shield_big := fighter.shield_shape().radius
+	fighter.stats = small
+	fighter.apply_body_scale()
+	var hb_small := fighter.hurtbox_shapes()
+	var cap_small := ((fighter.get_node("Collision") as CollisionShape3D).shape as CapsuleShape3D).height
+	var hit_small := fighter.hitbox_shape(jab)
+	var shield_small := fighter.shield_shape().radius
+	var p := Vector2(fighter.global_position.x, fighter.global_position.y) / Fighter.UNIT
+	_check("body scale: hurtboxes scale about the feet", is_equal_approx(hb_big[0].radius, hb_small[0].radius * s)
+			and (hb_big[0].b - p).is_equal_approx((hb_small[0].b - p) * s), "")
+	_check("body scale: own hitboxes reach further", is_equal_approx(hit_big.radius, hit_small.radius * s)
+			and (hit_big.a - p).is_equal_approx((hit_small.a - p) * s), "")
+	_check("body scale: shield and capsule scale", is_equal_approx(shield_big, shield_small * s)
+			and is_equal_approx(cap_big, cap_small * s), "capsule %.2f vs %.2f" % [cap_big, cap_small])
+	# Same walk speed at either size.
+	input.load_steps([[40, {"x": 1.0}]])
+	await _frames(40)
+	var run_small := fighter.vel.x
+	fighter.stats = big
+	fighter.apply_body_scale()
+	await _place(0.0, 4.0)
+	input.load_steps([[40, {"x": 1.0}]])
+	await _frames(40)
+	_check("body scale: movement speed unchanged", is_equal_approx(fighter.vel.x, run_small), "%.3f vs %.3f"
+			% [fighter.vel.x, run_small])
+	input.load_steps([])
+	await _frames(30)
 
 
 # --- Side barriers --------------------------------------------------------------

@@ -94,8 +94,8 @@ func _physics_process(_delta: float) -> void:
 func update_pose() -> void:
 	if fighter == null or player == null:
 		return
-	if mirror_by_facing:
-		scale.x = float(fighter.facing)
+	var s := fighter.body_scale()
+	scale = Vector3(float(fighter.facing) * s if mirror_by_facing else s, s, s)
 	_apply_travel_tilt()
 	visible = fighter.state != &"ko"
 	if fighter.hitlag_frames > 0:
@@ -126,7 +126,7 @@ func _apply_travel_tilt() -> void:
 		var aim := atan2(dir.y, absf(dir.x))
 		angle = (aim - deg_to_rad(travel_pose_angle)) * float(fighter.facing)
 	rotation.z = angle
-	var pivot := Vector3(0.0, travel_pivot_height, 0.0)
+	var pivot := Vector3(0.0, travel_pivot_height * fighter.body_scale(), 0.0)
 	position = pivot - Basis(Vector3.BACK, angle) * pivot
 
 
