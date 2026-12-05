@@ -51,6 +51,8 @@ signal wall_splatted(ko: bool)
 signal barrier_shocked(side: int, ko: bool)
 ## A double (air) jump started. For sound and effects only.
 signal air_jumped
+## Cancelled a meteor smash launch with a jump or up special (Melee).
+signal meteor_cancelled
 
 const UNIT := 0.1  # meters per Melee unit
 const GROUND_STICK := -1.0  # m/s pushed into the floor so the fighter notices walking off edges
@@ -174,6 +176,13 @@ var _zap_cooldown := 0
 ## none. CombatWorld only KOs at a barrier we were sent through, so being
 ## carried past it (held, thrown from a hold) never KOs on its own.
 var barrier_ko_side := 0
+## Hit in the air by a meteor-range hitbox (CombatRules.meteor_angle_*):
+## jump / up special can cancel the launch (see _track_meteor_press).
+var _meteor_hit := false
+var _mc_jump_lock := 0
+var _mc_special_lock := 0
+## Btn.JUMP or Btn.SPECIAL when a press this frame meteor cancels; 0 = none.
+var _mc_want := 0
 ## Grabbed out of the air (in hitstun) this airtime: no second air grab
 ## until we land (CombatRules.air_grab_in_hitstun).
 var _air_grabbed := false
@@ -268,6 +277,7 @@ func tick() -> void:
 	if hitlag_frames > 0:
 		_track_toggles(true)
 		_track_tech_press(true)
+		_track_meteor_press(true)
 		_tick_hitlag()
 		return
 	_since_hitlag += 1
@@ -276,6 +286,7 @@ func tick() -> void:
 	if _zap_cooldown > 0:
 		_zap_cooldown -= 1
 	_track_tech_press(false)
+	_track_meteor_press(false)
 	state_frame += 1
 	_update_continuation()
 	_track_toggles(false)
@@ -317,6 +328,61 @@ func _track_tech_press(frozen: bool) -> void:
 	else:
 		_tech_window_left = rules.tech_window if (not frozen or hitlag_frames == 1) else 1
 	_tech_lockout_left = rules.tech_lockout
+
+
+## Melee meteor cancel input: during a meteor launch (still stunned and moving
+## down), a jump or up special press from rules.meteor_cancel_delay frames
+## after hitlag, with no lockout running, cancels it. Every press starts that
+## button's rules.meteor_cancel_lockout, so pressing early fails.
+func _track_meteor_press(frozen: bool) -> void:
+	_mc_want = 0
+	if not frozen:
+		_mc_jump_lock = maxi(_mc_jump_lock - 1, 0)
+		_mc_special_lock = maxi(_mc_special_lock - 1, 0)
+	if not _meteor_hit:
+		return
+	if not in_damage_state():
+		_meteor_hit = false
+		return
+	var open := not frozen and _since_hitlag >= rules.meteor_cancel_delay and launch_vel.y < 0.0
+	if input.pressed(InputSource.Btn.SPECIAL) and _stick_is_up_special():
+		if open and _mc_special_lock == 0 and _move_for(&"special_up") != null:
+			_mc_want = InputSource.Btn.SPECIAL
+		_mc_special_lock = rules.meteor_cancel_lockout
+	elif input.pressed(InputSource.Btn.JUMP):
+		if open and _mc_jump_lock == 0 and jumps_left > 0:
+			_mc_want = InputSource.Btn.JUMP
+		_mc_jump_lock = rules.meteor_cancel_lockout
+
+
+func _stick_is_up_special() -> bool:
+	var s := _stick()
+	return s.length() >= stats.walk_threshold and s.y > 0.0 and absf(s.y) >= absf(s.x)
+
+
+## A meteor cancel press landed this frame: drop the launch and the stun and
+## double jump or up special out of it.
+func _try_meteor_cancel() -> bool:
+	if _mc_want == 0:
+		return false
+	var kind := _mc_want
+	_mc_want = 0
+	_meteor_hit = false
+	launch_vel = Vector2.ZERO
+	vel = Vector2.ZERO
+	hitstun_left = 0
+	_stunned = false
+	change_state(&"airborne")
+	meteor_cancelled.emit()
+	if kind == InputSource.Btn.SPECIAL:
+		_try_special()
+		return true
+	input.consume(InputSource.Btn.JUMP)
+	jumps_left -= 1
+	vel.y = stats.double_jump
+	vel.x = _stick().x * stats.double_jump_h
+	air_jumped.emit()
+	return true
 
 
 ## Frozen in hitlag: no state, move or timer advances and no movement. Input
@@ -713,6 +779,7 @@ func take_hit(kb: float, angle: float, dir_x: int, hitlag: int, damage := 0.0) -
 	facing = -dir_x  # face the attacker
 	hitstun_left = Knockback.hitstun(rules, kb)
 	_stunned = true
+	_meteor_hit = not grounded and angle >= rules.meteor_angle_min and angle <= rules.meteor_angle_max
 	var world := Knockback.world_angle(angle, dir_x)
 	var tumble := kb >= rules.tumble_threshold
 	var stay := grounded and not tumble and sin(deg_to_rad(world)) <= 0.000001
@@ -805,6 +872,7 @@ func change_state(s: StringName) -> void:
 func respawn(at: Vector3) -> void:
 	barrier_ko_side = 0
 	_air_grabbed = false
+	_meteor_hit = false
 	_release_ledge(false)
 	global_position = at
 	vel = Vector2.ZERO
@@ -874,7 +942,7 @@ func _move() -> void:
 		if n.x * vel.x < 0.0:
 			vel.x = 0.0
 		if n.x * launch_vel.x < 0.0:
-			if state == &"tumble" and absf(launch_vel.x) >= rules.wall_splat_min_speed:
+			if rules.wall_splats and state == &"tumble" and absf(launch_vel.x) >= rules.wall_splat_min_speed:
 				_wall_splat(int(signf(n.x)), absf(launch_vel.x))
 				return
 			if _can_bounce(absf(launch_vel.x)):
@@ -1819,6 +1887,8 @@ func _units_pos() -> Vector2:
 ## Non-tumble hitstun in the air: falls under gravity, no drift or actions
 ## (Melee), then free.
 func _tick_hitstun() -> void:
+	if _try_meteor_cancel():
+		return
 	if hitstun_left <= 0:
 		_stunned = false
 		change_state(&"airborne")
@@ -1842,6 +1912,8 @@ func _tick_hitstun_ground() -> void:
 ## fall, double jump, airdodge, attack or grab a ledge, but landing still means
 ## a knockdown unless it techs (shield in the tech window) or acted (Melee).
 func _tick_tumble() -> void:
+	if _try_meteor_cancel():
+		return
 	if hitstun_left > 0:
 		hitstun_left -= 1
 		_apply_gravity()

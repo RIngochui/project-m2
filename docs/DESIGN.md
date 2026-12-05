@@ -58,7 +58,9 @@ in the commit message.
   splats (30 frames stuck, bonus damage) instead of bouncing; KO if percent
   after the bonus reaches `FighterStats.wall_splat_ko_percent` (grunts 35,
   elite 110, brawler 150) or speed reaches `wall_splat_ko_speed`. Wall tech
-  still beats it. `KillVolume` nodes KO on entry (pits).
+  still beats it. `KillVolume` nodes KO on entry (pits). Training room only
+  (`CombatRules.wall_splats`): in runs every solid wall is a plain Melee wall
+  (bounce or wall tech, no stick, no bonus damage, no KO); playtest call.
 - **Traps (built):** holding an enemy in a trap's range, grab again plays a
   shared finisher throw into the trap: one-use KO at any percent. Armed traps
   also KO tumbling enemies that fly in. Traps kill enemies only.
@@ -135,6 +137,16 @@ Nintendo move or character. Frame data lives in move resources, not here.
   throws (weight 100 for throw knockback; down throw speed scales with the
   victim's weight). Hold time floor(76 + 1.6 * percent) minus 6 per mash.
   `hold_action` (grab pressed while holding) is the Phase 3 trap hook.
+- Regrab (playtest request): a fighter in hitstun or tumble can be grabbed
+  out of the air, once per airtime (`CombatRules.air_grab_in_hitstun`). A
+  normal jump still can't be grabbed.
+- Meteor cancel (Melee): hit in the air at 260-280 degrees, a jump (with a
+  double jump left) or up special from 8 frames after hitlag stops the
+  launch; every press locks that button's cancel for 40 frames. Diagonal
+  spikes (Jax's dair upper hitbox, 290) can't be cancelled. Enemy AI doesn't
+  meteor cancel yet. Jax's dair is Falcon's (16%, 270/290, BKB 40, KBG 100,
+  frames 16-20); on a grounded target with tumble knockback it bounces them
+  up (vertical x0.8) unless they tech.
 
 ### Training room (decided)
 
@@ -202,6 +214,9 @@ first "ten walled stages" version):
    launch bounces back into the arena (only a real impact zaps, at most once
    per barrier_rezap_frames, so nobody gets zap-locked against it). Only a strong launch (barrier_ko_speed)
    or a fighter at high damage (barrier_ko_percent) goes through and is KO'd.
+   Only that zap rule KOs: a fighter carried or held past the line isn't
+   KO'd, and a held fighter is kept inside (fixes the throw-from-behind
+   exploit).
    Same rule for the player and enemies. (Revised after the first playtest:
    the original instant KO on any crossing felt too harsh.) When the arena is
    cleared, its exits open so you can walk to the next arena; in the new

@@ -43,6 +43,7 @@ func _run_all() -> void:
 	await _case_splat_drop_knockdown()
 	await _case_splat_ko_grunt()
 	await _case_splat_ko_rule()
+	await _case_run_walls_are_plain()
 	await _case_tech_beats_splat()
 	await _case_kill_volume_ko()
 	# Milestone 3: trap framework
@@ -334,6 +335,24 @@ func _case_splat_ko_grunt() -> void:
 		seen.splats == [true] and at_wall and splat_frames >= world.rules.wall_splat_frames,
 		"splats %s, KO %s at %s side %s, stuck %d frames" % [seen.splats, not k.is_empty(),
 			k.get("point", Vector3.ZERO), k.get("side", &""), splat_frames])
+
+
+## Playtest: run walls are plain Melee walls (no splat, no stun, no KO).
+## run.tscn uses combat/run_combat_rules.tres with wall_splats off.
+func _case_run_walls_are_plain() -> void:
+	var run_rules: CombatRules = load("res://combat/run_combat_rules.tres")
+	var scene := (load("res://scenes/run.tscn") as PackedScene).instantiate()
+	var uses_it: bool = scene.get_node("CombatWorld").rules == run_rules
+	scene.free()
+	await _new_room()
+	world.rules.wall_splats = false
+	var hard := await _wall_launch(dummy, 160.0, 140)
+	world.rules.wall_splats = true
+	_check("Run walls: no splats (run_combat_rules.tres); a hard launch only bounces, no KO",
+		uses_it and not run_rules.wall_splats and hard.bounced.has(&"wall")
+			and not hard.states.has(&"wall_splat") and hard.splats.is_empty() and kos.is_empty(),
+		"run scene uses it %s, wall_splats %s, bounced %s, splat %s, KOs %s"
+			% [uses_it, run_rules.wall_splats, hard.bounced, hard.states.has(&"wall_splat"), kos])
 
 
 ## The rule: KO at stats.wall_splat_ko_percent (after the bonus) or

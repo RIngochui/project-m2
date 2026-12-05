@@ -132,6 +132,7 @@ func _run_all() -> void:
 	await _case_aerial_selection()
 	await _case_fair_sweetspot()
 	await _case_dair_spike()
+	await _case_meteor_cancel()
 	await _case_back_hits_send_back()
 	await _case_aerial_landing_lag()
 	# Specials (milestone 12)
@@ -1694,6 +1695,48 @@ func _case_aerial_selection() -> void:
 
 
 ## Player and dummy both falling from the same height, dummy `dx` m ahead and `dy` m off.
+## Melee meteor cancel (SmashWiki "Meteor smash"): hit in the air at 260-280,
+## a jump from 8 frames after hitlag stops the launch; an early press locks
+## jump cancels for 40 frames; a diagonal spike (290) can't be cancelled.
+## Returns {cancelled, frame, vy}: hit with 6 frames of hitlag, then
+## `presses` (frames after the hit) press jump.
+func _meteor_try(angle: float, presses: Array) -> Dictionary:
+	await _setup(0, -6)
+	dummy.respawn(Vector3(3.0, 12.0, 0))
+	await _frames(2)
+	var steps := []
+	var at := 0
+	for p in presses:
+		steps.append([p - 1 - at, {}])
+		steps.append([1, {"jump": true}])
+		at = p
+	steps.append([120, {}])
+	dummy_input.load_steps(steps)
+	dummy.take_hit(120.0, angle, 1, 6, 0.0)
+	var out := {"cancelled": false, "frame": -1, "vy": 0.0}
+	for i in 60:
+		await _frames(1)
+		if not out.cancelled and dummy.state == &"airborne":
+			out = {"cancelled": true, "frame": i + 1, "vy": dummy.vel.y + dummy.launch_vel.y}
+	dummy_input.load_steps([])
+	return out
+
+
+func _case_meteor_cancel() -> void:
+	var r := world.rules
+	# Hitlag frames 1-6, free from 7; the window opens 8 free frames later.
+	var open_at := 6 + r.meteor_cancel_delay + 1
+	var ok := await _meteor_try(270.0, [open_at + 1])
+	var early := await _meteor_try(270.0, [open_at - 4, open_at + 4])
+	var late_ok := await _meteor_try(270.0, [open_at - 4, open_at - 4 + r.meteor_cancel_lockout + 2])
+	var spike := await _meteor_try(290.0, [open_at + 1])
+	var stats := fighter.stats
+	_check("Meteor cancel: jump 8+ frames after hitlag stops a 270 launch; early press locks 40 frames; 290 spike can't",
+		ok.cancelled and ok.vy > 0.0 and not early.cancelled and late_ok.cancelled and not spike.cancelled,
+		"on time %s, early then retry %s, retry after lockout %s, 290 %s (double jump %.2f)"
+			% [ok, early.cancelled, late_ok, spike.cancelled, stats.double_jump])
+
+
 func _air_duel(dx: float, dy: float, percent: float, y := 10.0) -> void:
 	await _setup(0, -6)
 	fighter.respawn(Vector3(0, y, 0))

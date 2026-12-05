@@ -203,6 +203,20 @@ extends Resource
 ## so a pinned fighter can't be zap-locked.
 @export var barrier_rezap_frames := 45
 
+@export_group("Meteor cancel")
+## Melee meteor smash range (Melee angles, 270 = straight down). A fighter hit
+## in the air by a hitbox in this range can meteor cancel. Diagonal spikes
+## outside it can't (SmashWiki "Meteor smash").
+@export var meteor_angle_min := 260
+@export var meteor_angle_max := 280
+## The cancel works from this many frames after hitlag ends (Melee 8):
+## jump (needs a double jump left) or up special stops the downward launch.
+@export var meteor_cancel_delay := 8
+## Every jump press during a meteor launch locks jump cancels for this many
+## frames; up special presses lock up special cancels separately (Melee 40).
+## Pressing early fails the cancel.
+@export var meteor_cancel_lockout := 40
+
 @export_group("Grabs")
 ## A fighter in hitstun or tumble can be grabbed out of the air (regrab a
 ## thrown or bounced enemy before it lands), once per airtime. A normal
@@ -210,6 +224,10 @@ extends Resource
 @export var air_grab_in_hitstun := true
 
 @export_group("Wall splat")
+## Off = plain Melee walls: a tumbling launch only bounces (or wall techs),
+## never sticks, deals bonus damage or KOs. Runs turn this off
+## (combat/run_combat_rules.tres, playtest); the training room keeps it.
+@export var wall_splats := true
 ## A tumbling fighter hitting a wall at least this fast (units/frame, the part
 ## of the launch pointing into the wall) splats instead of bouncing. Below it
 ## the Melee bounce (surface_bounce_mult) applies. Invented: well above a
