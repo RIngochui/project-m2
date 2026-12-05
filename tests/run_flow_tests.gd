@@ -47,6 +47,7 @@ func _run_all() -> void:
 	await _case_full_slots_replace()
 	await _case_stocks_end_the_run()
 	await _case_ui()
+	await _case_pause()
 	await _case_boss()
 	await _case_unlocked_character()
 	await _case_character_select()
@@ -365,3 +366,25 @@ func _case_character_select() -> void:
 	if run != null:
 		run.queue_free()
 		await _frames(2)
+
+
+func _case_pause() -> void:
+	var ui: RunUI = room.get_node("UI")
+	await _start()
+	await _frames(5)
+	var t := world.tick
+	var frames := room.run.frames
+	ui.pause.open()
+	await _frames(20)
+	_check("pause: the fight freezes", paused and world.tick == t and room.run.frames == frames, "tick %d -> %d" % [t, world.tick])
+	ui.pause.choose(0)
+	await _frames(5)
+	_check("pause: resume carries on", not paused and world.tick > t and not ui.pause.visible, "")
+	room.run.waves_cleared = 7
+	ui.pause.open()
+	ui.pause.choose(1)
+	await _frames(3)
+	_check("pause: restart starts a fresh run", not paused and room.run.waves_cleared == 0 and room.phase == &"fight", "")
+	room.phase = &"reward"
+	_check("pause: not over the reward screen", not room.can_pause(), "")
+	room.phase = &"fight"

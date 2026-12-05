@@ -136,7 +136,7 @@ func _physics_process(_delta: float) -> void:
 		_want_new_run = false
 		start_run(new_seed(), run.character if run != null else &"jax")
 		return
-	if run == null or phase == &"over":
+	if run == null or phase == &"over" or get_tree().paused:
 		return
 	run.frames += 1
 	match phase:
@@ -191,6 +191,17 @@ static func new_seed() -> int:
 	return hash([Time.get_unix_time_from_system(), Time.get_ticks_usec()]) & 0x7fffffff
 
 
+## True if the pause menu may open now (not over a reward or the summary).
+func can_pause() -> bool:
+	return phase in [&"fight", &"explore", &"boss"]
+
+
+## Freezes the fight (CombatWorld and everything it ticks pause with the
+## tree; this room and the UI keep running).
+func set_paused(p: bool) -> void:
+	get_tree().paused = p
+
+
 ## Summary screen: start another run with the same character next tick.
 func new_run() -> void:
 	_want_new_run = true
@@ -198,6 +209,7 @@ func new_run() -> void:
 
 ## Summary screen: back to character select (or a new run if there's none).
 func to_character_select() -> void:
+	set_paused(false)
 	if character_select_scene != "" and ResourceLoader.exists(character_select_scene):
 		get_tree().change_scene_to_file(character_select_scene)
 	else:

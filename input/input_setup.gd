@@ -25,6 +25,7 @@ const ACTIONS := {
 	"cstick_down":  {"keys": [KEY_G, KEY_KP_2], "axis": [JOY_AXIS_RIGHT_Y, 1.0]},
 	# Keyboard only: hold to walk instead of dash (a keyboard can't tilt a stick).
 	"walk_mod": {"keys": [KEY_CTRL], "buttons": []},
+	"pause":    {"keys": [KEY_ESCAPE], "buttons": [JOY_BUTTON_START]},
 	# Debug
 	"debug_pause":   {"keys": [KEY_P], "buttons": []},
 	"debug_step":    {"keys": [KEY_PERIOD], "buttons": []},

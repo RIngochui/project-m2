@@ -26,6 +26,7 @@ var room: RunRoom
 var hud: RunHud
 var reward: RewardScreen
 var summary: RunSummary
+var pause: PauseMenu
 
 
 func _ready() -> void:
@@ -36,6 +37,9 @@ func _ready() -> void:
 	add_child(reward)
 	summary = RunSummary.new()
 	add_child(summary)
+	pause = PauseMenu.new()
+	add_child(pause)
+	pause.room = room
 	hud.room = room
 	reward.room = room
 	summary.room = room
@@ -67,31 +71,38 @@ static func menu_input() -> Variant:
 
 
 static var _digit_held := {}
-## Direction the stick is latched in (0 = released) and frames held there.
-static var _stick_dir := 0
-static var _stick_held := 0
+## Per axis: direction the stick is latched in (0 = released) and frames held.
+static var _latch := {&"x": [0, 0], &"y": [0, 0]}
 
 
-## Left/right from the stick or keys, with a firm press threshold, a release
-## threshold (hysteresis) and hold-to-repeat. Keys read as full presses.
+## Left/right from the stick or keys: -1, 0 or 1.
 static func _stick_step() -> int:
-	var x := Input.get_axis(&"move_left", &"move_right")
-	var ui := Input.get_axis(&"ui_left", &"ui_right")
-	if absf(ui) > absf(x):
-		x = ui
-	if _stick_dir != 0:
-		if x * _stick_dir < STICK_RELEASE:
-			_stick_dir = 0  # released (or reversed): the next push moves again
+	return _axis_step(&"x", Input.get_axis(&"move_left", &"move_right"), Input.get_axis(&"ui_left", &"ui_right"))
+
+
+## Up/down from the stick or keys: -1 = up, 1 = down, 0 = nothing.
+static func menu_vertical() -> int:
+	return _axis_step(&"y", Input.get_axis(&"move_up", &"move_down"), Input.get_axis(&"ui_up", &"ui_down"))
+
+
+## A firm press threshold, a release threshold (hysteresis) and
+## hold-to-repeat, so stick wobble doesn't skip items. Keys read as full presses.
+static func _axis_step(key: StringName, a: float, b: float) -> int:
+	var x := b if absf(b) > absf(a) else a
+	var st: Array = _latch[key]
+	if st[0] != 0:
+		if x * st[0] < STICK_RELEASE:
+			st[0] = 0  # released (or reversed): the next push moves again
 		else:
-			_stick_held += 1
-			var past := _stick_held - STICK_REPEAT_DELAY
+			st[1] += 1
+			var past: int = st[1] - STICK_REPEAT_DELAY
 			if past >= 0 and past % STICK_REPEAT_EVERY == 0:
-				return _stick_dir
+				return st[0]
 			return 0
 	if absf(x) >= STICK_PRESS:
-		_stick_dir = 1 if x > 0.0 else -1
-		_stick_held = 0
-		return _stick_dir
+		st[0] = 1 if x > 0.0 else -1
+		st[1] = 0
+		return st[0]
 	return 0
 
 
