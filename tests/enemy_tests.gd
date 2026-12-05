@@ -719,6 +719,9 @@ func _case_enemy_models() -> void:
 		var mv := e.get_node_or_null(^"ModelVisual") as FighterVisual
 		var p := mv.player if mv != null else null
 		var body := e.get_node(^"Visual/Body") as Node3D
+		var ai := e.input as EnemyInput
+		_check("%s AI distances scale with its body" % arch.display_name, ai != null
+				and is_equal_approx(ai._size(), e.stats.body_scale) and is_equal_approx(e.stats.body_scale, 1.25), "")
 		_check("%s plays its model, capsule hidden" % arch.display_name,
 			arch.model_scene != null and p != null and not body.visible,
 			"model=%s player=%s capsule visible=%s" % [arch.model_scene, p, body.visible])

@@ -107,7 +107,7 @@ func _init(f: Fighter = null, arch: EnemyArchetype = null, random: RandomNumberG
 	rng = random
 	director = dir
 	if arch != null and random != null:
-		_wait_distance = rng.randf_range(arch.wait_distance_min, arch.wait_distance_max)
+		_wait_distance = rng.randf_range(arch.wait_distance_min, arch.wait_distance_max) * _size()
 		_think_left = rng.randi_range(arch.think_min, arch.think_max)
 
 
@@ -307,7 +307,7 @@ func _wait_tick() -> void:
 func _rethink(t: Dictionary) -> void:
 	var a := archetype
 	_think_left = rng.randi_range(a.think_min, a.think_max)
-	_wait_distance = rng.randf_range(a.wait_distance_min, a.wait_distance_max)
+	_wait_distance = rng.randf_range(a.wait_distance_min, a.wait_distance_max) * _size()
 	if rng.randf() < a.side_switch_chance:
 		_side = -_current_side(t)
 	if rng.randf() < a.taunt_chance:
@@ -321,7 +321,7 @@ func _rethink(t: Dictionary) -> void:
 func _react_to_threat(t: Dictionary) -> bool:
 	if not t.attacking or t.instance == _reacted_instance:
 		return false
-	if absf(t.pos.x - _pos().x) > archetype.threat_range or not (fighter.state in GROUND_ACTION_STATES):
+	if absf(t.pos.x - _pos().x) > archetype.threat_range * _size() or not (fighter.state in GROUND_ACTION_STATES):
 		return false
 	_reacted_instance = t.instance
 	var r := rng.randf()
@@ -348,7 +348,7 @@ func _shield_tick() -> void:
 	if _shield_grab_armed and f.state == &"shield":
 		var t := _target()
 		var grab := _choice_for(&"grab")
-		if t.valid and grab != null and absf(t.pos.x - _pos().x) <= grab.range_max and _ask_token():
+		if t.valid and grab != null and absf(t.pos.x - _pos().x) <= (grab.range_max * _size()) and _ask_token():
 			_shield_grab_armed = false
 			plan = grab
 			_press_now()
@@ -399,8 +399,8 @@ func _avoid_crowd(want: float, side: int) -> float:
 		if o == null or o == fighter or not fighter.same_team(o) or o.is_ko():
 			continue
 		var ox := o.global_position.x / Fighter.UNIT
-		if absf(ox - x) < archetype.crowd_gap and o.fighter_id < fighter.fighter_id:
-			x = ox + side * archetype.crowd_gap
+		if absf(ox - x) < archetype.crowd_gap * _size() and o.fighter_id < fighter.fighter_id:
+			x = ox + side * archetype.crowd_gap * _size()
 	return x
 
 
@@ -414,7 +414,7 @@ func _pick_move(t: Dictionary) -> EnemyMoveChoice:
 	var fits: Array[EnemyMoveChoice] = []
 	var total := 0.0
 	for c in archetype.moves:
-		if c.weight > 0.0 and dy >= c.height_min and dy <= c.height_max and fighter.moveset.get_move(c.slot) != null:
+		if c.weight > 0.0 and dy >= (c.height_min * _size()) and dy <= (c.height_max * _size()) and fighter.moveset.get_move(c.slot) != null:
 			fits.append(c)
 			total += c.weight
 	if fits.is_empty():
@@ -448,12 +448,12 @@ func _approach_tick() -> void:
 	var dist := absf(t.pos.x - me.x)
 	var dir := _dir_to(t)
 	var dy: float = t.pos.y - me.y
-	if dy < p.height_min or dy > p.height_max:
+	if dy < (p.height_min * _size()) or dy > (p.height_max * _size()):
 		_stand_facing(dir)
 		return
-	if dist < p.range_min:
+	if dist < (p.range_min * _size()):
 		if archetype.retreats:
-			_move(-dir, p.range_min - dist)
+			_move(-dir, (p.range_min * _size()) - dist)
 		else:
 			var closer := _closer_move(dist, dy)
 			if closer != null:
@@ -462,7 +462,7 @@ func _approach_tick() -> void:
 		return
 	match p.approach:
 		EnemyMoveChoice.Approach.RUN:
-			if dist <= p.range_max and fighter.state in [&"dash", &"run"] and fighter.facing == dir \
+			if dist <= (p.range_max * _size()) and fighter.state in [&"dash", &"run"] and fighter.facing == dir \
 					and not _recent_flick():
 				_out_stick = Vector2(dir, 0.0)
 				_press_now()
@@ -470,15 +470,15 @@ func _approach_tick() -> void:
 			else:
 				_run(dir)
 		EnemyMoveChoice.Approach.HOP:
-			if dist <= p.range_max and fighter.state in GROUND_ACTION_STATES:
+			if dist <= (p.range_max * _size()) and fighter.state in GROUND_ACTION_STATES:
 				_press_now()
 				_hop_dir = dir
 				_jump(dir, false)
 			else:
-				_move(dir, dist - p.range_max)
+				_move(dir, dist - (p.range_max * _size()))
 		_:
-			if dist > p.range_max:
-				_move(dir, dist - p.range_max)
+			if dist > (p.range_max * _size()):
+				_move(dir, dist - (p.range_max * _size()))
 			elif fighter.state in [&"dash", &"run"]:
 				pass  # brake first: attacking from a dash would be a dash attack
 			elif fighter.facing != dir:
@@ -493,8 +493,8 @@ func _closer_move(dist: float, dy: float) -> EnemyMoveChoice:
 	var fits: Array[EnemyMoveChoice] = []
 	var total := 0.0
 	for c in archetype.moves:
-		if c.weight > 0.0 and c.range_min <= dist and dist <= c.range_max and dy >= c.height_min \
-				and dy <= c.height_max and c.approach == EnemyMoveChoice.Approach.GROUND:
+		if c.weight > 0.0 and (c.range_min * _size()) <= dist and dist <= (c.range_max * _size()) and dy >= (c.height_min * _size()) \
+				and dy <= (c.height_max * _size()) and c.approach == EnemyMoveChoice.Approach.GROUND:
 			fits.append(c)
 			total += c.weight
 	var r := rng.randf() * total
@@ -942,3 +942,10 @@ func _nearest_ledge() -> Ledge:
 			best_d = d
 			best = l
 	return best
+
+
+## The fighter's body_scale. Archetype distances (move ranges, spacing, crowd
+## gap, threat range) are authored for scale 1 and grow with the body, since
+## its hitboxes and hurtboxes do.
+func _size() -> float:
+	return fighter.body_scale() if fighter != null else 1.0
