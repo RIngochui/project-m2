@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="ArenaLayout" format=3]
+
+[ext_resource type="Script" path="res://run/arena_layout.gd" id="1_layout"]
+[ext_resource type="Script" path="res://run/arena_trap.gd" id="2_trap"]
+
+[sub_resource type="Resource" id="T0"]
+script = ExtResource("2_trap")
+kind = 2
+at = Vector2(-8.0, 0.0)
+facing = 1
+
+[resource]
+script = ExtResource("1_layout")
+id = &"roof_islands"
+half_width = 11.0
+floor_blocks = Array[Rect2]([Rect2(-15.0, -4.0, 12.0, 4.0), Rect2(3.0, -4.0, 4.0, 4.0), Rect2(9.0, -4.0, 6.0, 4.0)])
+platforms = Array[Vector3]([Vector3(0.0, 2.8, 3.0), Vector3(0.0, 5.8, 2.6), Vector3(-8.0, 3.5, 3.0), Vector3(8.0, 3.5, 3.0)])
+traps = Array[ExtResource("2_trap")]([SubResource("T0")])
+enemy_spawns = Array[Vector2]([Vector2(5.0, 0.05), Vector2(-6.0, 0.05), Vector2(0.0, 2.9), Vector2(8.0, 3.6), Vector2(-8.0, 3.6)])
+entry_left = Vector2(-10.0, 0.05)
+entry_right = Vector2(10.0, 0.05)
+entry_bottom = Vector2(8.0, 0.05)
+entry_top = Vector2(0.0, 8.5)
+top_exit = Rect2(-2.0, 9.5, 4.0, 4.0)
+hatch = Rect2(7.0, -4.0, 2.0, 4.0)
+camera_bounds = Rect2(-15.0, -8.0, 30.0, 22.0)

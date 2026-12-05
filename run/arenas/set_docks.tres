@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ArenaSet" format=3]
+
+[ext_resource type="Script" path="res://run/arena_set.gd" id="1_set"]
+[ext_resource type="Script" path="res://run/arena_layout.gd" id="2_layout"]
+[ext_resource type="Resource" path="res://run/arenas/docks_open.tres" id="L0"]
+[ext_resource type="Resource" path="res://run/arenas/docks_pit.tres" id="L1"]
+[ext_resource type="Resource" path="res://run/arenas/docks_tiers.tres" id="L2"]
+
+[resource]
+script = ExtResource("1_set")
+id = &"docks"
+display_name = "Loading Docks"
+floor_color = Color(0.3, 0.34, 0.42, 1)
+sky_color = Color(0.08, 0.09, 0.12, 1)
+layouts = Array[ExtResource("2_layout")]([ExtResource("L0"), ExtResource("L1"), ExtResource("L2")])

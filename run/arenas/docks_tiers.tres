@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="ArenaLayout" format=3]
+
+[ext_resource type="Script" path="res://run/arena_layout.gd" id="1_layout"]
+[ext_resource type="Script" path="res://run/arena_trap.gd" id="2_trap"]
+
+[sub_resource type="Resource" id="T0"]
+script = ExtResource("2_trap")
+kind = 1
+at = Vector2(6.5, 0.0)
+facing = -1
+
+[resource]
+script = ExtResource("1_layout")
+id = &"docks_tiers"
+half_width = 11.0
+floor_blocks = Array[Rect2]([Rect2(-15.0, -4.0, 17.0, 4.0), Rect2(4.0, -4.0, 11.0, 4.0), Rect2(-15.0, 0.0, 8.0, 2.5)])
+platforms = Array[Vector3]([Vector3(0.0, 3.2, 3.4), Vector3(5.5, 5.0, 3.0), Vector3(-3.0, 6.4, 3.0)])
+traps = Array[ExtResource("2_trap")]([SubResource("T0")])
+enemy_spawns = Array[Vector2]([Vector2(8.5, 0.05), Vector2(0.0, 0.05), Vector2(-9.5, 2.55), Vector2(5.5, 5.1), Vector2(-4.0, 0.05)])
+entry_left = Vector2(-10.0, 2.55)
+entry_right = Vector2(10.0, 0.05)
+entry_bottom = Vector2(3.0, 0.05)
+entry_top = Vector2(-3.0, 9.0)
+top_exit = Rect2(-5.5, 9.5, 5.0, 4.0)
+hatch = Rect2(2.0, -4.0, 2.0, 4.0)
+camera_bounds = Rect2(-15.0, -8.0, 30.0, 22.0)

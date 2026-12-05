@@ -9,6 +9,10 @@ extends SceneTree
 const RULES := preload("res://run/run_rules.tres")
 const POOL := preload("res://run/item_pool.tres")
 const JAX_STATS := preload("res://fighter/brawler_stats.tres")
+const SETS: Array[ArenaSet] = [preload("res://run/arenas/set_docks.tres"), preload("res://run/arenas/set_rooftops.tres")]
+## Highest a standing jump plus double jump reaches with base stats (m), less
+## a margin: top exits must sit within this of a surface below them.
+const JUMP_REACH := 5.2
 
 var failures := 0
 var results: Array[String] = []
@@ -46,6 +50,8 @@ func _run_all() -> void:
 	_case_wave_plan_seeded()
 	_case_wave_plan_scales_with_waves_cleared()
 	_case_damage_mult_stat()
+	_case_arena_data()
+	_case_arena_build()
 	await _case_barrier_blocks_movement()
 	await _case_barrier_kos_in_hitstun()
 	await _case_barrier_kos_player_too()
@@ -249,6 +255,127 @@ func _case_wave_plan_scales_with_waves_cleared() -> void:
 func _case_damage_mult_stat() -> void:
 	var s: FighterStats = JAX_STATS.duplicate()
 	_check("stats: damage and knockback dealt default to 1", s.damage_dealt_mult == 1.0 and s.knockback_dealt_mult == 1.0, "")
+
+
+# --- Arenas ---------------------------------------------------------------------
+
+## Surfaces you can stand on in `l`: (left x, right x, top y).
+func _surfaces(l: ArenaLayout) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for r in l.floor_blocks:
+		out.append(Vector3(r.position.x, r.end.x, r.end.y))
+	if l.hatch.size != Vector2.ZERO:
+		out.append(Vector3(l.hatch.position.x, l.hatch.end.x, l.hatch.end.y))
+	for p in l.platforms:
+		out.append(Vector3(p.x - p.z * 0.5, p.x + p.z * 0.5, p.y))
+	return out
+
+
+## True if feet at `p` stand on (or just above) a surface of `l`.
+func _on_surface(l: ArenaLayout, p: Vector2) -> bool:
+	for s in _surfaces(l):
+		if p.x >= s.x and p.x <= s.y and p.y >= s.z - 0.01 and p.y <= s.z + 0.2:
+			return true
+	return false
+
+
+## True if something to stand on sits under `p` (for drop-in entries).
+func _surface_below(l: ArenaLayout, p: Vector2) -> bool:
+	for s in _surfaces(l):
+		if p.x >= s.x and p.x <= s.y and s.z <= p.y:
+			return true
+	return false
+
+
+func _case_arena_data() -> void:
+	var ids := {}
+	var total := 0
+	for set in SETS:
+		_check("arena set %s: name and 3+ layouts" % set.id, set.display_name != "" and set.layouts.size() >= 3,
+				"%d layouts" % set.layouts.size())
+		for l in set.layouts:
+			total += 1
+			var bad: Array[String] = []
+			if ids.has(l.id):
+				bad.append("duplicate id")
+			ids[l.id] = true
+			var inner := l.half_width - 0.4
+			for p in l.enemy_spawns:
+				if absf(p.x) > inner or not _on_surface(l, p):
+					bad.append("spawn %s" % p)
+			for e in [l.entry_left, l.entry_right, l.entry_bottom]:
+				if absf(e.x) > inner or not _on_surface(l, e):
+					bad.append("entry %s" % e)
+			if absf(l.entry_top.x) > inner or not _surface_below(l, l.entry_top):
+				bad.append("top entry %s" % l.entry_top)
+			if not (l.entry_left.x < -l.half_width + 2.5 and l.entry_right.x > l.half_width - 2.5):
+				bad.append("side entries not by their edges")
+			if l.hatch.size != Vector2.ZERO and not (l.entry_bottom.x >= l.hatch.position.x
+					and l.entry_bottom.x <= l.hatch.end.x):
+				bad.append("bottom entry not on the hatch")
+			if l.enemy_spawns.size() < 4:
+				bad.append("fewer than 4 spawns")
+			# The floor runs past both barriers so open side exits have ground.
+			var left_ok := false
+			var right_ok := false
+			for r in l.floor_blocks:
+				left_ok = left_ok or (r.position.x <= -l.half_width - 1.5 and is_zero_approx(r.end.y))
+				right_ok = right_ok or (r.end.x >= l.half_width + 1.5 and is_zero_approx(r.end.y))
+			if not (left_ok and right_ok):
+				bad.append("floor doesn't reach past the barriers")
+			# Top exit: inside the camera, reachable from a surface under it.
+			var cam := l.camera_bounds
+			if not cam.encloses(l.top_exit):
+				bad.append("top exit outside the camera")
+			var reach := false
+			for s in _surfaces(l):
+				var overlap := s.x < l.top_exit.end.x and s.y > l.top_exit.position.x
+				if overlap and l.top_exit.position.y - s.z <= JUMP_REACH and l.top_exit.position.y > s.z + 1.5:
+					reach = true
+			if not reach:
+				bad.append("top exit out of jump reach")
+			if cam.position.x > -l.half_width - 2.0 or cam.end.x < l.half_width + 2.0:
+				bad.append("camera doesn't show past the barriers")
+			_check("arena %s: valid layout" % l.id, bad.is_empty(), ", ".join(bad) if not bad.is_empty() else "ok")
+	_check("arenas: 6+ layouts in 2+ sets", total >= 6 and SETS.size() >= 2, "%d" % total)
+
+
+func _case_arena_build() -> void:
+	var l: ArenaLayout = SETS[0].layouts[1]  # docks_pit: a pit and a split floor
+	var a := Arena.new()
+	a.build(l, SETS[0])
+	a.position = Vector3(0, 200, 0)  # out of the test room's way while it exists
+	var ledges: Array = []
+	var blocks := 0
+	var plats := 0
+	for c in a.get_children():
+		if c is Ledge:
+			ledges.append([snappedf(c.position.x, 0.01), c.facing_out])
+		elif c is StaticBody3D:
+			blocks += 1
+		elif c is Platform:
+			plats += 1
+	ledges.sort()
+	root.add_child(a)
+	_check("arena build: ledges only at the pit edges", str(ledges) == str([[-5.0, 1], [5.0, -1]]), str(ledges))
+	_check("arena build: blocks, lid, platforms, trap, barriers", blocks == l.floor_blocks.size() + 1
+			and plats == l.platforms.size() and a.traps().size() == 1 and a.left_barrier.side == -1
+			and is_equal_approx(a.right_barrier.line_x(), 11.0), "%d blocks, %d platforms" % [blocks, plats])
+	a.set_exits(false, true, false)
+	var o := Vector3(0, 200, 0)
+	_check("arena exits: right open, walk out", a.exit_taken(o + Vector3(12.0, 0.05, 0), false) == &"right"
+			and a.exit_taken(o + Vector3(-12.0, 0.05, 0), false) == &"", "")
+	_check("arena exits: top only when open", a.exit_taken(o + Vector3(0, 10.5, 0), false) == &""
+			and a.exit_taken(o + Vector3(0, 10.5, 0), true) == &"top", "")
+	_check("arena exits: hatch closed = solid lid", not a.is_hatch_open()
+			and a.exit_taken(o + Vector3(-8.5, -1.5, 0), true) == &"", "")
+	a.set_hatch_open(true)
+	_check("arena exits: open hatch is a platform, falling through = bottom", a.is_hatch_open()
+			and a.get_node_or_null(^"HatchPlatform") != null and a.get_node_or_null(^"HatchLid") == null
+			and a.exit_taken(o + Vector3(-8.5, -1.5, 0), true) == &"bottom", "")
+	a.set_hatch_open(false)
+	root.remove_child(a)
+	a.free()
 
 
 # --- Side barriers --------------------------------------------------------------
