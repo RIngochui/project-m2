@@ -53,16 +53,28 @@ LAYOUTS = {
 
 SETS = {
     "docks": dict(name="Loading Docks", floor=(0.30, 0.34, 0.42), sky=(0.08, 0.09, 0.12),
-                  layouts=["docks_open", "docks_pit", "docks_tiers"]),
+                  layouts=["docks_open", "docks_pit", "docks_tiers"],
+                  look=dict(style=0, sky_top=(0.12, 0.14, 0.22), sky_horizon=(0.52, 0.42, 0.42),
+                            sun_disc=(1.0, 0.7, 0.4, 0.0), sun_color=(0.85, 0.88, 1.0), sun_energy=0.9,
+                            ambient_color=(0.55, 0.6, 0.75),
+                            skyline=[(0.28, 0.29, 0.35), (0.35, 0.35, 0.41), (0.43, 0.40, 0.45)],
+                            window_color=(1.0, 0.72, 0.38), trim_color=(0.55, 0.57, 0.6),
+                            under_color=(0.07, 0.11, 0.15))),
     "rooftops": dict(name="Rooftops", floor=(0.46, 0.30, 0.25), sky=(0.16, 0.10, 0.16),
-                     layouts=["roof_triplat", "roof_islands", "roof_tower"]),
+                     layouts=["roof_triplat", "roof_islands", "roof_tower"],
+                     look=dict(style=1, sky_top=(0.22, 0.14, 0.30), sky_horizon=(0.95, 0.56, 0.36),
+                               sun_disc=(1.0, 0.8, 0.5, 1.0), sun_color=(1.0, 0.76, 0.56), sun_energy=1.15,
+                               ambient_color=(0.75, 0.6, 0.68),
+                               skyline=[(0.45, 0.28, 0.33), (0.58, 0.36, 0.39), (0.73, 0.46, 0.43)],
+                               window_color=(1.0, 0.82, 0.5), trim_color=(0.62, 0.5, 0.42),
+                               under_color=(0.36, 0.23, 0.2))),
 }
 
 
 def r2(t): return "Rect2(%s)" % ", ".join(str(float(v)) for v in t)
 def v2(t): return "Vector2(%s)" % ", ".join(str(float(v)) for v in t)
 def v3(t): return "Vector3(%s)" % ", ".join(str(float(v)) for v in t)
-def col(t): return "Color(%s, 1)" % ", ".join(str(v) for v in t)
+def col(t): return "Color(%s)" % ", ".join(str(v) for v in (tuple(t) + (1,) if len(t) == 3 else t))
 
 
 def layout_tres(lid, d):
@@ -84,6 +96,16 @@ def layout_tres(lid, d):
             + 'top_exit = %s\nhatch = %s\ncamera_bounds = %s\n' % (r2(d["top_exit"]), r2(d["hatch"]), r2(CAM)))
 
 
+def look_tres(k):
+    out = "style = %d\n" % k["style"]
+    for f in ("sky_top", "sky_horizon", "sun_disc", "sun_color", "ambient_color", "window_color",
+              "trim_color", "under_color"):
+        out += "%s = %s\n" % (f, col(k[f]))
+    out += "sun_energy = %s\n" % float(k["sun_energy"])
+    out += "skyline_colors = Array[Color]([%s])\n" % ", ".join(col(c) for c in k["skyline"])
+    return out
+
+
 def set_tres(sid, d):
     ext = "".join('[ext_resource type="Resource" path="res://run/arenas/%s.tres" id="L%d"]\n' % (l, k)
                   for k, l in enumerate(d["layouts"]))
@@ -92,6 +114,7 @@ def set_tres(sid, d):
             '[ext_resource type="Script" path="res://run/arena_layout.gd" id="2_layout"]\n' + ext
             + '\n[resource]\nscript = ExtResource("1_set")\nid = &"%s"\ndisplay_name = "%s"\n' % (sid, d["name"])
             + 'floor_color = %s\nsky_color = %s\n' % (col(d["floor"]), col(d["sky"]))
+            + look_tres(d["look"])
             + 'layouts = Array[ExtResource("2_layout")]([%s])\n'
             % ", ".join('ExtResource("L%d")' % k for k in range(len(d["layouts"]))))
 

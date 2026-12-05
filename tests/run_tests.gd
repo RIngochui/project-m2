@@ -53,6 +53,7 @@ func _run_all() -> void:
 	_case_arena_data()
 	_case_arena_build()
 	_case_unlocks_file()
+	_case_dressing()
 	await _case_body_scale()
 	await _case_barrier_blocks_movement()
 	await _case_barrier_kos_in_hitstun()
@@ -378,6 +379,39 @@ func _case_arena_build() -> void:
 	a.set_hatch_open(false)
 	root.remove_child(a)
 	a.free()
+
+
+## The dressing is visual only and the same every time for a layout.
+func _dressing_sig(l: ArenaLayout, s: ArenaSet) -> Array:
+	var a := Arena.new()
+	a.build(l, s)
+	var out := []
+	var bodies := 0
+	var caps := 0
+	var ledges := 0
+	for n in a.find_children("*", "", true, false):
+		if n is CollisionObject3D and a.dressing.is_ancestor_of(n):
+			bodies += 1
+		if n.name.begins_with("LedgeCap"):
+			caps += 1
+		if n is Ledge:
+			ledges += 1
+	for n in a.dressing.get_children():
+		if n is Node3D:
+			out.append(snapped((n as Node3D).position, Vector3(0.001, 0.001, 0.001)))
+	var sig := [out.size(), str(out.slice(0, 40)), bodies, caps, ledges]
+	a.free()
+	return sig
+
+
+func _case_dressing() -> void:
+	for set in SETS:
+		var l: ArenaLayout = set.layouts[1]
+		var a := _dressing_sig(l, set)
+		var b := _dressing_sig(l, set)
+		_check("dressing %s: built, no collision" % l.id, a[0] > 50 and a[2] == 0, "%d pieces" % a[0])
+		_check("dressing %s: same every time" % l.id, str(a) == str(b), "")
+		_check("dressing %s: every ledge has a hazard cap" % l.id, a[3] == a[4], "%d caps, %d ledges" % [a[3], a[4]])
 
 
 # --- Unlocks --------------------------------------------------------------------

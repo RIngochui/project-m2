@@ -246,7 +246,13 @@ func _build_arena(layout: ArenaLayout, look: ArenaSet) -> void:
 	for t in arena.traps():
 		juice.watch_trap(t)
 	if environment != null and environment.environment != null and look != null:
-		environment.environment.background_color = look.sky_color
+		var env := environment.environment
+		env.background_color = look.sky_horizon
+		env.ambient_light_color = look.ambient_color
+	var sun := get_node_or_null(^"Sun") as DirectionalLight3D
+	if sun != null and look != null:
+		sun.light_color = look.sun_color
+		sun.light_energy = look.sun_energy
 	blast_zones = BlastZones.from_bounds(layout.camera_bounds, blast_margin)
 	world.blast_zones = blast_zones
 	camera.bounds = layout.camera_bounds

@@ -98,7 +98,10 @@ carried, `BossData` with a placeholder boss (Sparring Bot), `Unlocks`
 `tests/run_flow_tests.gd`. `FighterStats.body_scale` (1.25 for Jax and all
 enemies) scales the whole body (hurtboxes, own hitboxes, shield, guard, grab
 hold, ledge reach/hang, capsule, model) but not speeds or move travel; data
-files stay authored at scale 1.
+files stay authored at scale 1. Arenas are dressed by `ArenaDressing`
+(visual only, seeded by layout id: sky, sun, 3 parallax skyline layers,
+under-floor water/walls, trim, hazard ledge caps, platform supports, tags),
+styled by the look fields on each `ArenaSet`.
 Phase 3 (crowds and first art) is done, blockout art accepted: AI enemies
 (`enemies/`: EnemyArchetype, EnemyInput, AttackDirector tokens), grunts and
 the riot-shield elite, body hits, wall splats, kill volumes, traps

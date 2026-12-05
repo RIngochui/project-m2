@@ -15,6 +15,9 @@ const HATCH_EXIT_BELOW := 1.2
 ## Ledges closer than this to a barrier line are skipped (m).
 const LEDGE_BARRIER_GAP := 0.5
 
+## Build the visual dressing (sky, skyline, trim, ledge caps). Off = gray boxes.
+var dressed := true
+var dressing: ArenaDressing
 var layout: ArenaLayout
 var arena_set: ArenaSet
 var left_barrier: SideBarrier
@@ -60,6 +63,10 @@ func build(l: ArenaLayout, s: ArenaSet, first_trap_id := 1) -> void:
 		_hatch_platform.name = "HatchPlatform"
 		_hatch_platform.position = Vector3(l.hatch.get_center().x, l.hatch.end.y, 0.0)
 		_hatch_platform.width = l.hatch.size.x
+	if dressed and s != null:
+		dressing = ArenaDressing.new()
+		add_child(dressing)
+		dressing.build(l, s)
 
 
 ## Closes or opens the side barriers. `left` / `right` = that side's exit open.
