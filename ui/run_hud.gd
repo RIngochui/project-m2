@@ -14,6 +14,7 @@ var _stocks: Label
 var _status: Label
 var _items: Label
 var _map: Control
+var _boss: Label
 
 
 func _ready() -> void:
@@ -29,6 +30,9 @@ func _ready() -> void:
 	_items = RunUI.label("", 17, Color(0.85, 0.9, 1.0))
 	_items.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_items)
+	_boss = RunUI.label("", 26, Color(1.0, 0.55, 0.45))
+	_boss.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(_boss)
 	_map = Control.new()
 	_map.draw.connect(_draw_map)
 	_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -45,6 +49,12 @@ func _process(_delta: float) -> void:
 	_items.position = Vector2(size.x - _items.size.x - 24, size.y - 44)
 	_map.position = Vector2(size.x - 20, 20)
 	_percent.text = "%d%%" % floori(room.fighter.percent)
+	var b := room.boss_fighter
+	_boss.visible = b != null
+	if b != null:
+		_boss.text = "%s   %d%%   %s" % [room.boss.display_name.to_upper(), floori(b.percent),
+				"● ".repeat(room.boss_stocks).strip_edges()]
+		_boss.position = Vector2(size.x * 0.5 - _boss.size.x * 0.5, 14)
 	_stocks.text = "● ".repeat(maxi(run.stocks, 0)).strip_edges() if run.stocks > 0 else "no stocks"
 	_status.text = "%s\n%s" % [_phase_text(), "Waves cleared: %d   Sets: %d/%d" % [run.waves_cleared,
 			run.sets_cleared, room.rules.boss_after_sets]]
@@ -70,7 +80,7 @@ func _phase_text() -> String:
 		&"explore":
 			return "%s — exits open: walk out right, jump up top%s" % [set_name, room.exit_hint()]
 		&"boss":
-			return "BOSS"
+			return "Boss fight — knock it off the stage"
 		&"over":
 			return "Run over"
 	return ""

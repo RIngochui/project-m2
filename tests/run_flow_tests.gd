@@ -9,6 +9,7 @@ extends SceneTree
 ## Exit code is the number of failed cases.
 
 const SEED := 4242
+const SAVE := "user://test_run_flow_save.json"
 
 var room: RunRoom
 var fighter: Fighter
@@ -22,6 +23,9 @@ var entered: Array[Vector2i] = []
 func _initialize() -> void:
 	room = (load("res://scenes/run.tscn") as PackedScene).instantiate()
 	room.auto_start = false
+	room.save_path = SAVE
+	if FileAccess.file_exists(SAVE):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
 	fighter = room.get_node("Fighter")
 	world = room.get_node("CombatWorld")
 	fighter.use_player_input = false
@@ -43,6 +47,9 @@ func _run_all() -> void:
 	await _case_full_slots_replace()
 	await _case_stocks_end_the_run()
 	await _case_ui()
+	await _case_boss()
+	await _case_unlocked_character()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
 	print("\n".join(results))
 	print("\n%d failed" % failures)
 	quit(failures)
@@ -281,3 +288,53 @@ func _case_ui() -> void:
 	await _frames(3)
 	_check("ui: new run from the summary", room.phase == &"fight" and room.run.stocks == 3
 			and room.run.sets_cleared == 0 and not ui.summary.visible and fighter.input == input, room.phase)
+
+
+func _case_boss() -> void:
+	await _start()
+	_check("boss: Sparring Bot locked before the boss", room.playable_characters().size() == 1, "")
+	room.run.sets_cleared = room.rules.boss_after_sets - 1
+	await _clear_set()
+	room.choose_reward(-1)
+	await _frames(2)
+	_check("boss: ready after enough clears", room.boss_ready() and room.exit_hint().contains("BOSS"), room.exit_hint())
+	fighter.percent = 25.0
+	await _walk_out(&"right", 1.0)
+	for i in 240:
+		await _frames(1)
+		if room.phase == &"boss":
+			break
+	input.load_steps([])
+	var a := room.arena
+	_check("boss: any exit leads to the boss arena", room.phase == &"boss" and a.layout.id == &"boss_stage"
+			and room.run.at_boss and room.boss_fighter != null, room.phase)
+	_check("boss: open arena, no barriers, ledges at both ends", a.left_barrier == null
+			and a.get_children().filter(func(n: Node) -> bool: return n is Ledge).size() == 2, "")
+	_check("boss: damage carried into the boss", is_equal_approx(fighter.percent, 25.0), "%.1f" % fighter.percent)
+	await _frames(1)
+	_check("boss: 2 stocks, HUD shows it", room.boss_stocks == 2 and (room.get_node("UI") as RunUI).hud._boss.visible, "")
+	var b := room.boss_fighter
+	await _frames(30)
+	world.ko(b, b.global_position, &"left")
+	await _frames(b.rules.respawn_delay + 2)
+	_check("boss: first KO costs a stock, it comes back", room.boss_stocks == 1 and room.boss_fighter == b
+			and not b.is_ko() and room.phase == &"boss", "%d" % room.boss_stocks)
+	world.ko(b, b.global_position, &"right")
+	await _frames(2)
+	_check("boss: last stock = victory", room.phase == &"over" and room.run.result == &"won"
+			and room.boss_fighter == null, room.run.result)
+	_check("boss: unlocks its character (saved)", Unlocks.is_unlocked(&"sparring_bot", SAVE)
+			and room.playable_characters().size() == 2, str(Unlocks.unlocked(SAVE)))
+	_check("boss: summary says victory", (room.get_node("UI") as RunUI).summary._text.text.begins_with("VICTORY"), "")
+
+
+func _case_unlocked_character() -> void:
+	room.start_run(99, &"sparring_bot")
+	await _frames(3)
+	_check("character: unlocked boss is playable", room.run.character == &"sparring_bot"
+			and room.character.id == &"sparring_bot" and fighter.body_color == room.character.body_color
+			and fighter.get_node_or_null(^"ModelVisual") == null and (fighter.get_node(^"Visual/Body") as Node3D).visible, "")
+	room.start_run(100, &"jax")
+	await _frames(3)
+	_check("character: back to Jax restores the model", room.character.id == &"jax"
+			and fighter.get_node_or_null(^"ModelVisual") != null, "")

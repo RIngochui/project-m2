@@ -1,0 +1,170 @@
+[gd_resource type="Resource" script_class="EnemyArchetype" format=3]
+
+[ext_resource type="Script" path="res://enemies/enemy_archetype.gd" id="1_arch"]
+[ext_resource type="Script" path="res://enemies/enemy_move_choice.gd" id="2_choice"]
+[ext_resource type="Resource" path="res://fighter/brawler_stats.tres" id="3_stats"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/brawler_moveset.tres" id="4_moves"]
+
+[sub_resource type="Resource" id="C0"]
+script = ExtResource("2_choice")
+slot = &"jab_1"
+weight = 1.0
+range_min = 0.0
+range_max = 11.0
+height_min = -6.0
+height_max = 10.0
+approach = 0
+air_frame = 3
+
+[sub_resource type="Resource" id="C1"]
+script = ExtResource("2_choice")
+slot = &"ftilt"
+weight = 1.0
+range_min = 8.0
+range_max = 16.0
+height_min = -6.0
+height_max = 10.0
+approach = 0
+air_frame = 3
+
+[sub_resource type="Resource" id="C2"]
+script = ExtResource("2_choice")
+slot = &"dtilt"
+weight = 0.7
+range_min = 0.0
+range_max = 13.0
+height_min = -6.0
+height_max = 6.0
+approach = 0
+air_frame = 3
+
+[sub_resource type="Resource" id="C3"]
+script = ExtResource("2_choice")
+slot = &"fsmash"
+weight = 0.6
+range_min = 6.0
+range_max = 16.0
+height_min = -6.0
+height_max = 10.0
+approach = 0
+air_frame = 3
+
+[sub_resource type="Resource" id="C4"]
+script = ExtResource("2_choice")
+slot = &"usmash"
+weight = 0.5
+range_min = 0.0
+range_max = 9.0
+height_min = 0.0
+height_max = 20.0
+approach = 0
+air_frame = 3
+
+[sub_resource type="Resource" id="C5"]
+script = ExtResource("2_choice")
+slot = &"dash_attack"
+weight = 0.8
+range_min = 14.0
+range_max = 40.0
+height_min = -6.0
+height_max = 8.0
+approach = 1
+air_frame = 3
+
+[sub_resource type="Resource" id="C6"]
+script = ExtResource("2_choice")
+slot = &"grab"
+weight = 0.7
+range_min = 0.0
+range_max = 9.0
+height_min = -6.0
+height_max = 8.0
+approach = 0
+air_frame = 3
+
+[sub_resource type="Resource" id="C7"]
+script = ExtResource("2_choice")
+slot = &"dash_grab"
+weight = 0.4
+range_min = 12.0
+range_max = 30.0
+height_min = -6.0
+height_max = 8.0
+approach = 1
+air_frame = 3
+
+[sub_resource type="Resource" id="C8"]
+script = ExtResource("2_choice")
+slot = &"nair"
+weight = 0.8
+range_min = 0.0
+range_max = 14.0
+height_min = -4.0
+height_max = 16.0
+approach = 2
+air_frame = 3
+
+[sub_resource type="Resource" id="C9"]
+script = ExtResource("2_choice")
+slot = &"fair"
+weight = 0.8
+range_min = 6.0
+range_max = 20.0
+height_min = -4.0
+height_max = 16.0
+approach = 2
+air_frame = 4
+
+[sub_resource type="Resource" id="C10"]
+script = ExtResource("2_choice")
+slot = &"uair"
+weight = 0.6
+range_min = 0.0
+range_max = 10.0
+height_min = 8.0
+height_max = 30.0
+approach = 2
+air_frame = 3
+
+[sub_resource type="Resource" id="C11"]
+script = ExtResource("2_choice")
+slot = &"bair"
+weight = 0.3
+range_min = 4.0
+range_max = 14.0
+height_min = -4.0
+height_max = 14.0
+approach = 2
+air_frame = 4
+
+[resource]
+script = ExtResource("1_arch")
+display_name = "Sparring Bot"
+token_cost = 1
+stats = ExtResource("3_stats")
+moveset = ExtResource("4_moves")
+height = 1.6
+body_color = Color(0.85, 0.22, 0.2, 1)
+accent_color = Color(1, 0.85, 0.3, 1)
+reaction_frames = 10
+think_min = 12
+think_max = 28
+wait_distance_min = 18.0
+wait_distance_max = 32.0
+run_distance = 25.0
+side_switch_chance = 0.15
+taunt_chance = 0.04
+aggression = 0.85
+token_cooldown_min = 15
+token_cooldown_max = 40
+approach_timeout = 150
+shield_chance = 0.4
+spot_dodge_chance = 0.15
+di_chance = 0.65
+tech_chance = 0.55
+mash_chance = 0.5
+getup_delay_min = 4
+getup_delay_max = 20
+pummels_max = 2
+throw_weights = Dictionary[StringName, float]({&"fthrow": 1.0, &"bthrow": 1.0, &"uthrow": 0.6, &"dthrow": 0.6})
+moves = Array[ExtResource("2_choice")]([SubResource("C0"), SubResource("C1"), SubResource("C2"), SubResource("C3"), SubResource("C4"), SubResource("C5"), SubResource("C6"), SubResource("C7"), SubResource("C8"), SubResource("C9"), SubResource("C10"), SubResource("C11")])

@@ -47,8 +47,9 @@ func build(l: ArenaLayout, s: ArenaSet, first_trap_id := 1) -> void:
 	for t in l.traps:
 		add_child(_trap(t, tid))
 		tid += 1
-	left_barrier = _barrier(-1)
-	right_barrier = _barrier(1)
+	if l.barriers:
+		left_barrier = _barrier(-1)
+		right_barrier = _barrier(1)
 	if l.hatch.size != Vector2.ZERO:
 		var lid_mat := StandardMaterial3D.new()
 		lid_mat.albedo_color = mat.albedo_color.lightened(0.25)
@@ -63,9 +64,16 @@ func build(l: ArenaLayout, s: ArenaSet, first_trap_id := 1) -> void:
 
 ## Closes or opens the side barriers. `left` / `right` = that side's exit open.
 func set_exits(left: bool, right: bool, down: bool) -> void:
-	left_barrier.open = left
-	right_barrier.open = right
+	if left_barrier != null:
+		left_barrier.open = left
+		right_barrier.open = right
 	set_hatch_open(down)
+
+
+## True if the side exit on `side` (-1 left, 1 right) is open.
+func side_open(side: int) -> bool:
+	var b := left_barrier if side < 0 else right_barrier
+	return b != null and b.open
 
 
 func set_hatch_open(o: bool) -> void:
@@ -93,11 +101,11 @@ func has_hatch() -> bool:
 ## open (the side and hatch exits know from their barrier and hatch).
 func exit_taken(world_pos: Vector3, top_open: bool) -> StringName:
 	var pos := world_pos - global_position
-	if right_barrier.open and pos.x > layout.half_width + SIDE_EXIT_PAST:
+	if side_open(1) and pos.x > layout.half_width + SIDE_EXIT_PAST:
 		return &"right"
-	if left_barrier.open and pos.x < -layout.half_width - SIDE_EXIT_PAST:
+	if side_open(-1) and pos.x < -layout.half_width - SIDE_EXIT_PAST:
 		return &"left"
-	if top_open and layout.top_exit.has_point(Vector2(pos.x, pos.y)):
+	if top_open and layout.top_exit.size != Vector2.ZERO and layout.top_exit.has_point(Vector2(pos.x, pos.y)):
 		return &"top"
 	if _hatch_open and pos.y < layout.hatch.end.y - HATCH_EXIT_BELOW \
 			and pos.x >= layout.hatch.position.x - 0.3 and pos.x <= layout.hatch.end.x + 0.3:
@@ -172,7 +180,7 @@ func _ledge_corners() -> Array[Vector3]:
 		for side in [-1, 1]:
 			var x: float = r.position.x if side < 0 else r.end.x
 			var y: float = r.end.y
-			if absf(x) > layout.half_width - LEDGE_BARRIER_GAP:
+			if layout.barriers and absf(x) > layout.half_width - LEDGE_BARRIER_GAP:
 				continue
 			var probe := Vector2(x + side * 0.05, y - 0.05)
 			var covered := false

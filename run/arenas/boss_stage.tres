@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ArenaLayout" format=3]
+
+[ext_resource type="Script" path="res://run/arena_layout.gd" id="1_layout"]
+
+[resource]
+script = ExtResource("1_layout")
+id = &"boss_stage"
+barriers = false
+half_width = 9.0
+floor_blocks = Array[Rect2]([Rect2(-9.0, -3.0, 18.0, 3.0)])
+platforms = Array[Vector3]([Vector3(-4.5, 2.6, 3.4), Vector3(4.5, 2.6, 3.4), Vector3(0.0, 5.2, 3.4)])
+enemy_spawns = Array[Vector2]([Vector2(5.0, 0.05)])
+entry_left = Vector2(-5.0, 0.05)
+entry_right = Vector2(5.0, 0.05)
+entry_bottom = Vector2(-5.0, 0.05)
+entry_top = Vector2(-5.0, 0.05)
+top_exit = Rect2(0.0, 0.0, 0.0, 0.0)
+hatch = Rect2(0.0, 0.0, 0.0, 0.0)
+camera_bounds = Rect2(-20.0, -10.0, 40.0, 26.0)

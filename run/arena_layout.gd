@@ -13,6 +13,9 @@ extends Resource
 
 ## Unique id (the run's map and tests use it).
 @export var id: StringName = &""
+## Side barriers at the edges. Off for open arenas (the boss): blast lines
+## on every side instead, and ledges anywhere.
+@export var barriers := true
 ## Side barriers sit at x = -half_width and +half_width.
 @export var half_width := 11.0
 ## Solid floor blocks (Rect2: bottom-left corner and size). Floors should run

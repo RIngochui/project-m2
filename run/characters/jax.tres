@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="CharacterData" format=3]
+
+[ext_resource type="Script" path="res://run/character_data.gd" id="1_char"]
+[ext_resource type="Resource" path="res://fighter/brawler_stats.tres" id="2_stats"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/brawler_moveset.tres" id="3_moves"]
+[ext_resource type="PackedScene" path="res://assets/models/jax.glb" id="4_model"]
+
+[resource]
+script = ExtResource("1_char")
+id = &"jax"
+display_name = "Jax"
+description = "Jetpack brawler. Fast, combo-heavy, recovers with a charge-and-dash."
+stats = ExtResource("2_stats")
+moveset = ExtResource("3_moves")
+model_scene = ExtResource("4_model")
+height = 1.6
+starter = true

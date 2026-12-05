@@ -8,6 +8,8 @@ extends Node3D
 ##   &"fight"   barriers closed, waves spawn one after another (RunRules)
 ##   &"reward"  set cleared: pick 1 of 3 (choose_reward), the fight is over
 ##   &"explore" exits open; leaving through one enters the next arena
+##   &"boss"    1v1 with the boss in its open arena (after enough clears,
+##              the next exit leads here); beating it wins and unlocks it
 ##   &"over"    the run ended (run.result is &"won" or &"lost")
 ## Every arena entry is a fight, cleared or not: re-entering a cleared arena
 ## spawns a new wave set, built from total waves cleared like any other.
@@ -23,12 +25,25 @@ signal reward_offered(items: Array[ItemData])
 ## A new arena was entered (the HUD map updates).
 signal arena_entered(cell: Vector2i)
 signal run_over(result: StringName)
+## The boss fight started.
+signal boss_started(boss: BossData)
 
 @export var rules: RunRules = preload("res://run/run_rules.tres")
 @export var item_pool: ItemPool = preload("res://run/item_pool.tres")
 @export var arena_sets: Array[ArenaSet] = [
 	preload("res://run/arenas/set_docks.tres"), preload("res://run/arenas/set_rooftops.tres"),
 ]
+## The boss at the end of the run.
+@export var boss: BossData = preload("res://run/bosses/placeholder_boss.tres")
+## Playable characters (character select lists them; unlocked by Unlocks
+## unless `starter`).
+@export var characters: Array[CharacterData] = [
+	preload("res://run/characters/jax.tres"), preload("res://run/characters/sparring_bot.tres"),
+]
+## The character the first run on ready uses (character select sets it).
+@export var start_character: StringName = &"jax"
+## Where unlocks are saved (tests point this elsewhere).
+@export var save_path := Unlocks.DEFAULT_PATH
 ## Seed for the run. 0 = pick one from the clock when the run starts (the
 ## only non-seeded choice; everything after derives from it).
 @export var run_seed := 0
@@ -67,6 +82,11 @@ var _pending_choice := {}
 var _held_input: InputSource
 ## A new run was asked for (summary screen); started on the next tick.
 var _want_new_run := false
+## The boss fighter during the boss fight, and its stocks left.
+var boss_fighter: Fighter
+var boss_stocks := 0
+## The character being played.
+var character: CharacterData
 
 @onready var fighter: Fighter = $Fighter
 @onready var camera: FightCamera = $Camera
@@ -94,7 +114,7 @@ func _ready() -> void:
 	juice.watch_fighter(fighter)
 	world.slow_motion.enabled = fighter.input is PlayerInput
 	if auto_start:
-		start_run(run_seed if run_seed != 0 else new_seed())
+		start_run(run_seed if run_seed != 0 else new_seed(), start_character)
 
 
 ## Starts a fresh run with `seed` in the first arena.
@@ -104,6 +124,7 @@ func start_run(seed: int, who: StringName = &"jax") -> void:
 	offer = []
 	run = RunState.create(seed, rules, who)
 	world.set_physics_process(true)
+	_apply_character(find_character(who))
 	fighter.stats = base_stats
 	fighter.kos = 0
 	_enter(Vector2i.ZERO, &"left", true)
@@ -121,6 +142,53 @@ func _physics_process(_delta: float) -> void:
 		&"fight": _tick_fight()
 		&"reward": _tick_reward()
 		&"explore": _tick_explore()
+
+
+func find_character(id: StringName) -> CharacterData:
+	for c in characters:
+		if c.id == id:
+			return c
+	return characters[0] if not characters.is_empty() else null
+
+
+## Characters you may pick: starters plus unlocked ones.
+func playable_characters() -> Array[CharacterData]:
+	var out: Array[CharacterData] = []
+	for c in characters:
+		if c.starter or Unlocks.is_unlocked(c.id, save_path):
+			out.append(c)
+	return out
+
+
+## Puts `c`'s body, moves and look on the player.
+func _apply_character(c: CharacterData) -> void:
+	if c == null or c == character:
+		return
+	character = c
+	base_stats = c.stats
+	fighter.moveset = c.moveset
+	fighter.body_color = c.body_color
+	var col := fighter.get_node_or_null(^"Collision") as CollisionShape3D
+	if col != null:
+		var shape := CapsuleShape3D.new()
+		shape.radius = EnemyLook.radius_for(c.height)
+		shape.height = c.height
+		col.shape = shape
+		col.position = Vector3(0.0, c.height * 0.5, 0.0)
+	var old := fighter.get_node_or_null(^"ModelVisual")
+	if old != null:
+		fighter.remove_child(old)
+		old.queue_free()
+	for p: NodePath in [^"Visual/Body", ^"Visual/Nose"]:
+		var n := fighter.get_node_or_null(p) as Node3D
+		if n != null:
+			n.visible = c.model_scene == null
+	if c.model_scene != null:
+		var v := FighterVisual.new()
+		v.name = "ModelVisual"
+		v.model_scene = c.model_scene
+		v.placeholder_paths = [^"Visual/Body", ^"Visual/Nose"]
+		fighter.add_child(v)
 
 
 ## A fresh run seed. The clock is the one non-seeded input; everything in the
@@ -147,11 +215,14 @@ func exit_hint() -> String:
 	if arena == null:
 		return ""
 	var parts := PackedStringArray()
-	if arena.left_barrier.open:
+	if arena.side_open(-1):
 		parts.append("back left")
 	if arena.is_hatch_open():
 		parts.append("drop through the hatch")
-	return (", " + ", ".join(parts)) if not parts.is_empty() else ""
+	var hint := (", " + ", ".join(parts)) if not parts.is_empty() else ""
+	if boss_ready():
+		hint += ". THE BOSS AWAITS: any exit"
+	return hint
 
 
 # --- Arenas ---------------------------------------------------------------------
@@ -163,28 +234,37 @@ func _enter(c: Vector2i, side: StringName, first := false) -> void:
 		run.percent = fighter.percent
 	run.enter(c)
 	_clear_enemies()
+	_build_arena(map.layout_for(run, c), map.set_for(c))
+	_place_player(arena.entry_point(side))
+	arena_entered.emit(c)
+	_start_fight()
+
+
+## Replaces the arena with one built from `layout`, and points the camera and
+## blast lines at it.
+func _build_arena(layout: ArenaLayout, look: ArenaSet) -> void:
 	if arena != null:
 		remove_child(arena)
 		arena.queue_free()
-	var layout := map.layout_for(run, c)
 	arena = Arena.new()
-	arena.build(layout, map.set_for(c))
+	arena.build(layout, look)
 	add_child(arena)
 	for t in arena.traps():
 		juice.watch_trap(t)
-	if environment != null and environment.environment != null:
-		environment.environment.background_color = map.set_for(c).sky_color
+	if environment != null and environment.environment != null and look != null:
+		environment.environment.background_color = look.sky_color
 	blast_zones = BlastZones.from_bounds(layout.camera_bounds, blast_margin)
 	world.blast_zones = blast_zones
 	camera.bounds = layout.camera_bounds
-	var at := arena.entry_point(side)
+
+
+## The player at `at` with the carried damage; respawns there too.
+func _place_player(at: Vector3) -> void:
 	fighter.respawn(at)
 	fighter.percent = run.percent
 	fighter.spawn_point = at
 	fighter.invincible_frames = 0
 	camera.snap()
-	arena_entered.emit(c)
-	_start_fight()
 
 
 func _start_fight() -> void:
@@ -310,12 +390,57 @@ func _tick_explore() -> void:
 	var ex := arena.exit_taken(fighter.global_position, true)
 	if ex == &"":
 		return
+	if boss_ready():
+		_enter_boss()
+		return
 	_enter(map.neighbor(run.cell, ex), RunMap.ENTRY_SIDE[ex])
+
+
+# --- Boss -----------------------------------------------------------------------
+
+## Enough wave sets cleared: the next exit leads to the boss.
+func boss_ready() -> bool:
+	return boss != null and not run.at_boss and run.sets_cleared >= rules.boss_after_sets
+
+
+func _enter_boss() -> void:
+	run.percent = fighter.percent
+	run.at_boss = true
+	_clear_enemies()
+	_build_arena(boss.arena, boss.arena_set)
+	var at := arena.entry_point(&"left")
+	_place_player(at)
+	rng.seed = run.cell_seed(Vector2i(-1, -1), RunMap.SALT_AI)
+	var b_at := arena.enemy_spawn(0)
+	boss_fighter = EnemySpawner.spawn(self, boss.archetype, b_at, -1, 1, fighter, director, rng)
+	boss_fighter.add_to_group(&"bosses")
+	juice.watch_fighter(boss_fighter)
+	boss_stocks = boss.stocks
+	_set_phase(&"boss")
+	boss_started.emit(boss)
+
+
+func _boss_ko() -> void:
+	boss_stocks -= 1
+	if boss_stocks > 0:
+		return  # it respawns on its own (Fighter ko state), invincible for a bit
+	director.release(boss_fighter)
+	boss_fighter.remove_from_group(&"fighters")
+	boss_fighter.queue_free()
+	boss_fighter = null
+	run.enemies_kod += 1
+	if boss.unlocks != null:
+		Unlocks.unlock(boss.unlocks.id, save_path)
+	juice.wave_cleared()
+	_end(&"won")
 
 
 # --- KOs ------------------------------------------------------------------------
 
 func _on_fighter_ko(f: Fighter, _at: Vector3, _side: StringName) -> void:
+	if f == boss_fighter and boss_fighter != null:
+		_boss_ko()
+		return
 	if f == fighter:
 		run.stocks -= 1
 		if run.stocks <= 0:
@@ -334,6 +459,10 @@ func _clear_enemies() -> void:
 		e.remove_from_group(&"fighters")
 		e.queue_free()
 	enemies.clear()
+	if boss_fighter != null:
+		boss_fighter.remove_from_group(&"fighters")
+		boss_fighter.queue_free()
+		boss_fighter = null
 	director.clear()
 	_gap_left = 0
 

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CharacterData" format=3]
+
+[ext_resource type="Script" path="res://run/character_data.gd" id="1_char"]
+[ext_resource type="Resource" path="res://fighter/brawler_stats.tres" id="2_stats"]
+[ext_resource type="Resource" path="res://combat/moves/brawler/brawler_moveset.tres" id="3_moves"]
+
+[resource]
+script = ExtResource("1_char")
+id = &"sparring_bot"
+display_name = "Sparring Bot"
+description = "Placeholder boss, unlocked by beating it. Jax's moves in a red shell until the real boss is decided."
+stats = ExtResource("2_stats")
+moveset = ExtResource("3_moves")
+body_color = Color(0.85, 0.22, 0.2, 1)
+height = 1.6

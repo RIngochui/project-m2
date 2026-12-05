@@ -52,6 +52,7 @@ func _run_all() -> void:
 	_case_damage_mult_stat()
 	_case_arena_data()
 	_case_arena_build()
+	_case_unlocks_file()
 	await _case_barrier_blocks_movement()
 	await _case_barrier_kos_in_hitstun()
 	await _case_barrier_kos_player_too()
@@ -376,6 +377,26 @@ func _case_arena_build() -> void:
 	a.set_hatch_open(false)
 	root.remove_child(a)
 	a.free()
+
+
+# --- Unlocks --------------------------------------------------------------------
+
+func _case_unlocks_file() -> void:
+	var path := "user://test_unlocks.json"
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	_check("unlocks: nothing without a file", Unlocks.unlocked(path).is_empty(), "")
+	var first := Unlocks.unlock(&"sparring_bot", path)
+	var again := Unlocks.unlock(&"sparring_bot", path)
+	var d := Unlocks.load_file(path)
+	_check("unlocks: unlock saves once", first and not again and Unlocks.is_unlocked(&"sparring_bot", path)
+			and (d.unlocked as Array).size() == 1, str(d))
+	_check("unlocks: file is versioned", int(d.version) == Unlocks.VERSION, str(d))
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string("not json")
+	f.close()
+	_check("unlocks: a broken file reads as empty", Unlocks.unlocked(path).is_empty(), "")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
 # --- Side barriers --------------------------------------------------------------

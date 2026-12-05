@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="BossData" format=3]
+
+[ext_resource type="Script" path="res://run/boss_data.gd" id="1_boss"]
+[ext_resource type="Resource" path="res://enemies/archetypes/boss_placeholder.tres" id="2_arch"]
+[ext_resource type="Resource" path="res://run/arenas/boss_stage.tres" id="3_arena"]
+[ext_resource type="Resource" path="res://run/arenas/set_rooftops.tres" id="4_set"]
+[ext_resource type="Resource" path="res://run/characters/sparring_bot.tres" id="5_char"]
+
+[resource]
+script = ExtResource("1_boss")
+id = &"sparring_bot"
+display_name = "Sparring Bot"
+archetype = ExtResource("2_arch")
+stocks = 2
+arena = ExtResource("3_arena")
+arena_set = ExtResource("4_set")
+unlocks = ExtResource("5_char")
