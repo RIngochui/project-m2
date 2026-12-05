@@ -195,6 +195,13 @@ extends Resource
 @export var barrier_hitlag := 8
 ## ...and the launch bounces back off it, times this (keeps the hitstun).
 @export var barrier_bounce_mult := 0.7
+## Slower than this into the barrier (units/frame), a fighter in hitstun is
+## only blocked, not zapped: jabs and drift against the wall don't zap
+## (a jab knock arrives at ~0.5-0.7, a real launch at ~1+).
+@export var barrier_zap_min_speed := 0.8
+## After a zap, the barrier only blocks this fighter for this many frames,
+## so a pinned fighter can't be zap-locked.
+@export var barrier_rezap_frames := 45
 
 @export_group("Wall splat")
 ## A tumbling fighter hitting a wall at least this fast (units/frame, the part

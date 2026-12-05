@@ -108,6 +108,7 @@ offset = Vector2(-8.0, 15.0)
 radius = 3.906
 damage = 12.0
 angle = 80
+reverse = true
 base_knockback = 30.0
 knockback_growth = 110.0
 fixed_knockback = 0.0

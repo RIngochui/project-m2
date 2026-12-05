@@ -168,6 +168,8 @@ var trap_requested := false
 
 var _ledge_cooldowns := {}
 var _jumpsquat_dodge := false
+## Frames left in which a side barrier only blocks us (no zap).
+var _zap_cooldown := 0
 var _landing_lag := 0
 var _move_from := Vector3.ZERO
 var _move_to := Vector3.ZERO
@@ -262,6 +264,8 @@ func tick() -> void:
 		_tick_hitlag()
 		return
 	_since_hitlag += 1
+	if _zap_cooldown > 0:
+		_zap_cooldown -= 1
 	_track_tech_press(false)
 	state_frame += 1
 	_update_continuation()
@@ -905,6 +909,9 @@ func _resolve_barriers() -> void:
 ## clamps us inside).
 func _barrier_zap(b: SideBarrier) -> bool:
 	var speed := maxf(launch_vel.x * b.side, 0.0)
+	if speed < rules.barrier_zap_min_speed or _zap_cooldown > 0:
+		return false  # a touch, not an impact: just blocked
+	_zap_cooldown = rules.barrier_rezap_frames
 	percent = minf(percent + rules.barrier_damage, rules.max_percent)
 	if speed >= rules.barrier_ko_speed or percent >= rules.barrier_ko_percent:
 		global_position.x = b.line_x() + b.side * 0.05

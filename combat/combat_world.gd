@@ -431,10 +431,11 @@ func _apply(attacker: Fighter, target: Fighter, h: HitboxData, move_id: StringNa
 		rec.kb = kb
 		rec.hitstun = Knockback.hitstun(rules, kb)
 		rec.angle = angle
-		rec.launch_angle = Knockback.world_angle(angle, attacker.facing)  # replaced after DI
+		var dir := -attacker.facing if h.reverse else attacker.facing
+		rec.launch_angle = Knockback.world_angle(angle, dir)  # replaced after DI
 		rec.di = 0.0
 		target.last_hit = rec
-		target.take_hit(kb, angle, attacker.facing, rec.hitlag, dmg)
+		target.take_hit(kb, angle, dir, rec.hitlag, dmg)
 		if kb >= rules.body_hit_min_kb:
 			target.start_body_launch(attacker.fighter_id)
 	attacker.start_hitlag(Knockback.hitlag(rules, dmg))

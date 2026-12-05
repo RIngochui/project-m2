@@ -47,6 +47,7 @@ func _run_all() -> void:
 	_case_slots_and_replace()
 	_case_instant_items()
 	_case_offers()
+	_case_no_duplicate_stat_items()
 	_case_wave_plan_seeded()
 	_case_wave_plan_scales_with_waves_cleared()
 	_case_damage_mult_stat()
@@ -58,6 +59,7 @@ func _run_all() -> void:
 	await _case_barrier_blocks_movement()
 	await _case_barrier_kos_in_hitstun()
 	await _case_barrier_kos_player_too()
+	await _case_barrier_no_zap_lock()
 	await _case_open_barrier_is_an_exit()
 	print("\n".join(results))
 	print("\n%d failed" % failures)
@@ -169,6 +171,24 @@ func _case_instant_items() -> void:
 	for k in 4:
 		run.items.append(&"lead_boots")
 	_check("instant: works with full slots", POOL.take(POOL.find(&"first_aid"), run), "")
+
+
+## Playtest: duplicate stat items stacked into broken builds. Every stat
+## item is one per run: once held it's never offered again.
+func _case_no_duplicate_stat_items() -> void:
+	var run := RunState.create(5, RULES)
+	var held: Array[StringName] = [&"brass_knuckles", &"jet_booster", &"feather_pack"]
+	for id in held:
+		POOL.take(POOL.find(id), run)
+	var dupes := 0
+	var rng := _rng(9)
+	for i in 300:
+		for it in POOL.offer(rng, RULES.offer_count, run):
+			if it.id in held:
+				dupes += 1
+	var all_one := POOL.items.all(func(it: ItemData) -> bool: return it.is_instant() or it.max_stacks == 1)
+	_check("items: every stat item is one per run; held ones are never offered", dupes == 0 and all_one,
+		"%d duplicate offers in 300, all stat items max 1: %s" % [dupes, all_one])
 
 
 func _case_offers() -> void:
@@ -594,6 +614,42 @@ func _case_barrier_kos_player_too() -> void:
 			break
 	_check("barrier: player KO'd on a strong launch, same rule", hit, str(kos))
 	await _frames(int(fighter.rules.respawn_delay) + 10)
+	_clear_barriers(bs)
+
+
+## Playtest bug: a fighter pinned against the barrier in hitstun was zapped
+## again and again (each zap's hitlag kept it in hitstun) until the % KO.
+## A soft touch only blocks; one real bounce zaps once.
+func _case_barrier_no_zap_lock() -> void:
+	var bs := _barriers()
+	var dummy_in := dummy.input as ScriptedInput
+	var shocks: Array = []
+	var cb := func(side: int, ko: bool) -> void: shocks.append([side, ko])
+	dummy.barrier_shocked.connect(cb)
+	# Against the wall, knocked softly into it, holding toward it (DI / drift).
+	await _place(-3.0, bs[1].limit_x() - 0.05)
+	dummy_in.load_steps([[200, {"x": 1.0}]])
+	dummy.take_hit(20.0, 30.0, 1, 0, 0.0)
+	await _frames(150)
+	# Small hits again and again while pinned (jabs into the wall).
+	for i in 6:
+		dummy.take_hit(25.0, 20.0, 1, 2, 0.0)
+		await _frames(12)
+	var soft := shocks.size()
+	var soft_pct := dummy.percent
+	# A real bounce, still holding toward the wall afterwards.
+	shocks.clear()
+	await _place(-3.0, 3.5)
+	dummy_in.load_steps([[200, {"x": 1.0}]])
+	dummy.take_hit(60.0, 45.0, 1, 0, 0.0)
+	await _frames(150)
+	var bounce := shocks.size()
+	dummy.barrier_shocked.disconnect(cb)
+	dummy_in.load_steps([])
+	_check("barrier: a soft touch in hitstun only blocks; one bounce zaps once, never a zap lock",
+		soft == 0 and soft_pct < 20.0 and bounce == 1 and kos.is_empty(),
+		"soft: %d zaps, %.0f%%; bounce: %d zaps; kos %s" % [soft, soft_pct, bounce, kos])
+	await _frames(30)
 	_clear_barriers(bs)
 
 

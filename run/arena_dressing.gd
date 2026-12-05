@@ -231,9 +231,15 @@ func _under_floor() -> void:
 
 # --- Floor, ledges, platforms -----------------------------------------------------
 
-## A lighter strip along the top front edge of each floor block.
+## Lift for dressing that sits on a surface, so its faces never share a
+## plane with the floor (that z-fights: the floor flickers).
+const LIFT := 0.006
+
+
+## A lighter strip along the top front edge of each floor block. A thin
+## strip at the front, its top just above the floor's, never coplanar.
 func _floor_trim(r: Rect2) -> void:
-	_box(Vector3(r.size.x, 0.22, 2.08), Vector3(r.get_center().x, r.end.y - 0.11, 0.0), look.trim_color)
+	_box(Vector3(r.size.x + 0.02, 0.22, 0.3), Vector3(r.get_center().x, r.end.y - 0.11 + LIFT, 0.89), look.trim_color)
 	if look.style == ROOFTOPS and is_zero_approx(r.end.y):
 		_box(Vector3(r.size.x, 0.35, 0.25), Vector3(r.get_center().x, r.end.y + 0.17, -0.95), look.trim_color)
 
@@ -243,7 +249,7 @@ func _ledge_caps() -> void:
 	for c in _ledge_points():
 		var root := Node3D.new()
 		root.name = "LedgeCap"
-		root.position = Vector3(c.x - c.z * 0.25, c.y - 0.2, 0.0)
+		root.position = Vector3(c.x - c.z * 0.25, c.y - 0.2 + LIFT * 2.0, 0.0)
 		add_child(root, true)
 		for k in 4:
 			var stripe := MeshInstance3D.new()

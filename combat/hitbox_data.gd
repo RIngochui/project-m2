@@ -24,6 +24,10 @@ extends Resource
 ## Launch angle in degrees, Melee convention: 0 = forward, 90 = up,
 ## 270 = down (spike). 361 = Sakurai angle (stored now, resolved with knockback).
 @export_range(0, 361) var angle := 45
+## Launch toward the attacker's back instead of its front: for hitboxes
+## behind the attacker (back air, the back hit of down smash), so they send
+## the way they hit. The angle is mirrored (45 forward = 45 backward).
+@export var reverse := false
 ## Melee "base knockback": knockback added regardless of the target's percent.
 @export var base_knockback := 0.0
 ## Melee "knockback growth" (knockback scaling), in percent: 100 = normal growth.

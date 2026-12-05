@@ -131,6 +131,7 @@ func _run_all() -> void:
 	await _case_aerial_selection()
 	await _case_fair_sweetspot()
 	await _case_dair_spike()
+	await _case_back_hits_send_back()
 	await _case_aerial_landing_lag()
 	# Specials (milestone 12)
 	await _case_up_special_ledge()
@@ -1691,6 +1692,32 @@ func _case_fair_sweetspot() -> void:
 		"clean frame %d KB %.2f (want %.2f) at %.0f deg, hitlag %d; late frame %d KB %.2f (want %.2f)"
 			% [h1.get("move_frame", 0), h1.get("kb", 0.0), kb1, h1.get("launch_angle", -1.0), h1.get("hitlag", 0),
 				h2.get("move_frame", 0), h2.get("kb", 0.0), kb2])
+
+
+## Playtest: back air sent forward. Hitboxes behind the attacker
+## (HitboxData.reverse) launch toward its back, and the victim still faces it.
+func _case_back_hits_send_back() -> void:
+	await _air_duel(-0.9, 0.0, 60.0)
+	fighter.start_move(base_moveset.get_move(&"bair"))
+	await _play([], 30)
+	var bair_angle: float = dummy.last_hit.get("launch_angle", -1.0)
+	var bair_left: bool = samples.any(func(s): return s.dummy_launch.x < -0.1)
+	var faces := dummy.facing == 1
+	await _setup(0, -0.8)
+	dummy.percent = 60.0
+	fighter.start_move(base_moveset.get_move(&"dsmash"))
+	await _play([], 40)
+	var ds_angle: float = dummy.last_hit.get("launch_angle", -1.0)
+	await _setup(0, 0.8)
+	dummy.percent = 60.0
+	fighter.start_move(base_moveset.get_move(&"dsmash"))
+	await _play([], 40)
+	var ds_front: float = dummy.last_hit.get("launch_angle", -1.0)
+	_check("Back air and down smash's back hit launch backward; the front hit still forward",
+		bair_angle > 90.0 and bair_angle < 270.0 and bair_left and faces
+			and ds_angle > 90.0 and ds_angle < 270.0 and (ds_front < 90.0 or ds_front > 270.0),
+		"bair %.0f deg (moved left %s, faces attacker %s); dsmash back %.0f, front %.0f"
+			% [bair_angle, bair_left, faces, ds_angle, ds_front])
 
 
 func _case_dair_spike() -> void:
