@@ -9,6 +9,8 @@ Options after the "--":
     --out PATH      output .glb (default: assets/models/<blend name>.glb)
     --armature NAME armature object to export (default: the only armature)
     --check         only run the checks, don't write a file
+    --height M      expected model height in meters (default: by file name,
+                    grunt 1.4, elite 2.0, anything else 1.6)
 
 What it does:
   * forces the scene to 60 fps (one Blender frame = one game frame)
@@ -35,17 +37,21 @@ import mathutils
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 ANIMATIONS_MD = os.path.join(REPO, "docs", "ANIMATIONS.md")
 TARGET_HEIGHT = 1.6
+HEIGHTS = {"grunt": 1.4, "elite": 2.0}  # docs/STYLE.md, by .blend name
 HEIGHT_TOLERANCE = 0.15
 ROOT_MOTION_TOLERANCE = 0.01  # meters the root may drift over an action
 
 
 def parse_args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    opts = {"out": None, "armature": None, "check": False}
+    opts = {"out": None, "armature": None, "check": False, "height": None}
     i = 0
     while i < len(argv):
         if argv[i] == "--check":
             opts["check"] = True
+        elif argv[i] == "--height" and i + 1 < len(argv):
+            opts["height"] = float(argv[i + 1])
+            i += 1
         elif argv[i] in ("--out", "--armature") and i + 1 < len(argv):
             opts[argv[i][2:]] = argv[i + 1]
             i += 1
@@ -107,7 +113,7 @@ def root_drift(arm, action):
     return drift
 
 
-def check(arm):
+def check(arm, target_height=TARGET_HEIGHT):
     problems = []
     scene = bpy.context.scene
     if scene.render.fps != 60 or scene.render.fps_base != 1:
@@ -119,8 +125,8 @@ def check(arm):
     if tuple(round(s, 4) for s in arm.scale) != (1.0, 1.0, 1.0):
         problems.append("Armature scale is %s; apply scale (Ctrl+A) so it is 1,1,1." % (tuple(arm.scale),))
     h = world_height(arm)
-    if h and abs(h - TARGET_HEIGHT) > HEIGHT_TOLERANCE:
-        problems.append("Model is %.2f m tall, the target is %.1f m (feet at the origin)." % (h, TARGET_HEIGHT))
+    if h and abs(h - target_height) > HEIGHT_TOLERANCE:
+        problems.append("Model is %.2f m tall, the target is %.1f m (feet at the origin)." % (h, target_height))
     bones = len(arm.data.bones)
     if bones > 30:
         problems.append("Rig has %d bones; the art bible says 20-30." % bones)
@@ -180,12 +186,12 @@ def export(arm, out):
 def main():
     opts = parse_args()
     arm = find_armature(opts["armature"])
-    problems = check(arm)
+    base = os.path.splitext(os.path.basename(bpy.data.filepath or "model.blend"))[0]
+    problems = check(arm, opts["height"] or HEIGHTS.get(base, TARGET_HEIGHT))
     for p in problems:
         print("WARNING:", p)
     if opts["check"]:
         return
-    base = os.path.splitext(os.path.basename(bpy.data.filepath or "model.blend"))[0]
     out = os.path.abspath(opts["out"] or os.path.join(REPO, "assets", "models", base + ".glb"))
     export(arm, out)
 

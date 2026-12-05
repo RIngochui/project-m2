@@ -204,7 +204,39 @@ a placeholder pose until later.
 
 ## Enemies
 
-Grunts and elites need far fewer: about 15–20 each (idle, walk, run, jump,
-fall, landing, hurt, tumble, knockdown, getup, grabbed, thrown, plus their 3–5
-attacks). Their movesets get decided in Phase 3, and this file gets a section
-for each once they are.
+The enforcers (`assets/blender/grunt.blend`, `elite.blend`) share Jax's bone
+names and reuse every non-attack action above (movement, defence, getting
+hit, grab_hold). Their attacks are named by move id, from
+`combat/moves/grunt/` and `combat/moves/elite/`. One grunt model plays the
+baton grunt, the grabber and the rusher.
+
+### Grunt (Unit 01)
+
+| Action name | What it is | Frames | Key frames |
+|---|---|---|---|
+| `baton_jab` | Baton thrust (jab) | 27 | hit 7–9 |
+| `baton_swing` | Overhead baton swing (ftilt) | 40 | hit 13–16 |
+| `baton_air` | Air baton swing (fair) | 38 | hit 9–14 |
+| `rush_lunge` | Rusher's running lunge (dash attack) | 42 | hit 4–15 |
+| `rush_spin` | Rusher's spinning air attack (nair) | 30 | hit 4–10 |
+| `grunt_grab` | Grab | 32 | grab reaches 8–9 |
+| `grunt_dash_grab` | Running grab | 40 | grab reaches 10–11 |
+| `grunt_pummel` | Pummel | 20 | hit 5 |
+| `grunt_fthrow` | Forward throw | 32 | victim released on 14 |
+| `grunt_bthrow` | Back throw | 36 | victim released on 16 |
+| `grunt_uthrow` | Up throw | 34 | victim released on 14 |
+| `grunt_dthrow` | Down throw | 30 | victim released on 15 |
+
+### Elite (Unit 09)
+
+| Action name | What it is | Frames | Key frames |
+|---|---|---|---|
+| `shield_bash` | Riot shield shove (jab) | 36 | hit 6–12 |
+| `power_overhead` | Power baton overhead slam (fsmash) | 66 | hit 26–29 |
+| `power_sweep` | Low power baton sweep (dtilt) | 44 | hit 15–19 |
+| `elite_grab` | Grab | 38 | grab reaches 10–11 |
+| `elite_pummel` | Pummel | 24 | hit 6 |
+| `elite_fthrow` | Forward throw | 40 | victim released on 18 |
+| `elite_bthrow` | Back throw | 46 | victim released on 20 |
+| `elite_uthrow` | Up throw | 42 | victim released on 18 |
+| `elite_dthrow` | Down throw | 40 | victim released on 18 |

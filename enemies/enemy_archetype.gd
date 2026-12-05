@@ -26,6 +26,9 @@ extends Resource
 @export var height := 1.4
 ## Placeholder body colour (state colours still tint it, like the player's).
 @export var body_color := Color(0.86, 0.85, 0.84)
+## The Blender model (an imported .glb) played by a FighterVisual instead of
+## the capsule. Empty = keep the coloured capsule. Visual only.
+@export var model_scene: PackedScene
 ## Visor and telegraph colour.
 @export var accent_color := Color(0.88, 0.54, 0.18)
 ## Colour of the wind-up glow shown during an attack's startup (visual only).

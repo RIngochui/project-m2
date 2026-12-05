@@ -78,14 +78,17 @@ Planned folders as phases start: `run/`, `story/`, `ui/`.
 
 ## Current phase
 
-**Phase 3: crowds and first art** (code done; waiting on art and the crowd
-playtest). Built: AI enemies (`enemies/`: EnemyInput, archetypes, attack
+**Phase 3: crowds and first art** (code done, crowd playtest passed; art is
+scripted blockouts waiting on polish). Built: AI enemies (`enemies/`: EnemyInput, archetypes, attack
 tokens), 3 grunt types and the riot-shield elite, body hits, wall splats,
 kill volumes, traps (`traps/`: fence, fan, compactor, grab-again finisher),
 juice (shake, KO flash, hit sparks, frame-counted slow motion on wave clear),
 FightCamera with per-room camera bounds that define the blast lines, and the
 Blender pipeline (`FighterVisual`, `FighterAnimMap`, `tools/blender/`).
-Left: the user's models and animations, swapping the capsule, playtest.
+Starter models by script (`tools/blender/make_jax.py`, `make_enforcers.py`)
+with every action blocked out by `pose_jax.py`; the player plays `jax.glb`,
+enemies `grunt.glb` / `elite.glb` (`EnemyArchetype.model_scene`). Left: playtest
+the art, hand polish.
 Phase 2 (combat) is done and playtested. Phase 1 (movement) is done: ground and air movement,
 wavedash, platforms, ledges, Melee shield, spot dodge, rolls, out-of-shield
 options, tap jump, input recorder. Moveset and combat rules are decided (see

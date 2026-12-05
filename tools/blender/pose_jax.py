@@ -1,7 +1,11 @@
-"""Key blockout poses into the Jet-Jax actions in assets/blender/jax.blend.
+"""Key blockout poses into the actions of Jax and the enforcers.
 
     blender --background assets/blender/jax.blend --python tools/blender/pose_jax.py -- \
-        [--save] [--preview DIR]
+        [--save] [--preview DIR [--only name,name]]
+
+Works on jax.blend, grunt.blend and elite.blend (the table is picked by the
+file name, see SETS); the enforcers share Jax's bone names, and poses scale to
+the rig's size.
 
 Every action in docs/ANIMATIONS.md gets a few key poses timed to the frame data
 there (hit poses land on the hit frames). It's a
@@ -24,6 +28,9 @@ left, +Z up), relative to the rest A-pose:
               to FK (kicks, air poses)
   spin        whole-body pitch around the hips (rolls, tumble, lying down)
   jet         jetpack pitch
+  aim_l       optional: solve the left elbow so the forearm points this many
+              degrees forward from straight down (180 = up), measured on the
+              posed rig (the elite's riot shield stays upright this way)
 """
 import math
 import os
@@ -38,7 +45,8 @@ LOOP = object()  # marker: last key repeats the first
 class Pose(dict):
     def __init__(self, **kw):
         base = dict(crouch=0.0, hip_x=0.0, lean=0.0, twist=0.0, head=0.0, stance=(0.0, 0.0),
-                    arm_l=(0, 22, 0), arm_r=(0, 22, 0), leg_l=None, leg_r=None, spin=0.0, jet=0.0)
+                    arm_l=(0, 22, 0), arm_r=(0, 22, 0), leg_l=None, leg_r=None, spin=0.0, jet=0.0,
+                    aim_l=None)
         base.update(kw)
         super().__init__(base)
 
@@ -353,6 +361,135 @@ ACTIONS.update({
 })
 
 
+# --- Enforcers (grunt.blend, elite.blend) ----------------------------------------------
+# They share Jax's movement, defence and getting-hit actions (scaled to their
+# size by Rig) and add their own attacks, named by move id (combat/moves/grunt,
+# combat/moves/elite). Their grabs and throws reuse Jax's, retimed to their
+# frame data.
+
+JAX_ATTACKS = {
+    "jab_1", "jab_2", "jab_3", "jab_rapid", "ftilt", "ftilt_up", "ftilt_down", "utilt", "dtilt",
+    "dash_attack", "fsmash", "fsmash_up", "fsmash_down", "usmash", "dsmash", "nair", "fair", "bair",
+    "uair", "dair", "grab", "dash_grab", "pummel", "fthrow", "bthrow", "uthrow", "dthrow", "getup_attack",
+}
+SHARED = {n: a for n, a in ACTIONS.items() if n not in JAX_ATTACKS and not n.startswith("special_")}
+
+
+def retime(name, length, *anchors):
+    """Jax's action `name` stretched to `length` frames, with (jax_frame,
+    new_frame) anchors (hit or release frames) landing where the new move has
+    them. Piecewise linear between 1, the anchors and the end."""
+    old_len, keys = ACTIONS[name]
+    pts = [(1, 1)] + list(anchors) + [(old_len, length)]
+
+    def remap(f):
+        for (a0, b0), (a1, b1) in zip(pts, pts[1:]):
+            if f <= a1:
+                return b0 if a1 == a0 else round(b0 + (f - a0) * (b1 - b0) / (a1 - a0))
+        return length
+
+    out = []
+    for f, pose in keys:
+        nf = remap(f)
+        if out and nf <= out[-1][0]:
+            continue  # squeezed onto the same frame: keep the earlier key
+        out.append((nf, pose))
+    return (length, out)
+
+
+GRUNT_GUARD = STANCE.but(arm_r=(50, 15, 100))  # baton held up in front
+GRUNT_ACTIONS = dict(SHARED)
+GRUNT_ACTIONS.update({
+    "baton_jab": (27, [(1, STANCE), (4, STANCE.but(twist=-15, arm_r=(40, 12, 120))),
+                       (7, STANCE.but(lean=16, twist=20, stance=(0.18, -0.12), arm_r=(92, 5, 0))),
+                       (9, STANCE.but(lean=17, twist=21, stance=(0.18, -0.12), arm_r=(94, 5, 0))),
+                       (16, STANCE.but(lean=10, arm_r=(70, 10, 60))), (27, STANCE)]),
+    "baton_swing": (40, [(1, STANCE), (9, STANCE.but(lean=-12, twist=-20, arm_r=(175, 15, 50))),
+                         (12, STANCE.but(lean=-14, twist=-22, arm_r=(178, 15, 55))),
+                         (13, STANCE.but(lean=24, twist=20, stance=(0.2, -0.13), head=-10, arm_r=(85, 5, 5))),
+                         (16, STANCE.but(lean=28, twist=24, stance=(0.2, -0.13), head=-12, arm_r=(45, 5, 0))),
+                         (28, STANCE.but(lean=12, arm_r=(40, 15, 40))), (40, STANCE)]),
+    "baton_air": (38, [(1, AIR), (6, AIR.but(lean=-12, arm_r=(170, 15, 50))),
+                       (9, AIR.but(lean=18, arm_r=(95, 5, 5), leg_l=(50, 70))),
+                       (14, AIR.but(lean=22, arm_r=(40, 5, 0), leg_l=(50, 70))),
+                       (26, AIR.but(arm_r=(40, 20, 40))), (38, AIR)]),
+    "rush_lunge": retime("dash_attack", 42, (7, 4), (16, 15)),
+    "rush_spin": (30, [(1, AIR), (4, TUCK.but(lean=10, twist=-60, arm_l=(90, 80, 0), arm_r=(90, 80, 0))),
+                       (7, TUCK.but(lean=10, twist=60, arm_l=(90, 80, 0), arm_r=(90, 80, 0))),
+                       (10, TUCK.but(lean=10, twist=-60, arm_l=(90, 80, 0), arm_r=(90, 80, 0))),
+                       (18, AIR), (30, AIR)]),
+    "grunt_grab": retime("grab", 32, (7, 8), (8, 9)),
+    "grunt_dash_grab": retime("dash_grab", 40, (11, 10), (12, 11)),
+    "grunt_pummel": retime("pummel", 20),
+    "grunt_fthrow": retime("fthrow", 32, (18, 14)),
+    "grunt_bthrow": retime("bthrow", 36, (20, 16)),
+    "grunt_uthrow": retime("uthrow", 34, (15, 14)),
+    "grunt_dthrow": retime("dthrow", 30, (20, 15)),
+})
+
+# The elite keeps the riot shield (left fist) up in front. The shield runs
+# along the forearm, so the forearm is solved to stand upright, 5 degrees back.
+SHIELD_AIM = 175
+
+
+def shield_arm(raise_=80):
+    """Upper arm forward; the elbow is solved (aim_l) so the forearm, and the
+    shield along it, stands upright."""
+    return (raise_, 20, 90)
+
+
+def shield_up(pose):
+    return pose if pose is LOOP else pose.but(arm_l=shield_arm(), aim_l=SHIELD_AIM)
+
+
+def with_shield(action):
+    length, keys = action
+    return (length, [(f, shield_up(p)) for f, p in keys])
+
+
+SHIELD_UP = shield_arm()
+# Reactions (getting hit, tumbling, lying, rolling) let the shield arm flail;
+# everything else keeps the shield raised.
+FLAIL = ("hurt_", "tumble", "knockdown", "lying", "getup", "roll_", "tech_", "wall_", "ceiling_",
+         "helpless", "shield_break", "dizzy", "thrown", "grabbed", "grab_release", "hitstun_", "ledge_",
+         "airdodge")
+ELITE_ACTIONS = {n: (a if n.startswith(FLAIL) else with_shield(a)) for n, a in SHARED.items()}
+ELITE_ACTIONS.update({
+    "idle": (61, [(1, STANCE.but(arm_l=SHIELD_UP, aim_l=SHIELD_AIM)), (31, STANCE_LOW.but(arm_l=SHIELD_UP, aim_l=SHIELD_AIM, arm_r=(57, 12, 118))),
+                  (61, LOOP)]),
+    "shield": (61, [(1, SHIELD.but(arm_l=shield_arm(88), aim_l=SHIELD_AIM, arm_r=(40, 12, 100))),
+                    (31, SHIELD.but(crouch=0.11, arm_l=shield_arm(88), aim_l=SHIELD_AIM, arm_r=(40, 12, 100))), (61, LOOP)]),
+    "shield_stun": (8, [(1, SHIELD.but(crouch=0.13, lean=4, hip_x=-0.04, arm_l=shield_arm(80), aim_l=SHIELD_AIM)),
+                        (8, SHIELD.but(arm_l=shield_arm(88), aim_l=SHIELD_AIM))]),
+    "shield_bash": (36, [(1, STANCE.but(arm_l=SHIELD_UP, aim_l=SHIELD_AIM)), (4, STANCE.but(lean=-5, twist=15, arm_l=shield_arm(50), aim_l=SHIELD_AIM)),
+                         (6, STANCE.but(lean=24, twist=-25, stance=(0.24, -0.12), arm_l=shield_arm(100), aim_l=SHIELD_AIM)),
+                         (12, STANCE.but(lean=26, twist=-27, stance=(0.24, -0.12), arm_l=shield_arm(102), aim_l=SHIELD_AIM)),
+                         (24, STANCE.but(lean=10, arm_l=shield_arm(85), aim_l=SHIELD_AIM)), (36, STANCE.but(arm_l=SHIELD_UP, aim_l=SHIELD_AIM))]),
+    "power_overhead": (66, [(1, STANCE.but(arm_l=SHIELD_UP, aim_l=SHIELD_AIM)),
+                            (18, STANCE.but(crouch=0.1, lean=-14, twist=-25, arm_r=(175, 15, 45), arm_l=(60, -5, 70))),
+                            (25, STANCE.but(crouch=0.11, lean=-16, twist=-27, arm_r=(178, 15, 50), arm_l=(60, -5, 70))),
+                            (26, STANCE.but(crouch=0.14, lean=34, twist=20, head=-15, stance=(0.26, -0.14),
+                                            arm_r=(70, 0, 0), arm_l=(20, 20, 40))),
+                            (29, STANCE.but(crouch=0.15, lean=38, twist=22, head=-15, stance=(0.26, -0.14),
+                                            arm_r=(40, 0, 0), arm_l=(20, 20, 40))),
+                            (48, STANCE.but(crouch=0.1, lean=18, arm_r=(40, 15, 40))), (66, STANCE.but(arm_l=SHIELD_UP, aim_l=SHIELD_AIM))]),
+    "power_sweep": (44, [(1, STANCE.but(arm_l=SHIELD_UP, aim_l=SHIELD_AIM)),
+                         (10, CROUCH.but(crouch=0.18, twist=-40, arm_r=(-60, 30, 30), arm_l=(80, -10, 80))),
+                         (15, CROUCH.but(crouch=0.22, lean=30, twist=35, arm_r=(45, 10, 0), arm_l=(30, 20, 60))),
+                         (19, CROUCH.but(crouch=0.22, lean=32, twist=40, arm_r=(65, 10, 0), arm_l=(30, 20, 60))),
+                         (32, CROUCH.but(crouch=0.12)), (44, STANCE.but(arm_l=SHIELD_UP, aim_l=SHIELD_AIM))]),
+    "elite_grab": with_shield(retime("grab", 38, (7, 10), (8, 11))),
+    "elite_pummel": with_shield(retime("pummel", 24, (5, 6))),
+    "elite_fthrow": with_shield(retime("fthrow", 40, (18, 18))),
+    "elite_bthrow": with_shield(retime("bthrow", 46, (20, 20))),
+    "elite_uthrow": with_shield(retime("uthrow", 42, (15, 18))),
+    "elite_dthrow": with_shield(retime("dthrow", 40, (20, 18))),
+})
+
+# Which table each .blend gets (by file name).
+SETS = {"jax": ACTIONS, "grunt": GRUNT_ACTIONS, "elite": ELITE_ACTIONS}
+
+
 # --- Pose -> bone transforms --------------------------------------------------------
 
 def rot(x=0.0, y=0.0, z=0.0) -> Quaternion:
@@ -363,6 +500,8 @@ class Rig:
     def __init__(self, arm):
         self.arm = arm
         self.rest = {b.name: b.matrix_local.copy() for b in arm.data.bones}
+        # Poses are written in meters for Jax (hips 0.80 m up); other rigs scale them.
+        self.scale = self.rest["hips"].translation.z / 0.80
         self.legs = {}
         for side in ("L", "R"):
             hip = self.rest["thigh." + side].translation
@@ -388,12 +527,13 @@ class Rig:
     def solve(self, p: Pose):
         """{bone: (location, quaternion)} for a pose, in pose-bone local space."""
         out = {b: (Vector(), Quaternion()) for b in self.rest}
-        drop = Vector((p["hip_x"], 0.0, -p["crouch"]))
+        drop = Vector((p["hip_x"], 0.0, -p["crouch"])) * self.scale
         out["hips"] = (self.local_loc("hips", drop), self.local("hips", rot(y=p["spin"])))
         out["spine"] = (Vector(), self.local("spine", rot(y=p["lean"] * 0.5, z=p["twist"] * 0.5)))
         out["chest"] = (Vector(), self.local("chest", rot(y=p["lean"] * 0.5, z=p["twist"] * 0.5)))
         out["head"] = (Vector(), self.local("head", rot(y=-p["lean"] * 0.5 + p["head"], z=-p["twist"] * 0.4)))
-        out["jetpack"] = (Vector(), self.local("jetpack", rot(y=p["jet"])))
+        if "jetpack" in self.rest:
+            out["jetpack"] = (Vector(), self.local("jetpack", rot(y=p["jet"])))
         for side in ("L", "R"):
             s = 1 if side == "L" else -1
             raise_, out_, elbow = p["arm_" + side.lower()]
@@ -403,7 +543,7 @@ class Rig:
             out["forearm." + side] = (Vector(), self.local("forearm." + side, rot(y=-elbow)))
             leg = p["leg_" + side.lower()]
             if leg is None and abs(p["spin"]) % 360 < 1e-6:
-                t, k, f = self.leg_ik(side, drop, p["stance"][0 if side == "L" else 1])
+                t, k, f = self.leg_ik(side, drop, p["stance"][0 if side == "L" else 1] * self.scale)
             else:
                 fwd, bend = leg if leg is not None else (0, 0)
                 t, k, f = -fwd, bend, 0.0
@@ -465,13 +605,38 @@ def key_action(rig: Rig, name: str, length: int, keys: list):
             prev[bone] = q
             pb.location = loc
             pb.rotation_quaternion = q
+        if pose["aim_l"] is not None:
+            solve_aim(rig, "L", pose["aim_l"], prev)
+        for bone in rig.rest:
+            pb = arm.pose.bones[bone]
             pb.keyframe_insert("location", frame=frame)
             pb.keyframe_insert("rotation_quaternion", frame=frame)
     act.use_frame_range = True
     act.frame_start, act.frame_end = 1, length
 
 
-def render_sheet(out_dir, arm, picks):
+def solve_aim(rig: Rig, side, target, prev):
+    """Sets the elbow so the posed forearm points `target` degrees forward from
+    straight down (in the XZ plane). Coarse scan, then refine."""
+    pb = rig.arm.pose.bones["forearm." + side]
+
+    def err(elbow):
+        pb.rotation_quaternion = rig.local("forearm." + side, rot(y=-elbow))
+        bpy.context.view_layer.update()
+        d = pb.tail - pb.head
+        return abs((math.degrees(math.atan2(d.x, -d.z)) - target + 180) % 360 - 180)
+
+    best = min(range(-40, 221, 5), key=err)
+    best = min((best + i * 0.25 for i in range(-20, 21)), key=err)
+    q = rig.local("forearm." + side, rot(y=-best))
+    p = prev.get("forearm." + side)
+    if p is not None and p.dot(q) < 0:
+        q = -q
+    prev["forearm." + side] = q
+    pb.rotation_quaternion = q
+
+
+def render_sheet(out_dir, arm, picks, scale=1.0):
     """Side-view renders (the game camera's view) of chosen action frames."""
     os.makedirs(out_dir, exist_ok=True)
     sc = bpy.context.scene
@@ -482,11 +647,11 @@ def render_sheet(out_dir, arm, picks):
     sc.render.resolution_x, sc.render.resolution_y = 300, 330
     arm.hide_render = True
     cam_data = bpy.data.cameras.new("SheetCam")
-    cam_data.type, cam_data.ortho_scale = "ORTHO", 2.3
+    cam_data.type, cam_data.ortho_scale = "ORTHO", 2.3 * scale
     cam = bpy.data.objects.new("SheetCam", cam_data)
     sc.collection.objects.link(cam)
     sc.camera = cam
-    cam.location = Vector((0.15, -4, 0.85))
+    cam.location = Vector((0.15, -4, 0.85)) * scale
     cam.rotation_euler = (math.radians(90), 0, 0)
     for name, frame in picks:
         arm.animation_data.action = bpy.data.actions[name]
@@ -503,13 +668,19 @@ def main():
     if arm.animation_data is None:
         arm.animation_data_create()
     rig = Rig(arm)
-    for name, (length, keys) in ACTIONS.items():
+    stem = os.path.splitext(os.path.basename(bpy.data.filepath))[0]
+    actions = SETS.get(stem)
+    if actions is None:
+        raise SystemExit("No action table for '%s.blend' (known: %s)." % (stem, ", ".join(SETS)))
+    for name, (length, keys) in actions.items():
         key_action(rig, name, length, keys)
     arm.animation_data.action = bpy.data.actions.get("idle")
-    print("Posed %d actions." % len(ACTIONS))
+    print("Posed %d actions for %s." % (len(actions), stem))
     if "--preview" in argv:
-        picks = [(n, f) for n, (_, keys) in ACTIONS.items() for f, p in keys if p is not LOOP]
-        render_sheet(os.path.abspath(argv[argv.index("--preview") + 1]), arm, picks)
+        only = argv[argv.index("--only") + 1].split(",") if "--only" in argv else None
+        picks = [(n, f) for n, (_, keys) in actions.items() if only is None or n in only
+                 for f, p in keys if p is not LOOP]
+        render_sheet(os.path.abspath(argv[argv.index("--preview") + 1]), arm, picks, rig.scale)
     if "--save" in argv:
         bpy.ops.wm.save_mainfile()
         print("Saved", bpy.data.filepath)

@@ -31,6 +31,24 @@ through a `ModelVisual` node (section 5). Once you hand-edit poses in the
 .blend, stop running `pose_jax.py` on those actions, or remove them from its
 `ACTIONS` table.
 
+The enforcers work the same way. `tools/blender/make_enforcers.py` builds
+`assets/blender/grunt.blend` (1.4 m, stun baton) and `elite.blend` (2.0 m,
+power baton, riot shield), with Jax's bone names (no jetpack) and props as
+separate meshes on the hand bones. `pose_jax.py` picks the action table by
+file name (`SETS`): the enforcers reuse Jax's movement and reaction poses,
+scaled to their size, plus their attacks named by move id (the "Enemies"
+section of `docs/ANIMATIONS.md`). Each archetype in `enemies/archetypes/`
+points at its model with `model_scene`.
+
+```
+blender --background --factory-startup --python tools/blender/make_enforcers.py
+blender --background assets/blender/grunt.blend --python tools/blender/pose_jax.py -- --save
+blender --background assets/blender/grunt.blend --python tools/blender/export_glb.py -- --out assets/models/grunt.glb
+```
+
+(and the same for `elite`). `export_glb.py` checks the grunt against 1.4 m and
+the elite against 2.0 m.
+
 ## 1. Set up the .blend
 
 Source files go in `assets/blender/` (for example `assets/blender/jax.blend`).

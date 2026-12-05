@@ -29,10 +29,23 @@ static func spawn(parent: Node, archetype: EnemyArchetype, at: Vector3, facing: 
 	ai.target = target
 	f.input = ai
 	f.add_to_group(&"enemies")
+	_add_model(f, archetype)
 	parent.add_child(f)
 	f.spawn_point = at
 	EnemyLook.dress(f, archetype)
 	return f
+
+
+## Plays the archetype's model in place of the capsule (before the fighter
+## enters the tree, so FighterVisual instances it on ready).
+static func _add_model(f: Fighter, archetype: EnemyArchetype) -> void:
+	if archetype.model_scene == null:
+		return
+	var visual := FighterVisual.new()
+	visual.name = "ModelVisual"
+	visual.model_scene = archetype.model_scene
+	visual.placeholder_paths = [^"Visual/Body", ^"Visual/Nose"]
+	f.add_child(visual)
 
 
 ## The collision capsule matches the enemy's height (feet at the origin).

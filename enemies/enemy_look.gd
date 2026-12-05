@@ -1,10 +1,12 @@
 class_name EnemyLook
 extends Node3D
-## Placeholder look for an enemy until its Blender model exists: the capsule
+## Placeholder look for an enemy without a Blender model: the capsule
 ## resized to the enemy's height and coloured by type (grunts white and
 ## orange, the elite dark red), an accent visor, the riot shield slab while
 ## the elite's front guard is up, and a glow on the weapon hand during an
-## attack's wind-up (startup frames) so attacks read before they hit.
+## attack's wind-up (startup frames) so attacks read before they hit. With a
+## model (EnemyArchetype.model_scene) the capsule is hidden and the shield slab
+## isn't built; the wind-up glow stays as the attack telegraph.
 ##
 ## Visual only: it reads the fighter in _process and never writes gameplay
 ## state. It sits under the fighter's Visual node, so it mirrors with facing.
@@ -50,7 +52,7 @@ static func radius_for(h: float) -> float:
 
 func _build(a: EnemyArchetype, r: float) -> void:
 	var s := fighter.stats
-	if s.front_guard:
+	if s.front_guard and a.model_scene == null:  # a model carries its own riot shield
 		_guard = MeshInstance3D.new()
 		var slab := BoxMesh.new()
 		var top := (s.guard_top + s.guard_radius) * Fighter.UNIT

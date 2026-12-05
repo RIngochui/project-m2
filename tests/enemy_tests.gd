@@ -56,6 +56,7 @@ func _run_all() -> void:
 	await _case_grunt_ko_percent()
 	await _case_elite_heavy()
 	await _case_room_wave()
+	await _case_enemy_models()
 	print("\n".join(results))
 	print("\n%d failed" % failures)
 	quit(failures)
@@ -701,3 +702,39 @@ static func _compact(list: Array) -> String:
 	if prev != null:
 		out.append("%s x%d" % [prev, n] if n > 1 else str(prev))
 	return ", ".join(out)
+
+
+## Each archetype plays its Blender model (FighterVisual) instead of the
+## capsule, and the model has an animation for every move in its moveset and
+## for the states an enemy goes through, so nothing falls back to idle.
+func _case_enemy_models() -> void:
+	await _new_room()
+	const STATES := [&"idle", &"walk", &"run", &"dash", &"jump", &"fall", &"landing", &"shield", &"hurt_light",
+		&"hurt_heavy", &"tumble", &"knockdown", &"getup", &"grabbed", &"grab_hold", &"thrown"]
+	var x := -6.0
+	for arch: EnemyArchetype in [BATON, RUSHER, GRABBER, ELITE]:
+		var e := _spawn(arch, x)
+		x += 3.0
+		await physics_frame
+		var mv := e.get_node_or_null(^"ModelVisual") as FighterVisual
+		var p := mv.player if mv != null else null
+		var body := e.get_node(^"Visual/Body") as Node3D
+		_check("%s plays its model, capsule hidden" % arch.display_name,
+			arch.model_scene != null and p != null and not body.visible,
+			"model=%s player=%s capsule visible=%s" % [arch.model_scene, p, body.visible])
+		if p == null:
+			continue
+		var missing: Array = []
+		for slot: StringName in arch.moveset.moves:
+			var id := arch.moveset.moves[slot].id
+			if not p.has_animation(id):
+				missing.append(id)
+		for s: StringName in STATES:
+			if not p.has_animation(s):
+				missing.append(s)
+		_check("%s model has every move and state animation" % arch.display_name, missing.is_empty(),
+			"missing %s" % [missing])
+	var elite := room.get_tree().get_nodes_in_group(&"enemies").back() as Fighter
+	var look := elite.get_node_or_null(^"Visual/EnemyLook") as EnemyLook
+	_check("Elite with a model: the riot shield is the model's, no placeholder slab",
+		look != null and look.get(&"_guard") == null, "guard=%s" % (look.get(&"_guard") if look else "no look"))

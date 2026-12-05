@@ -96,9 +96,9 @@ To do:
 - [x] Juice: screen shake, KO flash, slow motion on the last enemy
 - [x] Camera follows you and zooms to fit nearby enemies; camera bounds become blast lines
 - [x] Blender pipeline: animation naming, export settings, playback synced to the fighter's frame count
-- [ ] **Art (you):** brawler model and 40–60 animations, blocked out first, polished later (starter model + all 83 actions blocked out by script: `tools/blender/make_jax.py`, `pose_jax.py`; hand polish and the enemy models to go)
-- [ ] **Art (you):** grunt and elite models with basic animations
-- [x] Capsule replaced by the model; tests still pass (player uses `assets/models/jax.glb`; enemies and the dummy stay capsules until their models exist)
+- [ ] **Art (you):** brawler model and 40–60 animations, blocked out first, polished later (starter model + all 83 actions blocked out by script: `tools/blender/make_jax.py`, `pose_jax.py`; hand polish to go)
+- [ ] **Art (you):** grunt and elite models with basic animations (starter models + blockout animations by script: `tools/blender/make_enforcers.py`, `pose_jax.py`; hand polish to go)
+- [x] Capsule replaced by the model; tests still pass (player uses `assets/models/jax.glb`, enemies `grunt.glb` / `elite.glb` via `EnemyArchetype.model_scene`; the training dummy stays a capsule)
 - [x] **(playtest)** Crowd fights: fair, readable, satisfying
 
 **Done when:** fighting four enemies at once is the best part of the game.
