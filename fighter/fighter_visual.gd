@@ -35,6 +35,16 @@ extends Node3D
 ## Height in meters (from the feet) the tilt turns around: about the hips.
 ## This node's position and rotation are driven here; offset the model inside it.
 @export var travel_pivot_height := 0.9
+## Art bible look: toon shading (hard light bands), a rim light and a
+## near-black outline on every mesh of the model. Visual only.
+@export var toon := true
+## Outline width in normalized screen units (0 = no outline).
+@export var outline_width := 0.005
+@export var outline_color := Color(0.04, 0.04, 0.06)
+## Rim light strength (0..1) so characters pop off the background.
+@export var rim := 0.35
+
+const OUTLINE_SHADER := preload("res://fighter/outline.gdshader")
 
 ## Emitted after the pose is applied. A hook for hand-pose mesh swaps and jet
 ## flame effects (STYLE.md): swap by `action` and `frame`.
@@ -61,11 +71,38 @@ func _ready() -> void:
 	if model_scene != null:
 		var model := model_scene.instantiate()
 		add_child(model)
+		if toon:
+			apply_toon(model)
 		attach(f, _find_player(model))
 	else:
 		# Nothing to play: stay out of the way.
 		fighter = f
 		set_physics_process(false)
+
+
+## Swaps every mesh surface's material under `root` for a toon copy (same
+## colour and texture) with a rim light and the outline as its next pass.
+func apply_toon(root: Node) -> void:
+	var outline: ShaderMaterial = null
+	if outline_width > 0.0:
+		outline = ShaderMaterial.new()
+		outline.shader = OUTLINE_SHADER
+		outline.set_shader_parameter(&"width", outline_width)
+		outline.set_shader_parameter(&"outline_color", outline_color)
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for i in mi.mesh.get_surface_count():
+			var src := mi.get_active_material(i)
+			var m: StandardMaterial3D = src.duplicate() if src is StandardMaterial3D else StandardMaterial3D.new()
+			m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+			m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+			m.rim_enabled = rim > 0.0
+			m.rim = rim
+			m.rim_tint = 0.4
+			m.next_pass = outline
+			mi.set_surface_override_material(i, m)
 
 
 ## Connects to a fighter and an AnimationPlayer (the model's, or a test's).
