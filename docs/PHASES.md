@@ -105,29 +105,27 @@ To do:
 
 ---
 
-## Phase 4: Runs and story
+## Phase 4: Runs
 
-**Time:** 8–12 weeks, plus your writing time.
-**Agents:** run-systems, story-dialogue, ui-hud, enemy-ai, test-runner.
-**Goal:** the full loop works: hub, run, die or win, story moves on, run again.
+**Time:** 8–12 weeks.
+**Agents:** run-systems, ui-hud, enemy-ai, combat, blender-pipeline, test-runner.
+**Goal:** the full loop works: start a run, ten stages, items, the boss, die
+or win, run again. (The loop is in `docs/DESIGN.md`, "Runs".)
 
-- [ ] **Decide:** setting, premise, main cast, how bosses can be KO'd
-- [ ] Room format: hand-built rooms with doors, ability requirements, enemy spawns, traps
-- [ ] Run generator: seeded room stitching; every layout reachable with the abilities it hands out
-- [ ] Loot framework and pickups
-- [ ] Move swaps (replace a special or aerial)
-- [ ] Passive modifiers (weight, fall speed, knockback)
-- [ ] Movement abilities that also open routes (extra jump, wall jump, longer airdodge)
-- [ ] Active items on a cooldown
-- [ ] Run flow: start, death, run summary, back to hub
-- [ ] Hub scene between runs
-- [ ] Story flags recorded from run events
-- [ ] Dialogue data with conditions; the game picks the most relevant unseen line
-- [ ] Dialogue box with portraits
-- [ ] Save file for story progress (versioned)
-- [ ] HUD: %, items, run map
-- [ ] First biome: 10–15 rooms and 1 boss
-- [ ] **(playtest)** 5 full runs: pacing, loot variety, difficulty
+- [x] **Decide:** the run loop (stages with walls, waves, pick 1 of 3 items, 3 stocks with % carried, boss after 10 that unlocks)
+- [ ] Run state: seed, stage number, stocks, carried %, items held (serializable)
+- [ ] Arena stages: walls that hold during the fight and drop when cleared, spawn points, platforms, traps; 3+ layouts
+- [ ] Wave director: seeded waves (2–3 per stage) scaled by stage number
+- [ ] Stocks: 3 per run, respawn on KO, run over at 0
+- [ ] Item framework: items as data that modify the fighter for the run
+- [ ] Items: healing, floatier, heavier, faster, stronger hits, extra jump, extra stock, and more
+- [ ] Reward screen: pick 1 of 3 (seeded offers)
+- [ ] Run flow: start, stage → reward → next stage, death → run summary → new run
+- [ ] HUD: %, stocks, stage n/10, items held
+- [ ] Boss: a full fighter with its own moveset, AI and model, 1v1 after stage 10
+- [ ] Unlocks: beating the boss unlocks it as a playable character (versioned save file)
+- [ ] Character select (Jax plus unlocked characters)
+- [ ] **(playtest)** 5 full runs: pacing, item variety, difficulty curve
 
 **Done when:** you want to start another run right after dying.
 
@@ -139,8 +137,9 @@ To do:
 **Agents:** all, as needed.
 **Goal:** a finished offline game with a 5–10 hour story.
 
-- [ ] 3–4 more biomes, each with rooms, new enemies and a boss
-- [ ] Story: write and implement the full 5–10 hours of dialogue (you write, agents implement)
+- [ ] More stage themes, each with arenas, new enemies and a boss (each boss unlockable)
+- [ ] **Decide:** setting, premise, main cast (story was deferred in Phase 4)
+- [ ] Story: hub between runs, story flags, dialogue with portraits, 5–10 hours of writing (you write, agents implement)
 - [ ] More loot, balance passes
 - [ ] GameCube controller support: adapter detection, stick deadzones and notches, analog triggers
 - [ ] Button remapping and options menu

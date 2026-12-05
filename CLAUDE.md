@@ -74,7 +74,7 @@ docs/       DESIGN.md, PHASES.md, STYLE.md (art bible),
             ANIMATIONS.md (animation checklist from the move data)
 ```
 
-Planned folders as phases start: `run/`, `story/`, `ui/`.
+Planned folders as phases start: `run/` and `ui/` (Phase 4), `story/` (later).
 
 ## Current phase
 

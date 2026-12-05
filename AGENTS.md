@@ -48,9 +48,11 @@ The roadmap and progress tracker is `docs/PHASES.md` (the source of truth);
 3. **Crowds and art** (next). Enemies as AI-driven fighters, attack tokens (2–3
    attackers at once), launched enemies damage others, wall splats,
    environmental one-use kills. First Blender model replaces the capsule.
-4. **Runs and story.** Hand-built rooms shuffled per run, loot (move swaps,
-   passives, movement abilities, active items), hub, story flags, dialogue.
-5. **Content and polish.** Biomes, bosses, roster, GameCube controller support.
+4. **Runs.** Ten walled arena stages of seeded waves, pick 1 of 3 items after
+   each, 3 stocks with % carried, a 1v1 boss after stage 10 that unlocks as a
+   character.
+5. **Content and polish.** Story (deferred from Phase 4), more stage themes
+   and bosses, roster, GameCube controller support.
 
 ## Workflow rules
 

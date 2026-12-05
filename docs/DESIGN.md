@@ -9,8 +9,8 @@ in the commit message.
    big launches, the environment as a weapon.
 2. **Melee movement, simplified.** Fast, expressive, technical, but friendlier
    than Melee where it costs nothing.
-3. **A brawler metroidvania run.** Explore, fight anywhere, find movement
-   abilities that open new routes, die, start again.
+3. **A roguelike gauntlet.** Ten arena stages that get harder, a pick of one
+   item from three after each, a boss at the end. Die and start again.
 
 ## Platform and art
 
@@ -182,26 +182,48 @@ die easily. Moves are MoveData like the player's, with Melee-style numbers.
   Grunt weight is 25 for now so the forward smash KOs them around 52% in the
   test room; revisit once the camera blast lines land.
 
-## World and runs (Phase 4)
+## Runs (Phase 4, decided by the user)
 
-- Hand-built rooms, shuffled into a new layout each run (Dead Cells).
-- Enemies roam anywhere; rooms mix open blast edges, pits, solid walls and traps.
-- Camera follows the player and zooms to frame nearby enemies; camera bounds
-  double as blast lines.
-- Metroidvania gating inside a run via movement abilities found that run.
-- Loot: move swaps, passive modifiers, movement abilities, active items.
-- **Pure roguelike for power:** nothing carries over between runs.
+The loop (replaces the earlier metroidvania room-stitching plan):
 
-## Story (Phase 4)
+1. **Stage fight.** A stage is an arena with solid walls on the left and
+   right. The walls hold for the whole fight: enemies (and you) get
+   wall-splatted on them, and KOs happen off the top or the bottom. The
+   walls drop when the stage is cleared.
+2. **Waves.** Each stage is 2–3 waves of enemies. Enemy count, types
+   (grunts, rushers, grabbers, elites) and AI aggression go up with the stage
+   number.
+3. **Reward.** After a cleared stage you pick one item from three (healing,
+   floatier, heavier, and so on).
+4. **Ten stages, then the boss.** After stage 10 you fight a boss 1v1. Beating
+   it unlocks the boss as a playable character.
+5. **Losing.** 3 stocks for the whole run. Your damage % carries from stage to
+   stage, so healing items lower it. Lose all 3 stocks and the run ends.
 
-- Offline story mode, told across runs (Hades-style). Story, lore and
-  relationships persist; power resets.
-- Hub between runs. Dialogue boxes with portraits.
-- First full story: medium, 5–10 hours. The user writes the real dialogue.
+Rules that follow from it:
+
+- **Pure roguelike for power:** items last one run. Only unlocked characters
+  persist (a small versioned save file).
+- **One seed per run** picks stage layouts, waves and the item offers, so a
+  run can be replayed from its seed.
+- Defaults chosen by the lead (change freely):
+  - Stage layouts are hand-built arenas (platforms, traps), picked per stage
+    from the seed; the wave director fills them.
+  - Respawn on a KO: back to the stage's spawn at 0% with respawn
+    invincibility; enemies keep their state.
+  - The boss is a full Fighter with its own moveset and AI, on an open stage
+    (blast lines on every side), KO'd by blast zones like a Smash 1v1. It
+    gets 2 stocks to your remaining ones.
+
+## Story (later)
+
+- No story for now (user, Phase 4). Earlier idea, kept for later: told across
+  runs (Hades-style), hub between runs, dialogue boxes with portraits.
 
 ## Roster
 
-- One fighter for the first playable build. Archetypes later.
+- One fighter for the first playable build (Jax). Each boss you beat becomes
+  an unlockable character.
 
 ## Input
 
@@ -237,5 +259,6 @@ die easily. Moves are MoveData like the player's, with Melee-style numbers.
 
 ## Open questions
 
-- Do bosses die only by blast zone, or by special finishers?
-- Setting, tone and story premise.
+- The boss: who it is, its moveset and look (the lead will block out a first
+  one; replace freely).
+- Setting, tone and story premise (story is deferred).
