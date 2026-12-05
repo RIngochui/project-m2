@@ -10,7 +10,7 @@ Roadmap and progress tracker: `docs/PHASES.md` (`/phase <number>` works through 
 
 ## Commands
 
-- Run the game: open `project.godot` in Godot 4.7 and press Play (main scene `scenes/test_room.tscn`).
+- Run the game: open `project.godot` in Godot 4.7 and press Play (main scene `scenes/character_select.tscn`; the training room is `scenes/test_room.tscn`).
 - Run tests: `tools/run_tests.sh` (uses `$GODOT` if set, else `godot` on PATH).
   Exit code = failed cases. **Run before and after every change.**
 - Godot needs `--headless --fixed-fps 60` for tests so they run faster than real time.
@@ -70,21 +70,31 @@ assets/     blender/ (source .blend), models/ (exported .glb)
 combat/     Move data, hit detection (CombatWorld), hitbox view, KillVolume, moves/
 enemies/    EnemyInput (AI), archetypes, AttackDirector (tokens), enemy stats
 traps/      Trap base, electrified fence, vent fan, trash compactor, trap finisher
+run/        RunRoom, RunState, RunMap, arenas, waves, items, boss, unlocks
+ui/         Run HUD, reward screen, run summary, character select
 docs/       DESIGN.md, PHASES.md, STYLE.md (art bible),
             ANIMATIONS.md (animation checklist from the move data)
 ```
 
-Planned folders as phases start: `run/` and `ui/` (Phase 4), `story/` (later).
+Planned folders: `story/` (Phase 5).
 
 ## Current phase
 
-**Phase 4: runs** (in progress; loop in `docs/DESIGN.md`, "Runs"). Built so
-far (`run/`): `RunState` (seed, grid cell, visited/cleared cells, waves
-cleared, stocks, carried %, items in slots; JSON round trip), `RunRules`
-(`run/run_rules.tres`), `WavePlan` (seeded wave sets scaled by total waves
-cleared via `WaveEntry` costs and min_waves), items as data (`ItemData`,
-`ItemPool`, 13 items in `run/items/`, 4 slots, replace when full), and
-`FighterStats.damage_dealt_mult` / `knockback_dealt_mult`.
+**Phase 4: runs** (code done, waiting on the 5-run playtest; loop in
+`docs/DESIGN.md`, "Runs"). The game starts at `scenes/character_select.tscn`
+(Jax, unlocked characters, Training Room = `scenes/test_room.tscn`), which
+starts `scenes/run.tscn` (`RunRoom`). Built (`run/`, `ui/`): `RunState`
+(serializable), `RunRules` (`run/run_rules.tres`), `RunMap` (grid: set per
+row, seeded layout per cell, right/top exits, backtracking), `Arena` built
+from `ArenaLayout` data (`run/arenas/`, written by `tools/make_arenas.py`),
+`SideBarrier` (`stage/`: solid, KOs in hitstun/tumble, opens as an exit),
+floor hatch for the way down, `WavePlan` (scaled by total waves cleared),
+items as data (`ItemData`/`ItemPool`, 13 in `run/items/`, 4 slots),
+`FighterStats.damage_dealt_mult` / `knockback_dealt_mult`, 3 stocks with %
+carried, `BossData` with a placeholder boss (Sparring Bot), `Unlocks`
+(`user://save.json`), `CharacterData`, and the UI (`RunHud`, `RewardScreen`,
+`RunSummary`, `CharacterSelect`). Tests: `tests/run_tests.gd`,
+`tests/run_flow_tests.gd`.
 Phase 3 (crowds and first art) is done, blockout art accepted: AI enemies
 (`enemies/`: EnemyArchetype, EnemyInput, AttackDirector tokens), grunts and
 the riot-shield elite, body hits, wall splats, kill volumes, traps

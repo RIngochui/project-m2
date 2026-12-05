@@ -128,7 +128,7 @@ items, the boss, die or win, run again. (The loop is in `docs/DESIGN.md`,
 - [x] HUD (`ui/run_hud.gd`): %, stocks, waves cleared, items held, a small grid map
 - [x] Boss framework (`run/boss_data.gd`, placeholder `run/bosses/placeholder_boss.tres`): boss arena after 10 cleared wave sets, 1v1 with a placeholder fighter (identity, moveset and look open)
 - [x] Unlocks (`run/unlocks.gd`, `user://save.json`): beating the boss unlocks it as a playable character (versioned save file)
-- [ ] Character select (Jax plus unlocked characters)
+- [x] Character select (Jax plus unlocked characters; `scenes/character_select.tscn` is the main scene, with a Training Room entry)
 - [ ] **(playtest)** 5 full runs: pacing, item variety, difficulty curve
 
 **Done when:** you want to start another run right after dying.

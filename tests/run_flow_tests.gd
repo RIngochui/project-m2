@@ -49,6 +49,7 @@ func _run_all() -> void:
 	await _case_ui()
 	await _case_boss()
 	await _case_unlocked_character()
+	await _case_character_select()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
 	print("\n".join(results))
 	print("\n%d failed" % failures)
@@ -338,3 +339,29 @@ func _case_unlocked_character() -> void:
 	await _frames(3)
 	_check("character: back to Jax restores the model", room.character.id == &"jax"
 			and fighter.get_node_or_null(^"ModelVisual") != null, "")
+
+
+## Character select reads the unlocks (the boss case unlocked Sparring Bot in
+## SAVE) and starts a run with the pick.
+func _case_character_select() -> void:
+	var sel: CharacterSelect = (load("res://scenes/character_select.tscn") as PackedScene).instantiate()
+	sel.save_path = SAVE
+	root.add_child(sel)
+	await _frames(1)
+	var kinds := sel.entries.map(func(e: Dictionary) -> String:
+		return "train" if e.kind == &"training" else ("locked" if e.locked else String(e.character.id)))
+	_check("select: Jax, unlocked boss, training room", str(kinds) == str(["jax", "sparring_bot", "train"]), str(kinds))
+	Unlocks.load_file(SAVE)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
+	sel.build_entries()
+	_check("select: locked without the unlock", sel.entries[1].locked, "")
+	sel.pick = 1
+	_check("select: a locked pick does nothing", sel.confirm() == null and is_instance_valid(sel), "")
+	sel.pick = 0
+	var run := sel.confirm() as RunRoom
+	await _frames(3)
+	_check("select: starting swaps to a run with the pick", run != null and current_scene == run
+			and run.run != null and run.run.character == &"jax" and run.phase == &"fight", "")
+	if run != null:
+		run.queue_free()
+		await _frames(2)
