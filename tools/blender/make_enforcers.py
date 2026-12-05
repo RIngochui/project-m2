@@ -44,6 +44,7 @@ COLORS = {
 }
 EMISSIVE = {"enf_slit": 0.8, "enf_stun": 3.0, "enf_power": 2.5}
 MAT_NAMES = list(COLORS.keys())
+SHIELD_TURN = 40.0  # degrees the riot shield turns its face toward the camera
 ARM_OUT = math.radians(22)  # A-pose, same as Jax (pose_jax.py assumes it)
 
 # Proportions per enforcer (meters; +X forward, +Y = the enforcer's left, +Z up).
@@ -291,14 +292,20 @@ def build_power_baton(b: Builder, p):
 def build_riot_shield(b: Builder, p):
     """A tall slab on the left fist, long side along the forearm. It sits on
     the back of the hanging arm, which is the front once the forearm is raised
-    upright (how pose_jax.py holds it)."""
+    upright (how pose_jax.py holds it). The grip is near the top third, so
+    the shield covers the body from the knees up, like the gameplay guard
+    (elite_stats guard_bottom..guard_top)."""
     _, _, wr, _, d = arm_points(p, "L")
     rot = frame_along(d)  # local X = face normal, Z = along the forearm
-    c = wr + d * 0.06 + (rot @ Vector((-0.12, 0, 0, 0))).to_3d()
-    b.box(c, (0.07, 0.6, 1.0), "hand.L", "enf_rim", bevel=0.03, rot=rot)
-    b.box(c, (0.09, 0.52, 0.92), "hand.L", "enf_shield", rot=rot)
-    slot = c + (rot @ Vector((0, 0, 0.32, 0))).to_3d()
-    b.box(slot, (0.095, 0.26, 0.05), "hand.L", "enf_black", rot=rot)
+    # -d is down the shield once the forearm points up.
+    c = wr - d * 0.42 + (rot @ Vector((-0.28, 0, 0, 0))).to_3d()  # center near guard_x (0.7 m)
+    # Turned SHIELD_TURN about its long axis, near edge forward, so the face
+    # shows to the side-on game camera instead of a thin edge.
+    rot = rot @ Matrix.Rotation(math.radians(SHIELD_TURN), 4, "Z")
+    b.box(c, (0.11, 0.82, 1.38), "hand.L", "enf_rim", bevel=0.04, rot=rot)
+    b.box(c, (0.13, 0.72, 1.28), "hand.L", "enf_shield", rot=rot)
+    slot = c + (rot @ Vector((0, 0, 0.48, 0))).to_3d()
+    b.box(slot, (0.135, 0.34, 0.06), "hand.L", "enf_black", rot=rot)
 
 
 # --- Rig, scene, previews ---------------------------------------------------------------

@@ -432,7 +432,7 @@ GRUNT_ACTIONS.update({
 SHIELD_AIM = 175
 
 
-def shield_arm(raise_=80):
+def shield_arm(raise_=60):
     """Upper arm forward; the elbow is solved (aim_l) so the forearm, and the
     shield along it, stands upright."""
     return (raise_, 20, 90)
