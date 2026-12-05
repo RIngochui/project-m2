@@ -13,6 +13,9 @@ Roadmap and progress tracker: `docs/PHASES.md` (`/phase <number>` works through 
 - Run the game: open `project.godot` in Godot 4.7 and press Play (main scene `scenes/title.tscn` → `scenes/character_select.tscn`; the training room is `scenes/test_room.tscn`).
 - Run tests: `tools/run_tests.sh` (uses `$GODOT` if set, else `godot` on PATH).
   Exit code = failed cases; script errors and hung suites count as failures. **Run before and after every change.**
+- Recorded playtest (only when the user asks to playtest via Claude Code):
+  `"$GODOT" --path . -- --record` writes `playtests/<date-time>/` (events.jsonl +
+  inputs.json, git-ignored); summarize with `python tools/playtest_report.py`.
 - Windows build: `tools/build_windows.sh` → `builds/windows/ProjectM2.exe` (needs the
   4.7 export templates: Editor > Manage Export Templates).
 - Godot needs `--headless --fixed-fps 60` for tests so they run faster than real time.

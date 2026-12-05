@@ -21,3 +21,6 @@ Thumbs.db
 # Claude Code local-only settings
 .claude/settings.local.json
 CLAUDE.local.md
+
+# Playtest recordings (PlaytestLog, --record)
+/playtests/

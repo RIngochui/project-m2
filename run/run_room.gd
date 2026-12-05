@@ -27,6 +27,10 @@ signal arena_entered(cell: Vector2i)
 signal run_over(result: StringName)
 ## The boss fight started.
 signal boss_started(boss: BossData)
+## A wave of the current fight spawned: its number (1-based) and enemy kinds.
+signal wave_started(index: int, kinds: Array)
+## The reward screen's choice was applied (&"" = skipped).
+signal reward_chosen(item: StringName, replace: int)
 
 @export var rules: RunRules = preload("res://run/run_rules.tres")
 @export var item_pool: ItemPool = preload("res://run/item_pool.tres")
@@ -71,6 +75,8 @@ var enemies: Array[Fighter] = []
 var offer: Array[ItemData] = []
 var director: AttackDirector
 var juice: Juice
+## Playtest recording (only with `-- --record`; see PlaytestLog).
+var playtest_log: PlaytestLog
 var blast_zones: BlastZones
 ## Enemy AI randomness, reseeded for every fight.
 var rng := RandomNumberGenerator.new()
@@ -113,6 +119,11 @@ func _ready() -> void:
 	juice.setup(world, camera, self)
 	juice.watch_fighter(fighter)
 	world.slow_motion.enabled = fighter.input is PlayerInput
+	if PlaytestLog.wanted():
+		playtest_log = PlaytestLog.new()
+		playtest_log.name = "PlaytestLog"
+		add_child(playtest_log)
+		playtest_log.attach(self)
 	if auto_start:
 		start_run(run_seed if run_seed != 0 else new_seed(), start_character)
 
@@ -123,6 +134,8 @@ func start_run(seed: int, who: StringName = &"jax") -> void:
 	_pending_choice = {}
 	offer = []
 	run = RunState.create(seed, rules, who)
+	if playtest_log != null:
+		playtest_log.log_event("run_start", {"seed": seed, "character": String(who)})
 	world.set_physics_process(true)
 	_apply_character(find_character(who))
 	fighter.stats = base_stats
@@ -314,6 +327,7 @@ func _spawn_wave() -> void:
 		var e := EnemySpawner.spawn(self, wave[i], at, face, i + 1, fighter, director, rng)
 		enemies.append(e)
 		juice.watch_fighter(e)
+	wave_started.emit(wave_index, wave.map(func(a: EnemyArchetype) -> String: return a.resource_name))
 
 
 func _set_cleared() -> void:
@@ -349,6 +363,7 @@ func _tick_reward() -> void:
 	var c := _pending_choice
 	_pending_choice = {}
 	var i: int = c.index
+	reward_chosen.emit(offer[i].id if i >= 0 and i < offer.size() else &"", c.replace)
 	if i >= 0 and i < offer.size():
 		var item := offer[i]
 		var hp_before := run.percent

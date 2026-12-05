@@ -49,6 +49,7 @@ func _run_all() -> void:
 	await _case_ui()
 	await _case_pause()
 	await _case_overhead_percents()
+	await _case_playtest_log()
 	await _case_boss()
 	await _case_unlocked_character()
 	await _case_character_select()
@@ -416,3 +417,41 @@ func _case_overhead_percents() -> void:
 	ov.enabled = true
 	_check("overhead %: colour goes white -> red", OverheadPercents.percent_color(0.0).is_equal_approx(Color(1, 1, 1))
 		and OverheadPercents.percent_color(200.0).g < 0.3, "")
+
+
+## Playtest recording: off unless launched with --record; when on, the
+## session file gets the run, arenas, waves, hits, KOs and item choices.
+func _case_playtest_log() -> void:
+	var off := not PlaytestLog.wanted() and room.playtest_log == null
+	var folder := ProjectSettings.globalize_path("user://test_playtests")
+	var log := PlaytestLog.new()
+	room.add_child(log)
+	room.playtest_log = log
+	log.attach(room, folder)
+	await _start()
+	await _frames(40)
+	var e: Fighter = room.enemies[0]
+	e.take_hit(30.0, 45.0, 1, 0, 5.0)
+	world.hit_landed.emit(room.fighter, e, HitboxData.new(), false)
+	await _clear_set()
+	await _frames(3)
+	if room.phase == &"reward":
+		room.choose_reward(0, 0)
+		await _frames(3)
+	var log_dir := log.dir
+	var path := log_dir + "/events.jsonl"
+	room.playtest_log = null
+	log.queue_free()
+	await _frames(2)
+	var kinds := {}
+	for line in FileAccess.get_file_as_string(path).split(String.chr(10), false):
+		var d: Variant = JSON.parse_string(line)
+		if d is Dictionary:
+			kinds[d.e] = int(kinds.get(d.e, 0)) + 1
+	var want := ["session", "run_start", "arena", "wave", "hit", "ko", "sample", "wave_end", "offer", "choose", "session_end"]
+	var missing := want.filter(func(k: String) -> bool: return not kinds.has(k))
+	_check("playtest log: off without --record; records run, arenas, waves, hits, KOs, samples, items",
+		off and missing.is_empty(), "missing %s; got %s" % [missing, kinds])
+	for f in DirAccess.get_files_at(log_dir):
+		DirAccess.remove_absolute(log_dir + "/" + f)
+	DirAccess.remove_absolute(log_dir)
