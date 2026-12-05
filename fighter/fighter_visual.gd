@@ -71,7 +71,8 @@ func _ready() -> void:
 	if model_scene != null:
 		var model := model_scene.instantiate()
 		add_child(model)
-		if toon:
+		# Headless (tests) has no real renderer for the outline shader.
+		if toon and DisplayServer.get_name() != "headless":
 			apply_toon(model)
 		attach(f, _find_player(model))
 	else:

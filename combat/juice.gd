@@ -37,6 +37,8 @@ var _flash_layer := CanvasLayer.new()
 var _flash := ColorRect.new()
 var _flash_left := 0
 ## fighter instance id -> position at the start of the last tick.
+## Sound effects (null if JuiceSettings.sound is off).
+var sfx: Sfx
 var _prev := {}
 ## visual node instance id -> its resting local position.
 var _rest := {}
@@ -54,6 +56,10 @@ func _ready() -> void:
 	_flash.visible = false
 	_flash_layer.add_child(_flash)
 	add_child(_flash_layer)
+	if settings.sound:
+		sfx = Sfx.new()
+		sfx.name = "Sfx"
+		add_child(sfx)
 
 
 ## Connects to the room's CombatWorld and camera (camera may be null).
@@ -71,6 +77,12 @@ func watch_fighter(f: Fighter) -> void:
 		f.wall_splatted.connect(_on_wall_splatted.bind(f))
 	if not f.barrier_shocked.is_connected(_on_barrier_shocked):
 		f.barrier_shocked.connect(_on_barrier_shocked.bind(f))
+	if not f.state_changed.is_connected(_on_state_changed):
+		f.state_changed.connect(_on_state_changed.bind(f))
+		f.landed.connect(_on_landed.bind(f))
+		f.air_jumped.connect(_on_air_jumped.bind(f))
+		f.grab_started.connect(_on_grab_started.bind(f))
+		f.move_started.connect(_on_move_started.bind(f))
 
 
 func watch_trap(t: Trap) -> void:
@@ -81,6 +93,7 @@ func watch_trap(t: Trap) -> void:
 ## The last enemy of a wave was KO'd: slow motion (if the world allows it).
 ## Called by the room from its fighter_ko handler, so in physics.
 func wave_cleared() -> void:
+	_sound(&"wave_clear")
 	if world != null and settings.slow_motion_on_wave_clear:
 		world.slow_motion.start(settings.slow_motion_frames, settings.slow_motion_factor)
 
@@ -115,6 +128,7 @@ func _on_hit_landed(attacker: Fighter, target: Fighter, h: HitboxData, shielded:
 	var slow := world.slow_motion if world != null else null
 	HitSpark.spawn(effect_parent, _spark_point(attacker, target, h, rec), dmg, angle, settings, shielded, slow)
 	sparks_spawned += 1
+	_sound(hit_sound(dmg, shielded, settings))
 	if shielded or not rec.has("kb"):
 		return
 	var meters := hit_shake(float(rec.kb), settings)
@@ -126,6 +140,7 @@ func _on_hit_landed(attacker: Fighter, target: Fighter, h: HitboxData, shielded:
 func _on_fighter_ko(_f: Fighter, at: Vector3, side: StringName) -> void:
 	KoEffect.spawn(effect_parent, at, side, camera, world.slow_motion if world != null else null)
 	shake(settings.shake_ko, settings.shake_ko_frames)
+	_sound(&"ko")
 	_flash_left = settings.ko_flash_frames
 	_show_flash()
 	flashes += 1
@@ -133,6 +148,11 @@ func _on_fighter_ko(_f: Fighter, at: Vector3, side: StringName) -> void:
 
 ## A splat that KOs gets the KO shake and flash a few frames later, from fighter_ko.
 func _on_wall_splatted(_ko: bool, f: Fighter) -> void:
+	_splat_effect(f)
+	_sound(&"splat")
+
+
+func _splat_effect(f: Fighter) -> void:
 	HitSpark.spawn(effect_parent, _body_center(f), settings.splat_spark_damage, 0.0, settings, false,
 			world.slow_motion if world != null else null)
 	sparks_spawned += 1
@@ -142,11 +162,61 @@ func _on_wall_splatted(_ko: bool, f: Fighter) -> void:
 ## Barrier zap: the splat spark and shake (a KO through it gets the KO effect).
 func _on_barrier_shocked(_side: int, ko: bool, f: Fighter) -> void:
 	if not ko:
-		_on_wall_splatted(false, f)
+		_splat_effect(f)
+	_sound(&"zap")
 
 
 func _on_trap_fired(_victim: Fighter, _by: Fighter, _t: Trap) -> void:
 	shake(settings.shake_trap, settings.shake_trap_frames)
+	_sound(&"trap")
+
+
+# --- Sound ----------------------------------------------------------------------------------
+
+## The hit sound for `damage` (shielded hits get the shield sound).
+static func hit_sound(damage: float, shielded: bool, s: JuiceSettings) -> StringName:
+	if shielded:
+		return &"hit_shield"
+	if damage >= s.sound_heavy_from:
+		return &"hit_heavy"
+	if damage >= s.sound_medium_from:
+		return &"hit_medium"
+	return &"hit_light"
+
+
+func _sound(sound: StringName, volume_db := 0.0) -> void:
+	if sfx != null:
+		sfx.play(sound, volume_db)
+
+
+## Movement sounds are quieter for fighters the player doesn't control.
+func _body_sound(f: Fighter, sound: StringName, volume_db := 0.0) -> void:
+	_sound(sound, volume_db + (0.0 if f.input is PlayerInput else settings.sound_others_db))
+
+
+func _on_state_changed(from: StringName, to: StringName, f: Fighter) -> void:
+	if from == &"jumpsquat" and to == &"airborne":
+		_body_sound(f, &"jump")
+	elif to == &"ledge_hang":
+		_body_sound(f, &"ledge")
+	elif to == &"shield_break":
+		_sound(&"shield_break")
+
+
+func _on_landed(_kind: StringName, f: Fighter) -> void:
+	_body_sound(f, &"land")
+
+
+func _on_air_jumped(f: Fighter) -> void:
+	_body_sound(f, &"double_jump")
+
+
+func _on_grab_started(_target: Fighter, _f: Fighter) -> void:
+	_sound(&"grab")
+
+
+func _on_move_started(_move: MoveData, f: Fighter) -> void:
+	_body_sound(f, &"whoosh", settings.sound_whoosh_db)
 
 
 ## Start of a gameplay tick: remember where every fighter was, for smoothing.

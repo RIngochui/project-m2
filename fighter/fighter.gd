@@ -49,6 +49,8 @@ signal wall_splatted(ko: bool)
 ## A closed side barrier zapped us (we bounced) or let us through to be KO'd.
 ## `side` = the barrier's side (-1 left, 1 right).
 signal barrier_shocked(side: int, ko: bool)
+## A double (air) jump started. For sound and effects only.
+signal air_jumped
 
 const UNIT := 0.1  # meters per Melee unit
 const GROUND_STICK := -1.0  # m/s pushed into the floor so the fighter notices walking off edges
@@ -2145,6 +2147,7 @@ func _air_actions() -> bool:
 		vel.y = stats.double_jump
 		vel.x = _stick().x * stats.double_jump_h
 		fastfalling = false
+		air_jumped.emit()
 		return true
 	if airdodge_available and _buffered(InputSource.Btn.DODGE, stats.input_buffer):
 		_start_airdodge()

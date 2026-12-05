@@ -51,6 +51,7 @@ func open() -> void:
 	_highlight()
 	visible = true
 	room.set_paused(true)
+	Sfx.ui(&"menu_ok")
 
 
 func close() -> void:

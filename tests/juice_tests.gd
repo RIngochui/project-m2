@@ -43,6 +43,8 @@ func _run_all() -> void:
 	await _case_slow_motion_same_fight()
 	await _case_hit_feedback()
 	await _case_splat_and_trap_shake()
+	_case_sound_files()
+	await _case_sounds_in_a_fight()
 	await _case_effects_never_change_gameplay()
 	await _case_room_camera_stays_in_bounds()
 	print("\n".join(results))
@@ -412,6 +414,48 @@ func _case_splat_and_trap_shake() -> void:
 	_check("Wall splats (spawned enemies too) and trap fires shake the camera",
 		after_splat == 1 and spark == 1 and after_trap == 2 and room.camera.shake.current_strength() > 0.0,
 		"splat shakes %d sparks %d, after the trap %d" % [after_splat, spark, after_trap])
+
+
+## Every sound the game asks for exists and loads.
+func _case_sound_files() -> void:
+	var names := [&"hit_light", &"hit_medium", &"hit_heavy", &"hit_shield", &"shield_break", &"ko",
+		&"splat", &"zap", &"jump", &"double_jump", &"land", &"whoosh", &"ledge", &"grab", &"trap",
+		&"wave_clear", &"menu_move", &"menu_ok", &"menu_back"]
+	var missing := []
+	for n: StringName in names:
+		if Sfx.stream(n) == null:
+			missing.append(n)
+	var s := JuiceSettings.new()
+	var tiers := [Juice.hit_sound(3.0, false, s), Juice.hit_sound(9.0, false, s),
+		Juice.hit_sound(18.0, false, s), Juice.hit_sound(18.0, true, s)]
+	_check("Sound: every effect file loads; hit sound grows with damage, shield has its own",
+		missing.is_empty() and tiers == [&"hit_light", &"hit_medium", &"hit_heavy", &"hit_shield"],
+		"missing %s, tiers %s" % [missing, tiers])
+
+
+## A jump, a jab and a KO smash play their sounds.
+func _case_sounds_in_a_fight() -> void:
+	await _new_room(7)
+	var j: Juice = room.juice
+	var e := _still(BATON, 1.5)
+	await _frames(15)
+	input.load_steps([[1, {"jump": true}], [60, {}]])
+	await _frames(60)
+	input.load_steps([[1, {"attack": true}], [40, {}]])
+	await _frames(40)
+	e.percent = 150.0
+	input.load_steps([[1, {}], [1, {"cx": 1.0}], [300, {}]])
+	await _frames(200)
+	fighter.barrier_shocked.emit(1, false)
+	var c: Dictionary = j.sfx.counts
+	var want := [&"jump", &"land", &"whoosh", &"hit_light", &"ko", &"zap"]
+	var got := []
+	for w: StringName in want:
+		if c.get(w, 0) > 0:
+			got.append(w)
+	var heavy: int = c.get(&"hit_medium", 0) + c.get(&"hit_heavy", 0)
+	_check("Sound: jump, landing, whoosh, light jab, heavier smash, KO and barrier zap all play",
+		got.size() == want.size() and heavy > 0, "played %s" % c)
 
 
 ## The forward smash KO, recording every tick. `juice` false = the room's Juice disconnected.

@@ -27,6 +27,18 @@ extends Resource
 ## Shake pattern speed, radians per frame (higher = faster rattle).
 @export var shake_frequency := 0.9
 
+@export_group("Sound")
+## Play sound effects (assets/sfx, made by tools/make_sfx.py).
+@export var sound := true
+## Hits below this damage use the light hit sound, below heavy_from the medium one.
+@export var sound_medium_from := 6.0
+@export var sound_heavy_from := 13.0
+## Volume change (dB) for movement sounds (jumps, landings, whooshes) of
+## fighters the player doesn't control, so a crowd doesn't drown the player.
+@export var sound_others_db := -8.0
+## Volume (dB) of attack whooshes, which play on every move.
+@export var sound_whoosh_db := -6.0
+
 @export_group("KO flash")
 ## Full-screen flash on every KO: color, peak opacity and frames to fade out.
 @export var ko_flash_color := Color(1.0, 0.96, 0.82)

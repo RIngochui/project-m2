@@ -56,10 +56,13 @@ func _ready() -> void:
 static func menu_input() -> Variant:
 	var step := _stick_step()
 	if step != 0:
+		Sfx.ui(&"menu_move")
 		return step
 	if Input.is_action_just_pressed(&"attack") or Input.is_action_just_pressed(&"ui_accept"):
+		Sfx.ui(&"menu_ok")
 		return &"ok"
 	if Input.is_action_just_pressed(&"special") or Input.is_action_just_pressed(&"ui_cancel"):
+		Sfx.ui(&"menu_back")
 		return &"back"
 	for n in range(1, 10):
 		if Input.is_key_pressed(KEY_0 + n) and not _digit_held.get(n, false):
@@ -82,7 +85,10 @@ static func _stick_step() -> int:
 
 ## Up/down from the stick or keys: -1 = up, 1 = down, 0 = nothing.
 static func menu_vertical() -> int:
-	return _axis_step(&"y", Input.get_axis(&"move_up", &"move_down"), Input.get_axis(&"ui_up", &"ui_down"))
+	var step := _axis_step(&"y", Input.get_axis(&"move_up", &"move_down"), Input.get_axis(&"ui_up", &"ui_down"))
+	if step != 0:
+		Sfx.ui(&"menu_move")
+	return step
 
 
 ## A firm press threshold, a release threshold (hysteresis) and

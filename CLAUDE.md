@@ -66,7 +66,8 @@ stage/      Platform, Ledge, room scripts
 scenes/     Playable scenes (test_room.tscn)
 tests/      Headless scripted tests
 tools/      Scripts (test runner; Blender export scripts later)
-assets/     blender/ (source .blend), models/ (exported .glb)
+assets/     blender/ (source .blend), models/ (exported .glb), sfx/ (generated
+            .wav from tools/make_sfx.py; played by combat/sfx.gd via Juice)
 combat/     Move data, hit detection (CombatWorld), hitbox view, KillVolume, moves/
 enemies/    EnemyInput (AI), archetypes, AttackDirector (tokens), enemy stats
 traps/      Trap base, electrified fence, vent fan, trash compactor, trap finisher
