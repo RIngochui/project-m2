@@ -119,6 +119,8 @@ func _on_hit(attacker: Fighter, target: Fighter, h: HitboxData, shielded: bool) 
 		"kb": snappedf(float(rec.get("kb", 0.0)), 0.1), "shield": shielded,
 		"percent": snappedf(target.percent, 0.1),
 	}
+	if String(data.move).begins_with("trap_"):
+		data.move = "trap"  # trap hits carry a node id; one name is enough
 	if attacker.current_move != null and data.move == "":
 		data.move = String(attacker.current_move.resource_path.get_file().get_basename())
 	_last_by[target.get_instance_id()] = data.by

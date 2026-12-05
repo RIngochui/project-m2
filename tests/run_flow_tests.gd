@@ -498,11 +498,17 @@ func _case_bomb_arena() -> void:
 	room._enter(Vector2i(1, 0), &"left")
 	await _frames(3)
 	var armed := room.bomb_state == &"armed" and room.bomb_total == r.bomb_base_frames + r.bomb_frames_per_enemy * n 		and is_instance_valid(room.bomb_prop) and room.bomb_left < room.bomb_total and ui.hud._bomb.visible
+	# Clearing a wave (not the last) adds bomb_frames_per_wave to the timer.
+	var before := room.bomb_left
+	await _ko_enemies()
+	await _frames(2)
+	var extended := room.bomb_left - before
 	await _clear_set()
 	await _frames(3)
 	_check("bomb: armed on entry (timer = base + per enemy, bomb in the arena, HUD countdown); defusing offers one more item",
-		armed and room.bomb_state == &"defused" and room.offer.size() == r.offer_count + r.bomb_bonus_offers,
-		"armed %s, state %s, offer %d" % [armed, room.bomb_state, room.offer.size()])
+		armed and room.bomb_state == &"defused" and room.offer.size() == r.offer_count + r.bomb_bonus_offers
+			and absi(extended - r.bomb_frames_per_wave) <= 4,
+		"armed %s, state %s, offer %d, wave clear added %d frames" % [armed, room.bomb_state, room.offer.size(), extended])
 	room.choose_reward(-1)
 	await _frames(3)
 	# Running out: the run is lost.

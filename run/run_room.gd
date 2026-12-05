@@ -34,6 +34,8 @@ signal reward_chosen(item: StringName, replace: int)
 ## Bomb defusal arena: the timer started (frames), was beaten, or ran out.
 signal bomb_armed(frames: int)
 signal bomb_defused
+## A wave was cleared in a bomb fight: the timer gained `frames`.
+signal bomb_extended(frames: int)
 signal bomb_exploded
 
 @export var rules: RunRules = preload("res://run/run_rules.tres")
@@ -339,6 +341,9 @@ func _tick_fight() -> void:
 		return
 	if wave_index < waves.size():
 		_gap_left = wave_gap_frames
+		if bomb_state == &"armed":
+			bomb_left += rules.bomb_frames_per_wave
+			bomb_extended.emit(rules.bomb_frames_per_wave)
 		return
 	_set_cleared()
 

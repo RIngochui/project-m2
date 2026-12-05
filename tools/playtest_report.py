@@ -113,8 +113,7 @@ def report_run(n, run):
         defused = [e for e in ev if e["e"] == "bomb_defused"]
         boom = [e for e in ev if e["e"] == "bomb_exploded"]
         spare = ", ".join("%s of %s left" % (secs(d["frames_left"]), secs(d["of"])) for d in defused)
-        print("
-Bombs: %d armed, %d defused (%s), %d exploded%s" % (
+        print("\nBombs: %d armed, %d defused (%s), %d exploded%s" % (
             len(armed), len(defused), spare or "-", len(boom),
             "" if not boom else " (wave %d, %d enemies left)" % (boom[-1]["wave"], boom[-1]["enemies_left"])))
 

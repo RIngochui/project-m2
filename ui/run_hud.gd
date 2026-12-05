@@ -16,6 +16,9 @@ var _items: Label
 var _map: Control
 var _boss: Label
 var _bomb: Label
+## "+10s" after a wave clear in a bomb fight: frames left to show it.
+var _bonus_left := 0
+var _bonus_text := ""
 ## Bomb cells seen on the map get a red dot.
 const BOMB_DOT := Color(1.0, 0.25, 0.2)
 
@@ -63,6 +66,8 @@ func _process(_delta: float) -> void:
 		_boss.text = "%s   %d%%   %s" % [room.boss.display_name.to_upper(), floori(b.percent),
 				"● ".repeat(room.boss_stocks).strip_edges()]
 		_boss.position = Vector2(size.x * 0.5 - _boss.size.x * 0.5, 14)
+	if not room.bomb_extended.is_connected(_on_bomb_extended):
+		room.bomb_extended.connect(_on_bomb_extended)
 	_update_bomb()
 	_stocks.text = "● ".repeat(maxi(run.stocks, 0)).strip_edges() if run.stocks > 0 else "no stocks"
 	_status.text = "%s\n%s" % [_phase_text(), "Waves cleared: %d   Sets: %d/%d" % [run.waves_cleared,
@@ -91,12 +96,20 @@ func _update_bomb() -> void:
 	else:
 		var s := ceili(maxi(room.bomb_left, 0) / 60.0)
 		_bomb.text = "BOMB  %d:%02d" % [s / 60, s % 60]
+		if _bonus_left > 0:
+			_bonus_left -= 1
+			_bomb.text += "   " + _bonus_text
 		var col := Color(1.0, 0.85, 0.4)
 		if s <= 10:
 			var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.012)
 			col = Color(1.0, 0.25, 0.2).lerp(Color(1, 1, 1), pulse * 0.4)
 		_bomb.add_theme_color_override(&"font_color", col)
 	_bomb.position = Vector2(size.x * 0.5 - _bomb.size.x * 0.5, 12)
+
+
+func _on_bomb_extended(frames: int) -> void:
+	_bonus_text = "+%ds" % (frames / 60)
+	_bonus_left = 120
 
 
 func _phase_text() -> String:

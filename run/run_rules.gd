@@ -19,8 +19,12 @@ extends Resource
 @export var bomb_chance := 0.3
 ## Timer = this many frames...
 @export var bomb_base_frames := 1200
-## ...plus this many per enemy in the arena's waves.
-@export var bomb_frames_per_enemy := 300
+## ...plus this many per enemy in the arena's waves (8 s: playtest waves
+## took 20-40 s for 2-3 grunts).
+@export var bomb_frames_per_enemy := 480
+## Each wave cleared (before the last) adds this many frames (playtest: the
+## timer felt too short; 600 = 10 s).
+@export var bomb_frames_per_wave := 600
 ## The bomb going off ends the run (else it only costs a stock).
 @export var bomb_loses_run := true
 ## Extra items offered for defusing (pick 1 of offer_count + this).

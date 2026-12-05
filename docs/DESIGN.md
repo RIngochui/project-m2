@@ -217,7 +217,7 @@ first "ten walled stages" version):
 9. **Bomb defusal arenas** (the user's idea, after the first playtest). Some
    arenas carry a bomb: clear every wave before its timer runs out or you
    lose the run. Defaults chosen by the lead: ~30% of arenas (never the first,
-   seeded per cell so a bomb arena stays one), timer = 20 s + 5 s per enemy
+   seeded per cell so a bomb arena stays one), timer = 20 s + 8 s per enemy + 10 s per wave cleared
    in the wave set, defusing offers one extra item (pick 1 of 4), the map
    marks bomb arenas and the exit hint warns about bombs ahead. Tunable in
    `RunRules` (bomb_*); `bomb_loses_run` off makes it cost a stock instead.
