@@ -54,6 +54,7 @@ func _run_all() -> void:
 	await _case_jab_chain()
 	await _case_jab_no_chain_outside_window()
 	await _case_rapid_loop()
+	await _case_rapid_escapable()
 	await _case_jab_hits_once()
 	await _case_jab_out_of_range()
 	await _case_priority_and_groups()
@@ -142,6 +143,7 @@ func _run_all() -> void:
 	await _case_neutral_special()
 	await _case_neutral_special_reverse()
 	await _case_neutral_special_air()
+	await _case_neutral_special_lands_and_continues()
 	# Side and down specials (milestone 13)
 	await _case_special_move_data()
 	await _case_side_special_ground_hit()
@@ -438,6 +440,37 @@ func _case_rapid_loop() -> void:
 		during >= 6 and after <= 1 and no_finisher and ended,
 		"%d loops while held, %d after release, no finisher %s, ends %s"
 			% [during, after, no_finisher, samples[-1].state])
+
+
+## Playtest ("I kinda wobbled a grunt"): 26 rapid jab hits in a row, 51% to
+## 80%, because the knockback (and hitstun) grew with percent. Melee's rapid
+## jab isn't a true combo: set knockback, so the victim gets free frames
+## between hits at any percent.
+func _case_rapid_escapable() -> void:
+	var free_gaps := []
+	for pct in [20.0, 80.0, 150.0]:
+		await _setup(0, 1.0)
+		dummy.percent = pct
+		input.load_steps([[1, {"attack": true}], [5, {}], [1, {"attack": true}], [5, {}], [60, {"attack": true}]])
+		var last_hits := dummy.hits_taken
+		var free := 0
+		var gaps := []
+		for i in 72:
+			await _frames(1)
+			if dummy.hits_taken != last_hits:
+				if last_hits > 0 and dummy.last_hit.get("move") == &"jab_rapid":
+					gaps.append(free)
+				last_hits = dummy.hits_taken
+				free = 0
+			elif not dummy.is_stunned() and dummy.hitlag_frames == 0:
+				free += 1
+		input.load_steps([])
+		free_gaps.append([pct, gaps])
+	var ok := true
+	for g in free_gaps:
+		ok = ok and g[1].size() >= 2 and g[1].slice(1).all(func(x): return x >= 2)
+	_check("Rapid jab is escapable at any %: free frames between hits (Melee: not a true combo)", ok,
+		"free frames between hits by %%: %s" % [free_gaps])
 
 
 # --- Hit detection -----------------------------------------------------------------
@@ -1948,6 +1981,31 @@ func _case_neutral_special_air() -> void:
 		got == [&"special_neutral_air"] and air.hitboxes[0].base_knockback == 40.0
 			and ground.hitboxes[0].base_knockback == 30.0 and air.hitboxes[0].radius > ground.hitboxes[0].radius,
 		"moves %s, BK air %.0f / ground %.0f" % [got, air.hitboxes[0].base_knockback, ground.hitboxes[0].base_knockback])
+
+
+## Playtest: landing during the aerial neutral special cancelled it. It now
+## carries on as the ground version from the same frame (Melee specials).
+func _case_neutral_special_lands_and_continues() -> void:
+	await _setup(0, 1.6)
+	await _play([[1, {"jump": true}], [6, {}], [1, {"special": true}], [90, {}]], 98)
+	var air := -1
+	var ground := -1
+	var landing := false
+	var frames_ok := true
+	for i in samples.size():
+		var s: Dictionary = samples[i]
+		if s.move == &"special_neutral_air" and air == -1:
+			air = i
+		if s.move == &"special_neutral" and ground == -1:
+			ground = i
+			frames_ok = s.frame == samples[i - 1].frame + 1
+		if air != -1 and s.state == &"landing":
+			landing = true
+	var hit: bool = hits.size() == 1 and hits[0].move == &"special_neutral" and hits[0].move_frame == 52
+	_check("Aerial neutral special that lands carries on as the ground one (same frame count, still hits, no landing lag)",
+		air != -1 and ground > air and frames_ok and not landing and hit,
+		"air from %d, ground from %d (frame continues %s), landing lag %s, hits %s"
+			% [air, ground, frames_ok, landing, hits.map(func(h): return [h.move, h.move_frame])])
 
 
 # --- Side and down specials (milestone 13) -------------------------------------------------

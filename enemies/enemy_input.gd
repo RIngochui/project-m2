@@ -97,6 +97,10 @@ var _pummels_left := 0
 var _throw_slot: StringName = &""
 var _hold_frames := 0
 var _follow_up_pending := false
+## A navigation jump is in flight (onto a platform, across a gap): steer to
+## _nav_goal (units, the landing surface) and double jump when short.
+var _nav_active := false
+var _nav_goal := Vector2.ZERO
 
 
 func _init(f: Fighter = null, arch: EnemyArchetype = null, random: RandomNumberGenerator = null,
@@ -185,6 +189,11 @@ func _decide() -> void:
 			_out_buttons |= Btn.JUMP  # held through jumpsquat: full hop
 		_out_stick = Vector2(stick().x, 0.0)
 		return
+	if f.is_grounded() and f.state != &"jumpsquat":
+		_nav_active = false
+	if _nav_active and f.state == &"airborne":
+		_nav_air()
+		return
 	if not f.is_grounded() and _offstage():
 		_recover()
 		return
@@ -241,6 +250,7 @@ func _reset_after_interrupt() -> void:
 	_shield_grab_armed = false
 	_follow_up_pending = false
 	plan = null
+	_nav_active = false
 	_set_mode(WAIT)
 
 
@@ -289,6 +299,8 @@ func _wait_tick() -> void:
 	if _taunt_left > 0:
 		_taunt_left -= 1
 		_face(_dir_to(t))
+		return
+	if _navigate(t):
 		return
 	if _wants_token and _cooldown <= 0 and _can_act_on_ground():
 		if _ask_token():
@@ -449,7 +461,8 @@ func _approach_tick() -> void:
 	var dir := _dir_to(t)
 	var dy: float = t.pos.y - me.y
 	if dy < (p.height_min * _size()) or dy > (p.height_max * _size()):
-		_stand_facing(dir)
+		if not _navigate(t):
+			_stand_facing(dir)
 		return
 	if dist < (p.range_min * _size()):
 		if archetype.retreats:
@@ -798,12 +811,147 @@ func _recover() -> void:
 
 
 # =============================================================================
+# Navigation: platforms above, drops below, gaps
+# =============================================================================
+
+## Gets to the target's level when it stands above or below us (archetype
+## nav_height): jump onto a surface toward it, drop through a platform, or
+## walk toward it (edges are jumped by _move). True if it drove the stick.
+func _navigate(t: Dictionary) -> bool:
+	var f := fighter
+	if not _can_act_on_ground() or t.airborne:
+		return false
+	var me := _pos()
+	var dy: float = t.pos.y - me.y
+	var h := archetype.nav_height * _size()
+	if absf(dy) <= h:
+		return false
+	var dir := _dir_to(t)
+	if dy > 0.0:
+		var land := _find_landing(dir, t.pos)
+		if land.is_empty() and absf(t.pos.x - me.x) < archetype.nav_reach:
+			land = _find_landing(-dir, t.pos)
+		if not land.is_empty():
+			_nav_start(land.at)
+			return true
+		_move(dir, absf(t.pos.x - me.x))
+		return true
+	# Below us: drop through the platform if there's floor under it, else head
+	# toward the target (the edge is jumped or walked off by _move).
+	if f.on_platform != null and absf(t.pos.x - me.x) < archetype.nav_reach and _floor_under_platform():
+		if stick(0).y > -SMASH_START_MAX and stick(1).y > -SMASH_START_MAX:
+			_out_stick = Vector2(0.0, -1.0)  # a flick down drops through
+		return true
+	_move(dir, absf(t.pos.x - me.x))
+	return true
+
+
+## At an edge going `dir`: jump to the first floor in reach beyond the gap.
+func _cross_gap(dir: int) -> void:
+	if not _can_act_on_ground():
+		return
+	var land := _find_landing(dir, Vector2.INF)
+	if not land.is_empty():
+		_nav_start(land.at)
+
+
+func _nav_start(goal: Vector2) -> void:
+	_nav_active = true
+	_nav_goal = goal
+	var dx := goal.x - _pos().x
+	_jump(int(signf(dx)) if absf(dx) > 2.0 else 0, true)
+
+
+## In the air on a navigation jump: drift to the goal, double jump when
+## falling short of it; give it up to recovery if it's out of reach.
+func _nav_air() -> void:
+	var f := fighter
+	var me := _pos()
+	var dx := _nav_goal.x - me.x
+	var dir := int(signf(dx))
+	_out_stick = Vector2(clampf(dx / 6.0, -1.0, 1.0), 0.0)
+	var short := me.y < _nav_goal.y + 4.0 and (absf(dx) > 4.0 or me.y < _nav_goal.y)
+	if f.jumps_left > 0 and f.vel.y <= 0.0 and short and not held(Btn.JUMP):
+		_out_buttons |= Btn.JUMP
+		_out_stick = Vector2(dir, 0.0)
+	elif f.jumps_left == 0 and f.vel.y < 0.0 and me.y < _nav_goal.y - 4.0:
+		_nav_active = false  # fell short: recovery takes over
+
+
+## The landing for a jump toward `dir`: scans ahead up to nav_reach for a floor
+## top (platform or solid) between nav_drop below and nav_rise above our feet,
+## skipping the floor we stand on. With a target (`toward` not INF), it picks
+## the landing nearest the target's height that is above us; otherwise the
+## first floor past the gap. Returns {at: Vector2 units} or {}.
+func _find_landing(dir: int, toward: Vector2) -> Dictionary:
+	var me := _pos()
+	var up := toward != Vector2.INF
+	var best := {}
+	var best_score := INF
+	var step := 3.0
+	var gap_seen := false
+	var k := 0
+	while k * step <= archetype.nav_reach:
+		var x := me.x + dir * k * step
+		k += 1
+		var tops := _floor_tops(x, me.y + archetype.nav_rise, me.y - archetype.nav_drop)
+		if up:
+			for top in tops:
+				if top <= me.y + 2.0 or top > toward.y + 2.0:
+					continue
+				var score: float = absf(toward.y - top) + absf(toward.x - x) * 0.2
+				if score < best_score:
+					best_score = score
+					best = {"at": Vector2(x + dir * 4.0, top)}
+			continue
+		# Across a gap: past the end of the floor we stand on, the first floor.
+		var on_ours := false
+		for top in tops:
+			if absf(top - me.y) < 3.0:
+				on_ours = true
+		if not gap_seen:
+			gap_seen = not on_ours
+			continue
+		if not tops.is_empty():
+			return {"at": Vector2(x + dir * 6.0, tops.max())}
+	return best
+
+
+## Floor tops (units) at x between y_hi and y_lo (units): platforms covering x
+## and the top of solid ground found by a ray down.
+func _floor_tops(x: float, y_hi: float, y_lo: float) -> Array[float]:
+	var out: Array[float] = []
+	var xm := x * Fighter.UNIT
+	for p: Platform in fighter.get_tree().get_nodes_in_group(&"platforms"):
+		var top := p.top() / Fighter.UNIT
+		if xm >= p.left() and xm <= p.right() and top <= y_hi and top >= y_lo:
+			out.append(top)
+	var from := Vector3(xm, y_hi * Fighter.UNIT, 0.0)
+	var query := PhysicsRayQueryParameters3D.create(from, Vector3(xm, y_lo * Fighter.UNIT, 0.0),
+			fighter.collision_mask, [fighter.get_rid()])
+	var hit := fighter.get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		out.append((hit.position as Vector3).y / Fighter.UNIT)
+	return out
+
+
+## True if solid ground or another platform lies under our platform.
+func _floor_under_platform() -> bool:
+	var me := _pos()
+	for top in _floor_tops(me.x, me.y - 2.0, me.y - archetype.nav_drop * 2.0):
+		return true
+	return false
+
+
+# =============================================================================
 # Movement through the virtual stick
 # =============================================================================
 
-## Walk or run `dir` (toward a spot `dist` units away), never off an edge.
+## Walk or run `dir` (toward a spot `dist` units away), never off an edge:
+## at an edge it jumps the gap if a landing is in reach.
 func _move(dir: int, dist: float) -> void:
 	if not _ground_under(fighter.global_position.x + dir * EDGE_LOOK):
+		_cross_gap(dir)
 		return
 	if dist > archetype.run_distance:
 		_run(dir)
@@ -821,6 +969,7 @@ func _walk(dir: int) -> void:
 ## Dash and run: a flick (from near neutral) starts the dash, then hold.
 func _run(dir: int) -> void:
 	if not _ground_under(fighter.global_position.x + dir * EDGE_LOOK):
+		_cross_gap(dir)
 		return
 	var f := fighter
 	if (f.state == &"dash" or f.state == &"run") and f.facing == dir:

@@ -1000,11 +1000,17 @@ func _resolve_barriers() -> void:
 ## clamps us inside).
 func _barrier_zap(b: SideBarrier) -> bool:
 	var speed := maxf(launch_vel.x * b.side, 0.0)
-	if speed < rules.barrier_zap_min_speed or _zap_cooldown > 0:
+	if speed < rules.barrier_zap_min_speed:
 		return false  # a touch, not an impact: just blocked
+	var kills := speed >= rules.barrier_ko_speed or percent + rules.barrier_damage >= rules.barrier_ko_percent
+	# The rezap cooldown only stops repeated bounce zaps (zap lock); a KO
+	# impact always goes through (playtest: a pile of enemies body-hitting
+	# each other into the barrier at 999% kept the cooldown alive forever).
+	if _zap_cooldown > 0 and not kills:
+		return false
 	_zap_cooldown = rules.barrier_rezap_frames
 	percent = minf(percent + rules.barrier_damage, rules.max_percent)
-	if speed >= rules.barrier_ko_speed or percent >= rules.barrier_ko_percent:
+	if kills:
 		barrier_ko_side = b.side
 		global_position.x = b.line_x() + b.side * 0.05
 		barrier_shocked.emit(b.side, true)
@@ -1120,6 +1126,17 @@ func _land() -> void:
 	airdodge_available = true
 	_air_moves_used.clear()
 	_stunned = _stunned and next == &"hitstun_ground"
+	if kind == &"aerial" and current_move.land_continue_slot != &"" and moveset != null:
+		var g := moveset.get_move(current_move.land_continue_slot)
+		if g != null:
+			# The ground version picks up on the same frame (same instance,
+			# so nothing it already hit gets hit again).
+			var f := state_frame
+			current_move = g
+			change_state(&"attack")
+			state_frame = f
+			landed.emit(&"special")
+			return
 	if landing_move != null:
 		# The dive kick's landing: a ground move with its own hitbox and lag.
 		start_move(landing_move, &"attack")

@@ -51,6 +51,7 @@ func _run_all() -> void:
 	await _case_overhead_percents()
 	await _case_playtest_log()
 	await _case_bomb_arena()
+	await _case_enemies_cross_the_pit()
 	await _case_boss()
 	await _case_unlocked_character()
 	await _case_character_select()
@@ -116,6 +117,25 @@ func _bomb_player_at(r: RunRules, pct: float, shield: bool, dodge := false) -> D
 	input.load_steps([])
 	return {"ko_at": ko_info, "dmg": snappedf(float(got.get("damage", 0.0)), 0.1), "kb": snappedf(float(got.get("kb", 0.0)), 0.1),
 		"ko": room.run.stocks < stocks}
+
+
+## Playtest: on docks_pit the grunts spawned across the 10 m pit and stood
+## there. They now hop over via the middle platform and reach the player.
+func _case_enemies_cross_the_pit() -> void:
+	await _start(488301664)  # the playtest run that opened on docks_pit
+	input.load_steps([])
+	var layout := String(room.arena.layout.id)
+	var player_x := room.fighter.global_position.x
+	var crossed := {}
+	for i in 600:
+		await physics_frame
+		for e in room.enemies:
+			if e.is_grounded() and e.global_position.x < -5.0:
+				crossed[e.get_instance_id()] = true
+	await process_frame
+	_check("enemies cross the docks_pit pit to reach a player waiting on the far side",
+		layout == "docks_pit" and player_x < -5.0 and crossed.size() >= 2,
+		"layout %s, player x %.1f, enemies across within 10 s: %d" % [layout, player_x, crossed.size()])
 
 
 func _ko_enemies() -> void:

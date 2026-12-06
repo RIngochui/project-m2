@@ -61,6 +61,7 @@ func _run_all() -> void:
 	await _case_barrier_kos_player_too()
 	await _case_barrier_no_zap_lock()
 	await _case_barrier_throw_exploit()
+	await _case_barrier_ko_during_cooldown()
 	await _case_open_barrier_is_an_exit()
 	print("\n".join(results))
 	print("\n%d failed" % failures)
@@ -659,6 +660,25 @@ func _case_barrier_no_zap_lock() -> void:
 	_check("barrier: a soft touch in hitstun only blocks; one bounce zaps once, never a zap lock",
 		soft == 0 and soft_pct < 20.0 and bounce == 1 and kos.is_empty(),
 		"soft: %d zaps, %.0f%%; bounce: %d zaps; kos %s" % [soft, soft_pct, bounce, kos])
+	await _frames(30)
+	_clear_barriers(bs)
+
+
+## Playtest (set 7 wave 2): five enemies piled on a barrier body-hit each
+## other every ~8 frames at 999% for 75 s. Each hit's hitlag froze the rezap
+## cooldown, so the barrier only blocked them. A KO impact ignores the cooldown.
+func _case_barrier_ko_during_cooldown() -> void:
+	var bs := _barriers()
+	await _place(-3.0, bs[1].limit_x() - 0.3)
+	dummy.take_hit(60.0, 10.0, 1, 0, 0.0)  # a bounce zap: starts the cooldown
+	await _frames(12)
+	var cooling := dummy._zap_cooldown > 0
+	dummy.percent = 300.0
+	dummy.global_position.x = bs[1].limit_x() - 0.3
+	dummy.take_hit(120.0, 10.0, 1, 6, 0.0)  # hit back into it, mid-cooldown
+	await _frames(40)
+	_check("barrier: an impact that should KO goes through even during the rezap cooldown",
+		cooling and not kos.is_empty(), "cooldown running %s, kos %s" % [cooling, kos])
 	await _frames(30)
 	_clear_barriers(bs)
 

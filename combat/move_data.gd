@@ -80,6 +80,10 @@ extends Resource
 ## (with helpless_landing_lag) instead of free to act (Melee's grounded
 ## lunging uppercut).
 @export var helpless_off_edge := false
+## Landing during this aerial move carries on as the ground move in this
+## slot from the same frame (no landing lag, hitboxes keep their hit
+## tracking), like Melee's specials. Empty = land normally.
+@export var land_continue_slot: StringName = &""
 
 @export_group("Throw")
 ## Throws only: the move frame the held fighter is launched with throw_hit.

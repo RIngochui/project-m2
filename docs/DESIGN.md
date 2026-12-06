@@ -93,6 +93,12 @@ Nintendo move or character. Frame data lives in move resources, not here.
   Kept Melee-exact on purpose after playtest: a short tap on a hit releases
   inside jab 1's 3-frame freeze and gives jab 3. For rapid, tap faster or
   hold each press past the freeze.
+  Rapid jab hits use set knockback (fixed 1, growth 40: ~8 knockback at any
+  percent), so the victim gets 3 free frames between hits, like Melee where
+  rapid jab isn't a true combo (playtest: it locked a grunt 51% to 80%).
+- **Specials that land:** `MoveData.land_continue_slot` carries an aerial
+  special into its ground version on the same frame instead of landing lag
+  (neutral special, playtest request).
 - **Tilts:** angled forward kick (stick up/down angles it), rising axe kick
   (up), low sweep kick (down). Dash attack: Falcon's lunge.
 - **Smashes (chargeable):** angled forward elbow, two-hit up kick (front then
@@ -193,6 +199,12 @@ die easily. Moves are MoveData like the player's, with Melee-style numbers.
   `FighterStats.front_guard` (front-only riot shield on the shield rules).
   Grunt weight is 25 for now so the forward smash KOs them around 52% in the
   test room; revisit once the camera blast lines land.
+- **Navigation (playtest 4):** grunts follow the player across levels. Target
+  above (archetype `nav_height`): full hop + double jump onto the surface
+  nearest its height (`nav_reach` / `nav_rise`). Target below: drop through
+  the platform or head toward it. At a gap: jump to the first floor in reach
+  (`nav_drop`), hopping via platforms (docks_pit's 10 m pit). Short jumps
+  fall back to the normal recovery.
 
 ## Runs (Phase 4, decided by the user)
 

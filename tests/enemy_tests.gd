@@ -56,6 +56,7 @@ func _run_all() -> void:
 	await _case_grunt_ko_percent()
 	await _case_elite_heavy()
 	await _case_room_wave()
+	await _case_chases_onto_platforms()
 	await _case_enemy_models()
 	print("\n".join(results))
 	print("\n%d failed" % failures)
@@ -600,6 +601,33 @@ func _case_recovery() -> void:
 		landed_back.append(st.back and kos.is_empty())
 	_check("Off-stage recovery: double jump and airdodge back to the stage or ledge", landed_back == [true, true],
 		"from right %s, from left (below the ledge) %s" % landed_back)
+
+
+## Playtest: "go to platforms / follow the player better". The player stands
+## on a side platform, then the top one: a grunt jumps up after them. Then
+## the player is on the ground and the grunt on the top platform: it comes
+## down.
+func _case_chases_onto_platforms() -> void:
+	var got := []
+	for spot in [Vector3(3.8, 2.75, 0.0), Vector3(0.0, 5.45, 0.0)]:
+		await _new_room(7)
+		fighter.respawn(spot)
+		var g := _spawn(_tweak(BATON, {"aggression": 0.0}), -5.0)
+		var st := {"best": 0.0}
+		await _run(480, func(_i):
+			if is_instance_valid(g) and g.is_grounded():
+				st.best = maxf(st.best, g.global_position.y))
+		got.append(snappedf(st.best, 0.1))
+	await _new_room(7)
+	fighter.respawn(Vector3(-5.0, 0.05, 0.0))
+	var top := _spawn(_tweak(BATON, {"aggression": 0.0}), 0.0)
+	top.respawn(Vector3(0.0, 5.45, 0.0))
+	var dn := {"down": false}
+	await _run(360, func(_i):
+		dn.down = dn.down or (is_instance_valid(top) and top.is_grounded() and top.global_position.y < 0.5))
+	var down: bool = dn.down
+	_check("Grunts chase onto platforms (side, then top) and drop down to a player on the ground",
+		got[0] >= 2.6 and got[1] >= 5.3 and down, "highest floor reached: side %.1f, top %.1f; came down %s" % [got[0], got[1], down])
 
 
 # --- KO percents ----------------------------------------------------------------------------

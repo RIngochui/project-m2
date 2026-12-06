@@ -99,6 +99,18 @@ extends Resource
 @export var getup_delay_min := 8
 @export var getup_delay_max := 40
 
+@export_group("Navigation")
+## The target counts as above or below us (chase onto a platform, drop
+## down) past this height difference, in units at scale 1.
+@export var nav_height := 12.0
+## How far a jump (full hop + double jump) can carry the enemy, in units
+## (not scaled: jump physics don't grow with the body). Grunts: about 2.6 m
+## up on the hop, 2.2 m more on the double jump, ~7 m across.
+@export var nav_reach := 55.0
+@export var nav_rise := 42.0
+## Lowest landing it will jump down to (units below its feet).
+@export var nav_drop := 60.0
+
 @export_group("Grabs and throws")
 ## Most pummels before throwing (random 0..this).
 @export var pummels_max := 1

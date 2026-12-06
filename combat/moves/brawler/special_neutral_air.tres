@@ -61,3 +61,4 @@ usable_on_ground = false
 usable_in_air = true
 reverse_window_end = 12
 landing_lag = 20
+land_continue_slot = &"special_neutral"
