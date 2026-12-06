@@ -74,6 +74,8 @@ func _ready() -> void:
 		# Headless (tests) has no real renderer for the outline shader.
 		if toon and DisplayServer.get_name() != "headless":
 			apply_toon(model)
+		if DisplayServer.get_name() != "headless" and f != null:
+			JetFlames.attach_to(model, f)  # specials light the jetpack (only models with one)
 		attach(f, _find_player(model))
 	else:
 		# Nothing to play: stay out of the way.

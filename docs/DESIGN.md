@@ -54,7 +54,10 @@ in the commit message.
 - Launched enemies damage and knock back other enemies.
 - **Body hits (built):** a fighter launched at tumble knockback (80+) is a
   projectile: its body hits anyone it touches (same team included, never its
-  launcher), each victim once per launch, credit to the launcher.
+  launcher), each victim once per launch, credit to the launcher. Chain
+  limit (playtest 5): a fighter that took `CombatRules.body_hit_chain_max`
+  (3) body hits is immune to them for `body_hit_cooldown` (120 frames, 2 s);
+  bodies pass through it. The count resets after 2 s without one.
 - **Wall splats (built):** a tumbling launch into a wall at 3.5+ units/frame
   splats (30 frames stuck, bonus damage) instead of bouncing; KO if percent
   after the bonus reaches `FighterStats.wall_splat_ko_percent` (grunts 35,
@@ -125,7 +128,8 @@ Nintendo move or character. Frame data lives in move resources, not here.
     helpless fall.
 - **Throws:** Falcon's four. Down throw is the low-percent combo starter.
 - **Side and down details (built):** side special is once per airtime and
-  ends helpless in the air (hit or miss); air down special ends in a normal
+  ends helpless in the air (hit or miss), but the air version grabs ledges
+  mid-move (playtest 5: play around the pits); air down special ends in a normal
   fall if it never lands. Simplified vs Melee: side special damages on the
   lunge (no separate search box), no wall cancel; dive-kick landing hitbox
   hits anyone; no double-jump refund.
@@ -253,7 +257,7 @@ first "ten walled stages" version):
    arena, so healing items lower it. Lose all 3 stocks and the run ends.
 9. **Bomb defusal arenas** (the user's idea, after the first playtest). Some
    arenas carry a bomb: clear every wave before its timer runs out. Defaults chosen by the lead: ~30% of arenas (never the first,
-   seeded per cell so a bomb arena stays one), timer = 20 s + 8 s per enemy + 10 s per wave cleared
+   seeded per cell so a bomb arena stays one), timer = 45 s + 7 s per enemy + 10 s per wave cleared (was 20 s + 8 s; playtest 5: the 60 s five-enemy bomb blew twice)
    in the wave set, defusing offers one extra item (pick 1 of 4), the map
    marks bomb arenas and the exit hint warns about bombs ahead. Tunable in
    `RunRules` (bomb_*). Timer out (revised after playtest 3, modeled on

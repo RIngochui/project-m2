@@ -181,6 +181,12 @@ extends Resource
 ## hit (it slows down as it plows through). Bouncing off a shield also
 ## reflects its horizontal part. Invented.
 @export var body_hit_keep := 0.7
+## Chain limit: a fighter can take this many body hits, then it's immune to
+## body hits (launched fighters pass through it) for body_hit_cooldown frames.
+## The count resets after body_hit_cooldown frames without a body hit.
+## Playtest 5: crowds bounced off each other for too long.
+@export var body_hit_chain_max := 3
+@export var body_hit_cooldown := 120
 
 @export_group("Side barriers (runs)")
 ## A fighter in hitstun or tumble reaching a closed side barrier at least this

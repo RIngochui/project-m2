@@ -233,7 +233,7 @@ particles that look like smooth smoke.
 
 | Effect | Stages | Used for |
 |---|---|---|
-| Cyan jetpack thruster flame | idle flicker, mild thrust, heavy thrust, full boost (teardrop gets longer) | standing, jumps, the up special charge and dash |
+| Cyan jetpack thruster flame | idle flicker, mild thrust, heavy thrust, full boost (teardrop gets longer) | standing, jumps, the up special charge and dash. Built: `fighter/jet_flames.gd` lights it during every special (thrust, then full boost with grey-blue puffs while the special moves fast) |
 | White-and-yellow hit spark | impact star, expansion, bloom, dissipating shards | every hit; scale with damage |
 | KO explosion | faceted yellow dome flash, bloom, cyan-white streak, debris | blast-zone KO; replaces the current placeholder in `combat/ko_effect.gd` |
 | Grey-blue smoke puff | formation, expansion, dissipation | landings, shield break, trap hits |

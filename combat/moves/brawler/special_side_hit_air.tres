@@ -7,6 +7,7 @@
 [resource]
 script = ExtResource("2_move")
 id = &"special_side_hit_air"
+ledge_grab_from = 1
 total_frames = 44
 usable_on_ground = false
 usable_in_air = true

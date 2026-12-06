@@ -44,6 +44,7 @@ usable_on_ground = false
 usable_in_air = true
 hit_slot = &"special_side_hit"
 once_per_airtime = true
+ledge_grab_from = 1
 ends_helpless = true
 helpless_landing_lag = 20
 landing_lag = 20

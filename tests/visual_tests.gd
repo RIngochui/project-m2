@@ -51,6 +51,7 @@ func _run_all() -> void:
 	await _case_missing_warned_once()
 	await _case_time_math()
 	_case_travel_tilt()
+	_case_jet_thrust()
 	print("\n".join(results))
 	print("\n%d failed" % failures)
 	quit(failures)
@@ -301,3 +302,38 @@ func _case_travel_tilt() -> void:
 	_check("After travel_end the model is upright again", is_zero_approx(visual.rotation.z) and
 		visual.position.is_zero_approx(), "rot=%.3f pos=%s" % [visual.rotation.z, visual.position])
 	fighter.facing = 1
+
+
+## Jetpack flames (visual): off outside specials, mild thrust in a special,
+## full boost while the special moves fast; Jax's model has the bone.
+func _case_jet_thrust() -> void:
+	var ms: Moveset = fighter.moveset
+	var saved_move := fighter.current_move
+	var saved_vel := fighter.vel
+	var got := []
+	fighter.state = &"idle"
+	fighter.current_move = null
+	got.append(JetFlames.thrust(fighter))
+	fighter.state = &"attack"
+	fighter.current_move = ms.get_move(&"ftilt")
+	got.append(JetFlames.thrust(fighter))
+	fighter.current_move = ms.get_move(&"special_side")
+	fighter.vel = Vector2.ZERO
+	got.append(JetFlames.thrust(fighter))
+	fighter.state = &"air_attack"
+	fighter.current_move = ms.get_move(&"special_side_air")
+	fighter.vel = Vector2(2.2, 0.0)
+	got.append(JetFlames.thrust(fighter))
+	fighter.current_move = saved_move
+	fighter.vel = saved_vel
+	fighter.state = &"idle"
+	var jax: Node = (load("res://assets/models/jax.glb") as PackedScene).instantiate()
+	var flames := JetFlames.attach_to(jax, fighter)
+	var grunt: Node = (load("res://assets/models/grunt.glb") as PackedScene).instantiate()
+	var none := JetFlames.attach_to(grunt, fighter)
+	_check("Jet flames: off idle and in a tilt, thrust in a special, boost while it dashes; only on Jax's jetpack bone",
+		got == [0.0, 0.0, JetFlames.THRUST, JetFlames.BOOST] and flames != null and none == null,
+		"thrust idle/ftilt/side special still/side special dashing %s, on Jax %s, on grunt %s"
+			% [got, flames != null, none != null])
+	jax.free()
+	grunt.free()

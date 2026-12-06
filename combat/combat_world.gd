@@ -92,6 +92,10 @@ var _ledge_throws := {}
 ## (&"trap" or &"ledge"; absent = a plain throw or not holding). Read by
 ## the FinisherCue (visual only).
 var finishers := {}
+## Body-hit chain limit (CombatRules.body_hit_chain_max / cooldown): target
+## fighter_id -> {"n": body hits counted, "last": tick of the last one,
+## "until": immune to body hits before this tick}.
+var _body_hit_chain := {}
 ## Spiked off a ledge: victim fighter_id -> {"y": ledge height, "left": frames
 ## until the guaranteed KO}.
 var _ledge_victims := {}
@@ -603,7 +607,7 @@ func _resolve_body_hits(fighters: Array[Fighter]) -> void:
 		var shapes := body.hurtbox_shapes()
 		for target in fighters:
 			if target == body or target.fighter_id == body.body_launcher_id or target.is_intangible() \
-					or target.is_ko() or target.fighter_id in body.body_hit_ids:
+					or target.is_ko() or target.fighter_id in body.body_hit_ids or body_hit_immune(target):
 				continue
 			if launcher != null and launcher.same_team(target):
 				continue
@@ -616,6 +620,26 @@ func _resolve_body_hits(fighters: Array[Fighter]) -> void:
 			continue
 		hit[target.fighter_id] = true
 		_apply_body_hit(f[0], target, f[2])
+
+
+## True while `f` is in its body-hit cooldown (it took body_hit_chain_max
+## body hits): launched fighters pass through it.
+func body_hit_immune(f: Fighter) -> bool:
+	var rec: Dictionary = _body_hit_chain.get(f.fighter_id, {})
+	return not rec.is_empty() and tick < int(rec.until)
+
+
+## Counts a body hit on `f`; the body_hit_chain_max-th starts its cooldown.
+func _count_body_hit(f: Fighter) -> void:
+	var rec: Dictionary = _body_hit_chain.get(f.fighter_id, {"n": 0, "last": -1000000, "until": 0})
+	if tick - int(rec.last) > rules.body_hit_cooldown:
+		rec.n = 0
+	rec.n = int(rec.n) + 1
+	rec.last = tick
+	if int(rec.n) >= rules.body_hit_chain_max:
+		rec.n = 0
+		rec.until = tick + rules.body_hit_cooldown
+	_body_hit_chain[f.fighter_id] = rec
 
 
 static func _shapes_touch(a: Array[CombatShape], b: Array[CombatShape]) -> bool:
@@ -677,5 +701,6 @@ func _apply_body_hit(body: Fighter, target: Fighter, speed: float) -> void:
 			var skip: Array[int] = [body.fighter_id]
 			target.start_body_launch(body.body_launcher_id, skip)
 	body.on_body_hit(target.fighter_id, hitlag, shielded)
+	_count_body_hit(target)
 	target.hits_taken += 1
 	hit_landed.emit(credit, target, h, shielded)

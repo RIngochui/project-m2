@@ -151,6 +151,7 @@ func _run_all() -> void:
 	await _case_side_special_whiff_helpless()
 	await _case_side_special_once_per_airtime()
 	await _case_side_special_off_edge()
+	await _case_side_special_ledge()
 	await _case_down_special_ground()
 	await _case_down_special_air_landing()
 	await _case_down_special_air_ends()
@@ -2121,6 +2122,25 @@ func _case_side_special_once_per_airtime() -> void:
 			and after_landing == [&"special_side_air"],
 		"first %s, second in the same airtime %s, flag after a hit cleared %s, after landing %s -> %s"
 			% [first, again, hit_resets, landed, after_landing])
+
+
+## Air side special toward the stage from off-stage, under the ledge: grabs it.
+func _case_side_special_ledge() -> void:
+	await _setup(0, -6)
+	fighter.respawn(Vector3(11.0, -0.4, 0))
+	fighter.facing = -1
+	await _frames(1)
+	await _play([[1, {"special": true, "x": -1.0}], [80, {}]], 80)
+	var used: bool = samples[0].move == &"special_side_air"
+	var at := -1
+	for i in samples.size():
+		if samples[i].state == &"ledge_hang":
+			at = i
+			break
+	var during: bool = at > 0 and samples[at - 1].move == &"special_side_air" and samples[at - 1].state == &"air_attack"
+	_check("Air side special grabs the ledge mid-move (play around the pit)", used and during,
+		"started %s, grabbed at sample %d, from %s (lowest %.2f m)" % [samples[0].move, at,
+			samples[at - 1].move if at > 0 else &"-", samples.map(func(s): return s.pos.y).min()])
 
 
 func _case_side_special_off_edge() -> void:

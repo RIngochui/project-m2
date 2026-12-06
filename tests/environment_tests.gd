@@ -35,6 +35,7 @@ func _initialize() -> void:
 func _run_all() -> void:
 	# Milestone 1: launched fighters hit other fighters
 	await _case_body_hit_launches_grunt()
+	await _case_body_hit_chain_cap()
 	await _case_weak_hit_no_body_hit()
 	await _case_body_never_hits_launcher()
 	await _case_body_hit_deterministic()
@@ -227,6 +228,37 @@ func _case_body_hit_launches_grunt() -> void:
 	_check("Body hit: one hit per victim per launch, and the victim doesn't hit back",
 		body.size() == 1 and touching >= 2 and _hits_on(a, &"body_hit").is_empty(),
 		"frames touching %d, body hits on B %d, on A %d" % [touching, body.size(), _hits_on(a, &"body_hit").size()])
+
+
+## Grunt A launched into grunt B (as in the body-hit test) after B already
+## took `prior` body hits. Returns [b, body hits on B, B immune after].
+func _chain_launch(prior: int) -> Array:
+	await _new_room()
+	var a := _still(BATON, 2.0)
+	var b := _still(BATON, 4.0)
+	fighter.global_position = Vector3(1.0, 0.0, 0.0)
+	await _frames(15)
+	for i in prior:
+		world._count_body_hit(b)
+	hits.clear()
+	fighter.start_move(_move(12.0, 15, 90.0, 100.0))
+	await _frames(70)
+	return [b, _hits_on(b, &"body_hit").size(), world.body_hit_immune(b), _hits_on(a).size()]
+
+
+func _case_body_hit_chain_cap() -> void:
+	var third := await _chain_launch(2)
+	var capped := await _chain_launch(3)
+	var b: Fighter = capped[0]
+	var start := world.tick
+	while world.body_hit_immune(b) and world.tick - start < 400:
+		await _frames(1)
+	var waited := world.tick - start + 70  # the launch above already used 70
+	_check("Body-hit chain cap: the 3rd body hit on a grunt lands and starts its cooldown; a 4th launch passes through; immune ~2 s",
+		third[1] == 1 and third[2] and capped[3] == 1 and capped[1] == 0
+			and absi(waited - world.rules.body_hit_cooldown) <= 20,
+		"3rd hit landed %d, immune after %s; launch at cap: A hit %d, B body hits %d; immune for ~%d frames (want %d)"
+			% [third[1], third[2], capped[3], capped[1], waited, world.rules.body_hit_cooldown])
 
 
 func _case_weak_hit_no_body_hit() -> void:

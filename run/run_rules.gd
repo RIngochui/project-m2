@@ -18,10 +18,12 @@ extends Resource
 ## the timer runs out. Seeded per cell, so it stays one on a revisit.
 @export var bomb_chance := 0.3
 ## Timer = this many frames...
-@export var bomb_base_frames := 1200
-## ...plus this many per enemy in the arena's waves (8 s: playtest waves
-## took 20-40 s for 2-3 grunts).
-@export var bomb_frames_per_enemy := 480
+## (playtest 5: a 5-enemy bomb at 20 s + 8 s/enemy = 60 s blew up twice with
+## 1-2 enemies left; 9-13 enemy bombs were defused with 16-64 s to spare.
+## 45 s + 7 s/enemy: 5 enemies 80 s, 9 enemies 108 s, 13 enemies 136 s.)
+@export var bomb_base_frames := 2700
+## ...plus this many per enemy in the arena's waves.
+@export var bomb_frames_per_enemy := 420
 ## Each wave cleared (before the last) adds this many frames (playtest: the
 ## timer felt too short; 600 = 10 s).
 @export var bomb_frames_per_wave := 600
