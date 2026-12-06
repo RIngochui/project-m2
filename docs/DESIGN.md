@@ -284,7 +284,7 @@ first "ten walled stages" version):
    x1.3 knockback, +20% walk/dash/run/air speed, +15% jumps; golden aura, the
    jetpack burns). It escapes after 20 s or when the arena is cleared. A KO
    ends Overdrive. The HUD shows the core's timer, then the Overdrive bar.
-10. **Boss.** A 1v1 boss ends the run; beating it unlocks the boss as a
+11. **Boss.** A 1v1 boss ends the run; beating it unlocks the boss as a
    playable character. The boss itself is undecided (see Open questions);
    Phase 4 builds the framework with a placeholder fighter.
 

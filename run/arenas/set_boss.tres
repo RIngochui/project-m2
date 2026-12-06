@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="ArenaSet" format=3]
+
+[ext_resource type="Script" path="res://run/arena_set.gd" id="1_set"]
+[ext_resource type="Script" path="res://run/arena_layout.gd" id="2_layout"]
+[ext_resource type="Resource" path="res://run/arenas/boss_stage.tres" id="L0"]
+
+[resource]
+script = ExtResource("1_set")
+id = &"boss"
+display_name = "Tower Stage"
+floor_color = Color(0.85, 0.84, 0.8, 1)
+sky_color = Color(0.03, 0.04, 0.08, 1)
+bombs = false
+power_cores = false
+style = 2
+sky_top = Color(0.03, 0.04, 0.1, 1)
+sky_horizon = Color(0.2, 0.13, 0.28, 1)
+sun_disc = Color(0.9, 0.9, 1.0, 0.0)
+sun_color = Color(0.62, 0.7, 1.0, 1)
+sun_energy = 0.75
+ambient_color = Color(0.45, 0.48, 0.68, 1)
+window_color = Color(1.0, 0.76, 0.42, 1)
+trim_color = Color(0.6, 0.6, 0.64, 1)
+under_color = Color(0.05, 0.06, 0.1, 1)
+skyline_colors = Array[Color]([Color(0.1, 0.11, 0.18, 1), Color(0.13, 0.13, 0.22, 1), Color(0.17, 0.16, 0.27, 1)])
+layouts = Array[ExtResource("2_layout")]([ExtResource("L0")])

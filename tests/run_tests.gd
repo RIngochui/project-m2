@@ -55,6 +55,7 @@ func _run_all() -> void:
 	_case_arena_build()
 	_case_unlocks_file()
 	_case_dressing()
+	_case_prop_kits()
 	await _case_body_scale()
 	await _case_barrier_blocks_movement()
 	await _case_barrier_kos_in_hitstun()
@@ -443,6 +444,45 @@ func _case_dressing() -> void:
 		_check("dressing %s: built, no collision" % l.id, a[0] > 50 and a[2] == 0, "%d pieces" % a[0])
 		_check("dressing %s: same every time" % l.id, str(a) == str(b), "")
 		_check("dressing %s: every ledge has a hazard cap" % l.id, a[3] == a[4], "%d caps, %d ledges" % [a[3], a[4]])
+
+
+## Every kit piece the game places exists in its exported .glb, and the
+## boss stage shows the platform model in place of the floor box (whose
+## collision stays).
+func _case_prop_kits() -> void:
+	var wanted := {
+		&"barrier": [&"Pylon", &"Plate", &"Arrow"],
+		&"rooftop": [&"Catwalk"],
+		&"docks": [&"Warehouse", &"Crane", &"ContainerBlue", &"ContainerRust", &"ContainerGreen",
+			&"ContainerOpen", &"LampPost", &"Bollard", &"Crate", &"CrateSteel", &"Rocks", &"Catwalk"],
+		&"boss": [&"BossPlatform", &"Tower", &"Speakers", &"Searchlight", &"Billboard"],
+	}
+	for p in ArenaDressing.ROOF_PROPS:
+		wanted[&"rooftop"].append(p[0])
+	var missing: Array[String] = []
+	for kit: StringName in wanted:
+		for piece: StringName in wanted[kit]:
+			var n := PropKit.piece(kit, piece)
+			if n == null:
+				missing.append("%s/%s" % [kit, piece])
+			else:
+				n.free()
+	_check("prop kits: every placed piece exists", missing.is_empty(), ", ".join(missing))
+	var boss_set: ArenaSet = load("res://run/arenas/set_boss.tres")
+	var a := Arena.new()
+	a.build(boss_set.layouts[0], boss_set)
+	var plat := a.dressing.get_node_or_null(^"BossPlatform")
+	var shown := 0
+	var solid := 0
+	for n in a.get_children():
+		if n is StaticBody3D:
+			solid += 1
+			for c in n.get_children():
+				if c is MeshInstance3D and (c as MeshInstance3D).visible:
+					shown += 1
+	_check("boss stage: platform model, floor box hidden, collision kept",
+			plat != null and shown == 0 and solid == 1, "model %s, %d boxes shown, %d bodies" % [plat != null, shown, solid])
+	a.free()
 
 
 # --- Unlocks --------------------------------------------------------------------

@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://run/boss_data.gd" id="1_boss"]
 [ext_resource type="Resource" path="res://enemies/archetypes/boss_placeholder.tres" id="2_arch"]
 [ext_resource type="Resource" path="res://run/arenas/boss_stage.tres" id="3_arena"]
-[ext_resource type="Resource" path="res://run/arenas/set_rooftops.tres" id="4_set"]
+[ext_resource type="Resource" path="res://run/arenas/set_boss.tres" id="4_set"]
 [ext_resource type="Resource" path="res://run/characters/sparring_bot.tres" id="5_char"]
 
 [resource]

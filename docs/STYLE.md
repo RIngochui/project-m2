@@ -263,6 +263,45 @@ Effects are visual only: they may animate in `_process`, but whether one
 spawns is decided by gameplay in physics, and they never feed back into
 gameplay.
 
+## Arenas and barriers
+
+Concepts: `arenas/rooftops.jpg`, `arenas/dock.jpg`, `arenas/boss arena.jpg`,
+the building-piece sheets in `arenas/`, and `misc/barriers.jpg`. The pieces
+are low-poly kits from `tools/blender/make_props.py`, placed by
+`run/arena_dressing.gd`. Placement is seeded by layout id and is visual
+only.
+
+- **Side barrier** (`stage/side_barrier.gd`):
+  - Two pylons on floor plates, one in front of the fight plane and one
+    behind it. Each is a white post with an orange band, a hazard-striped
+    grey base and a cyan emitter strip facing the arena.
+  - A translucent cyan field with jagged bolts runs between them.
+  - When the barrier opens, the pylons sink into their plates and a green
+    arrow points out.
+- **Docks:**
+  - A quay deck sits 1.2 m below and behind the floor, so pits still read
+    as drops into the water.
+  - Back: warehouses with roll-up doors and gantry cranes with orange booms.
+  - Middle: stacks of corrugated containers (blue, rust and green, some
+    open).
+  - Near edge: lamp posts, bollards with rope, wood and steel crates, rocks.
+  - Platforms are rusty catwalks with a back railing.
+- **Rooftops:**
+  - Each roof-level floor block continues back as a roof deck 0.3 m lower,
+    and lower neighboring roofs sit past both ends.
+  - Clutter: AC units, vents, rubble, skylights, rust water towers with the
+    Δ logo, antenna masts with dishes, sheds, neon signs (bolt, eye) and
+    corporate billboards.
+- **Boss** (`set_boss.tres`, style Boss): night.
+  - A floating octagonal stage: white top, orange corner inlays, Δ logo,
+    grey chamfered sides, a dark pod underneath. It replaces the floor box;
+    the collision is unchanged.
+  - The corporate tower stands behind it, with an orange stripe and an
+    orange crown.
+  - Speaker stacks and searchlights on the back corners, with pale additive
+    beams sweeping the sky.
+  - Billboards on neighboring towers, and a lit city far below.
+
 ## Concept index
 
 | File | Canonical for |
@@ -276,6 +315,9 @@ gameplay.
 | `misc/hands.jpg` | hand poses |
 | `misc/traps.jpg` | fence, vent fan, compactor, idle and active |
 | `misc/effects.jpg` | all effect shapes, colors and stages |
+| `grunts/grunts 3.jpg` + per-type turnarounds | baton grunt, rusher, grabber (shield sentry = elite) |
+| `misc/barriers.jpg` | side barrier pylons, field, open state |
+| `arenas/*.jpg` | rooftop, dock and boss arenas and their building pieces |
 
 The text on the concept sheets has generator typos ("ENFOIER", "HETE"). Ignore
 it.

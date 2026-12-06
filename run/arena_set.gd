@@ -19,7 +19,7 @@ extends Resource
 
 @export_group("Look (visual only, ArenaDressing)")
 ## Which prop family dresses the arena and skyline.
-@export_enum("Docks", "Rooftops") var style := 0
+@export_enum("Docks", "Rooftops", "Boss") var style := 0
 ## Sky gradient, top to horizon.
 @export var sky_top := Color(0.1, 0.1, 0.16)
 @export var sky_horizon := Color(0.5, 0.35, 0.35)

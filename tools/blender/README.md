@@ -61,6 +61,21 @@ Effects (flash, fireball, smoke, debris) are built in Godot, per the art bible.
 blender --background --factory-startup --python tools/blender/make_bomb_truck.py -- --export [--preview DIR]
 ```
 
+Arena props come in kits. `tools/blender/make_props.py` builds
+`assets/blender/props_<kit>.blend` and, with `--export`, writes
+`assets/models/props_<kit>.glb`. The kits are `barrier`, `rooftop`, `docks`
+and `boss`, from `assets/concepts/misc/barriers.jpg` and
+`assets/concepts/arenas/`. Each piece is a top-level object with its origin
+at its base center and its front at -Y. The game copies pieces by name with
+`PropKit.piece(kit, name)` (`stage/prop_kit.gd`). If you rename a piece,
+update `ArenaDressing` / `SideBarrier`: `tests/run_tests.gd` checks that
+every placed piece exists. Use `--only <kit>` to build one kit and
+`--preview DIR` to render a row of its pieces.
+
+```
+blender --background --factory-startup --python tools/blender/make_props.py -- --export [--only rooftop] [--preview DIR]
+```
+
 ## 1. Set up the .blend
 
 Source files go in `assets/blender/` (for example `assets/blender/jax.blend`).

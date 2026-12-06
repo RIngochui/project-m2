@@ -108,7 +108,13 @@ hold, ledge reach/hang, capsule, model) but not speeds or move travel; data
 files stay authored at scale 1. Arenas are dressed by `ArenaDressing`
 (visual only, seeded by layout id: sky, sun, 3 parallax skyline layers,
 under-floor water/walls, trim, hazard ledge caps, platform supports, tags),
-styled by the look fields on each `ArenaSet`. Bomb defusal arenas
+styled by the look fields on each `ArenaSet` (style Docks /
+Rooftops / Boss; the boss has `set_boss.tres`), with Blender prop kits
+(`tools/blender/make_props.py` → `props_<kit>.glb`, copied by name through
+`PropKit` in `stage/`) behind the fight plane; the side barriers are kit
+pylons that sink when open. Rooftop arenas have no bombs; they can have a
+power core (`PowerCore`, breaks into Overdrive). Grunt types: baton grunt,
+rusher, grabber (own models), elite. Bomb defusal arenas
 (`RunRules` bomb_*, `BombProp`): seeded per cell, clear the waves before the
 timer or it blows (Kamikazee-style blast: wipes enemies, hurts you, no reward). Playtest recording: `PlaytestLog` (`-- --record`).
 Phase 3 (crowds and first art) is done, blockout art accepted: AI enemies
