@@ -19,6 +19,7 @@ const SALT_WAVES := 2
 const SALT_OFFER := 3
 const SALT_AI := 4
 const SALT_MODE := 5
+const SALT_CORE := 6
 
 const DIRS := {
 	&"right": Vector2i(1, 0), &"left": Vector2i(-1, 0), &"top": Vector2i(0, 1), &"bottom": Vector2i(0, -1),
@@ -64,6 +65,15 @@ func is_bomb(run: RunState, c: Vector2i, chance: float) -> bool:
 		return false
 	var rng := RandomNumberGenerator.new()
 	rng.seed = run.cell_seed(c, SALT_MODE)
+	return rng.randf() < chance
+
+
+## True if the arena at `c` has a power core (never the first arena).
+func is_core(run: RunState, c: Vector2i, chance: float) -> bool:
+	if c == Vector2i.ZERO or chance <= 0.0:
+		return false
+	var rng := RandomNumberGenerator.new()
+	rng.seed = run.cell_seed(c, SALT_CORE)
 	return rng.randf() < chance
 
 

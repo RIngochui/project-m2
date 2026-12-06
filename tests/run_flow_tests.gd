@@ -51,6 +51,7 @@ func _run_all() -> void:
 	await _case_overhead_percents()
 	await _case_playtest_log()
 	await _case_bomb_arena()
+	await _case_power_core()
 	await _case_enemies_cross_the_pit()
 	await _case_boss()
 	await _case_unlocked_character()
@@ -519,6 +520,61 @@ func _case_playtest_log() -> void:
 ## Bomb defusal arenas: seeded per cell (never the first), a timer sized by
 ## the waves, defusing gives a bigger pick, the timer running out loses the
 ## arena (a Kamikazee-style blast that wipes the enemies and hurts you).
+## Rooftops: no bombs; a power core floats in, the player's aerials break it,
+## Overdrive boosts the stats for core_boost_frames, then they go back. An
+## unbroken core escapes when its time is up.
+func _case_power_core() -> void:
+	var base_rules := room.rules
+	await _start()
+	var r: RunRules = base_rules.duplicate()
+	r.bomb_chance = 1.0
+	r.core_chance = 1.0
+	r.core_delay = 10
+	r.core_range = Vector2.ZERO  # holds still so the test can hit it
+	r.core_boost_frames = 60
+	room.rules = r
+	var roof := Vector2i(1, 1)
+	var dock := Vector2i(1, 0)
+	var sets_ok := not room.is_bomb_arena(roof) and room.is_bomb_arena(dock) and room.is_core_arena(roof) 		and not room.is_core_arena(dock)
+	var st := {"spawned": 0, "broken": 0, "escaped": 0}
+	room.core_spawned.connect(func() -> void: st.spawned += 1)
+	room.core_broken.connect(func(_f: int) -> void: st.broken += 1)
+	room.core_escaped.connect(func() -> void: st.escaped += 1)
+	room._enter(roof, &"left")
+	await _frames(r.core_delay + PowerCore.ARRIVE_FRAMES + 4)
+	var pc := room.power_core
+	var floating: bool = is_instance_valid(pc) and pc.state == PowerCore.FLOAT and room.bomb_state == &""
+	for e in room.enemies:
+		e.global_position = Vector3(-30.0, 0.0, 0.0)  # out of the way
+	var fair := room.fighter.moveset.get_move(&"fair")
+	var base_mult := room.fighter.stats.damage_dealt_mult
+	var tries := 0
+	while is_instance_valid(pc) and pc.state == PowerCore.FLOAT and tries < 5:
+		tries += 1
+		room.fighter.facing = 1
+		room.fighter.start_move(fair, &"air_attack")
+		for i in fair.total_frames:
+			room.fighter.global_position = pc.global_position - Vector3(1.0, 1.1, 0.0)
+			room.fighter.vel = Vector2.ZERO
+			await _frames(1)
+			if not is_instance_valid(pc) or pc.state != PowerCore.FLOAT:
+				break
+	await _frames(1)
+	var boosted := room.overdrive_left > 0 and is_equal_approx(room.fighter.stats.damage_dealt_mult, base_mult * 1.5) 		and room.fighter.power_frames > 0
+	await _frames(r.core_boost_frames + 5)
+	var back := room.overdrive_left == 0 and is_equal_approx(room.fighter.stats.damage_dealt_mult, base_mult)
+	# A second visit: nobody touches it, it escapes after core_life.
+	r.core_life = 60
+	room._enter(roof, &"left")
+	await _frames(r.core_delay + 60 + PowerCore.LEAVE_FRAMES + 10)
+	var escaped: bool = st.escaped == 1 and not is_instance_valid(room.power_core)
+	_check("power core: rooftops have cores (no bombs), docks bombs; break it with aerials -> Overdrive (x1.5 damage) that wears off; unbroken it escapes",
+		sets_ok and floating and st.spawned == 2 and st.broken == 1 and boosted and back and escaped,
+		"sets %s, floating %s, spawned %d, broken %d in %d fairs, boosted %s, back %s, escaped %s"
+			% [sets_ok, floating, st.spawned, st.broken, tries, boosted, back, escaped])
+	room.rules = base_rules
+
+
 func _case_bomb_arena() -> void:
 	var ui: RunUI = room.get_node("UI")
 	var base_rules := room.rules

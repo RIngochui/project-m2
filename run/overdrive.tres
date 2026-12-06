@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://run/item_data.gd" id="1_item"]
+
+[resource]
+script = ExtResource("1_item")
+id = &"overdrive"
+display_name = "Overdrive"
+description = "Power core: hit harder, move faster, for a few seconds."
+weight = 0.0
+stat_mult = {&"damage_dealt_mult": 1.5, &"knockback_dealt_mult": 1.3, &"walk_max": 1.2, &"dash_initial": 1.2, &"run_max": 1.2, &"air_max": 1.2, &"full_hop": 1.15, &"short_hop": 1.15, &"double_jump": 1.15}
+stat_add = {}

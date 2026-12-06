@@ -16,6 +16,10 @@ var _items: Label
 var _map: Control
 var _boss: Label
 var _bomb: Label
+## Power core / Overdrive readout under the top center.
+var _core: Label
+## "CORE ESCAPED" frames left to show.
+var _escaped_left := 0
 ## "+10s" after a wave clear in a bomb fight: frames left to show it.
 var _bonus_left := 0
 var _bonus_text := ""
@@ -44,6 +48,11 @@ func _ready() -> void:
 	_bomb.add_theme_constant_override(&"outline_size", 8)
 	_bomb.add_theme_color_override(&"font_outline_color", Color(0.1, 0.02, 0.02))
 	add_child(_bomb)
+	_core = RunUI.label("", 30, Color(1.0, 0.85, 0.3))
+	_core.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_core.add_theme_constant_override(&"outline_size", 8)
+	_core.add_theme_color_override(&"font_outline_color", Color(0.12, 0.08, 0.02))
+	add_child(_core)
 	_map = Control.new()
 	_map.draw.connect(_draw_map)
 	_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -69,6 +78,9 @@ func _process(_delta: float) -> void:
 	if not room.bomb_extended.is_connected(_on_bomb_extended):
 		room.bomb_extended.connect(_on_bomb_extended)
 	_update_bomb()
+	if not room.core_escaped.is_connected(_on_core_escaped):
+		room.core_escaped.connect(_on_core_escaped)
+	_update_core()
 	_stocks.text = "● ".repeat(maxi(run.stocks, 0)).strip_edges() if run.stocks > 0 else "no stocks"
 	_status.text = "%s\n%s" % [_phase_text(), "Waves cleared: %d   Sets: %d/%d" % [run.waves_cleared,
 			run.sets_cleared, room.rules.boss_after_sets]]
@@ -112,6 +124,35 @@ func _update_bomb() -> void:
 			col = Color(1.0, 0.25, 0.2).lerp(Color(1, 1, 1), pulse * 0.4)
 		_bomb.add_theme_color_override(&"font_color", col)
 	_bomb.position = Vector2(size.x * 0.5 - _bomb.size.x * 0.5, 12)
+
+
+## "POWER CORE 0:14" while one floats around (break it!), then "OVERDRIVE"
+## with a countdown bar while the boost lasts; "CORE ESCAPED" briefly.
+func _update_core() -> void:
+	var text := ""
+	var col := Color(1.0, 0.85, 0.3)
+	var pc := room.power_core
+	if room.overdrive_left > 0:
+		var n := ceili(room.overdrive_left / 60.0)
+		text = "OVERDRIVE  " + "▮".repeat(n)
+		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.015)
+		col = Color(1.0, 0.78, 0.2).lerp(Color.WHITE, pulse * 0.5)
+	elif is_instance_valid(pc) and (pc.state == PowerCore.FLOAT or pc.state == PowerCore.ARRIVE):
+		var s := ceili(maxi(pc.rules.core_life - pc.frame, 0) / 60.0)
+		text = "POWER CORE  0:%02d  — break it!" % s
+		col = Color(0.4, 0.95, 1.0)
+	elif _escaped_left > 0:
+		_escaped_left -= 1
+		text = "CORE ESCAPED"
+		col = Color(0.7, 0.75, 0.8)
+	_core.visible = text != ""
+	_core.text = text
+	_core.add_theme_color_override(&"font_color", col)
+	_core.position = Vector2(size.x * 0.5 - _core.size.x * 0.5, 62)
+
+
+func _on_core_escaped() -> void:
+	_escaped_left = 120
 
 
 func _on_bomb_extended(frames: int) -> void:

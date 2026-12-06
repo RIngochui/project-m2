@@ -56,6 +56,35 @@ extends Resource
 ## Extra items offered for defusing (pick 1 of offer_count + this).
 @export var bomb_bonus_offers := 1
 
+@export_group("Power cores (rooftop arenas)")
+## Chance a rooftop arena (ArenaSet.power_cores; not the first arena) has a
+## power core: a breakable orb that floats in during the fight and escapes if
+## it isn't broken in time. Breaking it gives the player Overdrive. Seeded
+## per cell. Rooftops never get bombs (no truck up there).
+@export var core_chance := 0.5
+## Frames into the fight before the core floats in.
+@export var core_delay := 300
+## Frames it stays before escaping (the timer). It also escapes when the
+## arena is cleared.
+@export var core_life := 1200
+## Damage (the player's attacks, after damage_dealt_mult) it takes to break.
+@export var core_hp := 30.0
+## Hit radius in meters.
+@export var core_radius := 0.7
+## Its looping path: half-width and half-height (meters) of the area it
+## drifts over (clamped to the camera bounds), and the frames one sweep left
+## to right and one bob up and down take.
+@export var core_range := Vector2(7.0, 2.2)
+@export var core_height := 4.0
+@export var core_sweep_frames := 420
+@export var core_bob_frames := 170
+## A hit knocks it this far-ish (meters/frame of push, decays fast).
+@export var core_knock := 0.25
+## Overdrive: frames it lasts and the stat changes (an ItemData whose
+## stat_mult / stat_add are applied on top of the held items).
+@export var core_boost_frames := 720
+@export var core_boost: ItemData = preload("res://run/overdrive.tres")
+
 @export_group("Waves")
 ## Waves per wave set, before and after `late_from_waves` waves cleared.
 @export var waves_early := 2

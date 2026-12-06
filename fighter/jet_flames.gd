@@ -21,6 +21,8 @@ const WIDTH := 0.13
 ## Intensity during a special that isn't moving fast, and at full boost.
 const THRUST := 0.45
 const BOOST := 1.0
+## Always burning at least this hard during Overdrive (a power core boost).
+const OVERDRIVE := 0.7
 ## A special moving at least this fast (units/frame) is at full boost.
 const BOOST_SPEED := 1.8
 ## Full boost drops a smoke puff from each nozzle every this many ticks.
@@ -49,13 +51,17 @@ static func attach_to(model: Node, f: Fighter) -> JetFlames:
 
 
 ## How hard the jetpack fires for `f` right now (0 = off): THRUST during a
-## special move, BOOST while that special moves at BOOST_SPEED or more.
+## special move, BOOST while that special moves at BOOST_SPEED or more, and
+## at least OVERDRIVE during Overdrive.
 static func thrust(f: Fighter) -> float:
-	if f == null or f.current_move == null or not (f.state == &"attack" or f.state == &"air_attack"):
+	if f == null:
 		return 0.0
+	var base := OVERDRIVE if f.power_frames > 0 else 0.0
+	if f.current_move == null or not (f.state == &"attack" or f.state == &"air_attack"):
+		return base
 	if not String(f.current_move.id).begins_with("special_"):
-		return 0.0
-	return BOOST if f.vel.length() >= BOOST_SPEED else THRUST
+		return base
+	return BOOST if f.vel.length() >= BOOST_SPEED else maxf(THRUST, base)
 
 
 func _ready() -> void:

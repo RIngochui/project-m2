@@ -255,8 +255,8 @@ first "ten walled stages" version):
    with every slot full means replacing one of them.
 8. **Losing.** 3 stocks for the whole run. Your damage % carries from arena to
    arena, so healing items lower it. Lose all 3 stocks and the run ends.
-9. **Bomb defusal arenas** (the user's idea, after the first playtest). Some
-   arenas carry a bomb: clear every wave before its timer runs out. Defaults chosen by the lead: ~30% of arenas (never the first,
+9. **Bomb defusal arenas** (the user's idea, after the first playtest). Docks
+   only (`ArenaSet.bombs`; no truck on a rooftop). Some arenas carry a bomb: clear every wave before its timer runs out. Defaults chosen by the lead: ~30% of arenas (never the first,
    seeded per cell so a bomb arena stays one), timer = 45 s + 7 s per enemy + 10 s per wave cleared (was 20 s + 8 s; playtest 5: the 60 s five-enemy bomb blew twice)
    in the wave set, defusing offers one extra item (pick 1 of 4), the map
    marks bomb arenas and the exit hint warns about bombs ahead. Tunable in
@@ -275,6 +275,15 @@ first "ten walled stages" version):
    fuse grows a cracked glowing core, then white flash, spiky fireball with
    a shock sphere to the blast reach, smoke and debris, and the burnt wreck
    stays. Visual only (the blast centre and timing are unchanged).
+10. **Power cores** (the user's idea, playtest 6; rooftops only,
+   `ArenaSet.power_cores`, `RunRules` core_*). In about half the rooftop
+   arenas (seeded per cell, never the first) a breakable orb floats in 5 s
+   into the fight and drifts over the arena on a looping path. Only the
+   player's attacks hit it (one hit per hitbox group per move); 30 damage
+   breaks it and gives Overdrive for 12 s (`run/overdrive.tres`: x1.5 damage,
+   x1.3 knockback, +20% walk/dash/run/air speed, +15% jumps; golden aura, the
+   jetpack burns). It escapes after 20 s or when the arena is cleared. A KO
+   ends Overdrive. The HUD shows the core's timer, then the Overdrive bar.
 10. **Boss.** A 1v1 boss ends the run; beating it unlocks the boss as a
    playable character. The boss itself is undecided (see Open questions);
    Phase 4 builds the framework with a placeholder fighter.

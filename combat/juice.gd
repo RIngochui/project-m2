@@ -182,6 +182,13 @@ func _on_trap_fired(_victim: Fighter, _by: Fighter, _t: Trap) -> void:
 
 
 ## A bomb going off at `at`: a huge spark, the biggest shake, a long flash.
+## A hit spark at `at` (not on a fighter: the power core) with its sound.
+func spark(at: Vector3, damage: float, angle_deg: float) -> void:
+	HitSpark.spawn(effect_parent, at, damage, angle_deg, settings, false, null)
+	sparks_spawned += 1
+	_sound(hit_sound(damage, false, settings))
+
+
 func explosion(at: Vector3) -> void:
 	HitSpark.spawn(effect_parent, at, 40.0, 90.0, settings, false, null)
 	shake(settings.shake_ko * 1.6, settings.shake_ko_frames * 2)

@@ -164,6 +164,10 @@ var ko_request: StringName = &""
 ## to an armed trap or at a ledge gets a finisher instead (CombatWorld,
 ## _start_finisher). Cleared every tick.
 var down_throw_started := false
+## Overdrive frames left (a power core boost), set by the RunRoom each tick.
+## The stat changes are applied by the room; fighters only show it (jet
+## flames, aura). 0 = off.
+var power_frames := 0
 
 var _ledge_cooldowns := {}
 var _jumpsquat_dodge := false

@@ -12,6 +12,10 @@ extends Resource
 ## Background color.
 @export var sky_color := Color(0.09, 0.1, 0.13)
 @export var layouts: Array[ArenaLayout] = []
+## Arenas in this set can be bomb defusal arenas (RunRules bomb_chance).
+@export var bombs := true
+## Arenas in this set can have a power core (RunRules core_chance).
+@export var power_cores := false
 
 @export_group("Look (visual only, ArenaDressing)")
 ## Which prop family dresses the arena and skyline.

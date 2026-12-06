@@ -37,6 +37,12 @@ signal bomb_defused
 ## A wave was cleared in a bomb fight: the timer gained `frames`.
 signal bomb_extended(frames: int)
 signal bomb_exploded
+## A power core floated in (rooftop arenas).
+signal core_spawned
+## The player broke the power core: Overdrive for `frames`.
+signal core_broken(frames: int)
+## The power core escaped unbroken.
+signal core_escaped
 
 @export var rules: RunRules = preload("res://run/run_rules.tres")
 @export var item_pool: ItemPool = preload("res://run/item_pool.tres")
@@ -96,6 +102,12 @@ var bomb_at := Vector3.ZERO
 ## Fighter instance ids the blast front has reached (each is hit once).
 var _bomb_reached := {}
 var blast_zones: BlastZones
+## Power core (rooftop arenas): frames until it floats in (-1 = none this
+## fight), and the core itself while it's around.
+var core_wait := -1
+var power_core: PowerCore
+## Overdrive frames left (0 = off). Mirrored to fighter.power_frames.
+var overdrive_left := 0
 ## Enemy AI randomness, reseeded for every fight.
 var rng := RandomNumberGenerator.new()
 ## The player's stats before items (items are applied on top of a copy).
@@ -153,6 +165,7 @@ func start_run(seed: int, who: StringName = &"jax") -> void:
 	_pending_choice = {}
 	offer = []
 	run = RunState.create(seed, rules, who)
+	overdrive_left = 0
 	if playtest_log != null:
 		playtest_log.log_event("run_start", {"seed": seed, "character": String(who)})
 	world.set_physics_process(true)
@@ -171,6 +184,7 @@ func _physics_process(_delta: float) -> void:
 	if run == null or phase == &"over" or get_tree().paused:
 		return
 	run.frames += 1
+	_tick_overdrive()
 	match phase:
 		&"fight": _tick_fight()
 		&"reward": _tick_reward()
@@ -328,10 +342,12 @@ func _start_fight() -> void:
 	arena.set_exits(false, false, false)
 	_set_phase(&"fight")
 	_arm_bomb()
+	_arm_core()
 	_spawn_wave()
 
 
 func _tick_fight() -> void:
+	_tick_core()
 	if bomb_state == &"armed":
 		bomb_left -= 1
 		if is_instance_valid(bomb_prop):
@@ -376,6 +392,8 @@ func _spawn_wave() -> void:
 
 
 func _set_cleared() -> void:
+	if is_instance_valid(power_core):
+		power_core.escape()  # the fight's over: it gets away
 	run.record_clear(waves.size())
 	juice.wave_cleared()
 	var count := rules.offer_count
@@ -396,13 +414,88 @@ func _set_cleared() -> void:
 	reward_offered.emit(offer)
 
 
+# --- Power core (rooftops) --------------------------------------------------------
+
+## True if the arena at `c` (default: this one) has a power core.
+func is_core_arena(c := Vector2i(-999, -999)) -> bool:
+	if run == null or run.at_boss:
+		return false
+	var cell := run.cell if c == Vector2i(-999, -999) else c
+	var look := map.set_for(cell)
+	return look != null and look.power_cores and map.is_core(run, cell, rules.core_chance)
+
+
+func _arm_core() -> void:
+	if is_instance_valid(power_core):
+		power_core.queue_free()
+	power_core = null
+	core_wait = rules.core_delay if is_core_arena() else -1
+
+
+## Counts down to the core, then steps it until it's gone.
+func _tick_core() -> void:
+	if core_wait > 0:
+		core_wait -= 1
+		if core_wait == 0:
+			core_wait = -1
+			_spawn_core()
+		return
+	if not is_instance_valid(power_core):
+		return
+	power_core.step(fighter, world)
+	if power_core.state == PowerCore.GONE:
+		power_core.queue_free()
+		power_core = null
+
+
+func _spawn_core() -> void:
+	power_core = PowerCore.new()
+	power_core.name = "PowerCore"
+	var core_rng := RandomNumberGenerator.new()
+	core_rng.seed = run.cell_seed(run.cell, RunMap.SALT_CORE, run.clears_at(run.cell))
+	add_child(power_core)
+	power_core.setup(rules, arena.layout.camera_bounds, core_rng)
+	power_core.hit.connect(_on_core_hit)
+	power_core.broken.connect(_on_core_broken)
+	power_core.escaped.connect(func() -> void: core_escaped.emit())
+	core_spawned.emit()
+
+
+func _on_core_hit(dmg: float, at: Vector3) -> void:
+	juice.spark(at, dmg, 90.0)
+
+
+func _on_core_broken() -> void:
+	juice.spark(power_core.global_position, 40.0, 90.0)
+	juice.shake(0.25, 14)
+	overdrive_left = rules.core_boost_frames
+	apply_items()
+	OverdriveAura.attach(fighter)
+	core_broken.emit(overdrive_left)
+
+
+## Overdrive counts down in the fight and while exploring (not while picking
+## a reward); when it ends the stats go back to base + items.
+func _tick_overdrive() -> void:
+	if overdrive_left > 0 and (phase == &"fight" or phase == &"explore"):
+		overdrive_left -= 1
+		if overdrive_left == 0:
+			apply_items()
+	fighter.power_frames = overdrive_left
+
+
 # --- Bomb defusal -----------------------------------------------------------------
 
 ## True if the arena at `c` (default: this one) is a bomb defusal arena.
+## Only arena sets with bombs (not rooftops: no truck up there).
 func is_bomb_arena(c := Vector2i(-999, -999)) -> bool:
 	if run == null or run.at_boss:
 		return false
-	return map.is_bomb(run, run.cell if c == Vector2i(-999, -999) else c, rules.bomb_chance)
+	var cell := run.cell if c == Vector2i(-999, -999) else c
+	var look := map.set_for(cell)
+	if look != null and not look.bombs:
+		return false
+	return map.is_bomb(run, cell, rules.bomb_chance)
 
 
 ## Starts the timer and places the bomb if this is a bomb arena.
@@ -610,6 +703,8 @@ func wave_progress() -> Vector2i:
 func apply_items() -> void:
 	var jumps_used := fighter.stats.air_jumps - fighter.jumps_left
 	fighter.stats = item_pool.stats_for(base_stats, run)
+	if overdrive_left > 0 and rules.core_boost != null:
+		rules.core_boost.apply_stats(fighter.stats)
 	fighter.jumps_left = maxi(0, fighter.stats.air_jumps - jumps_used)
 
 
@@ -644,6 +739,7 @@ func _enter_boss() -> void:
 	run.percent = fighter.percent
 	run.at_boss = true
 	_clear_enemies()
+	_arm_core()  # no core at the boss
 	_build_arena(boss.arena, boss.arena_set)
 	var at := arena.entry_point(&"left")
 	_place_player(at)
@@ -679,6 +775,9 @@ func _on_fighter_ko(f: Fighter, _at: Vector3, _side: StringName) -> void:
 		_boss_ko()
 		return
 	if f == fighter:
+		if overdrive_left > 0:
+			overdrive_left = 0  # a KO ends Overdrive (like losing a star)
+			apply_items()
 		run.stocks -= 1
 		if run.stocks <= 0:
 			_end(&"lost")

@@ -117,6 +117,14 @@ def report_run(n, run):
             len(armed), len(defused), spare or "-", len(boom),
             "" if not boom else " (wave %d, %d enemies left)" % (boom[-1]["wave"], boom[-1]["enemies_left"])))
 
+    cores = [e for e in ev if e["e"] == "core_spawned"]
+    if cores:
+        broke = [e for e in ev if e["e"] == "core_broken"]
+        gone = [e for e in ev if e["e"] == "core_escaped"]
+        print("\nPower cores: %d appeared, %d broken (%s), %d escaped (%s)" % (
+            len(cores), len(broke), ", ".join("after %s" % secs(b["after"]) for b in broke) or "-",
+            len(gone), ", ".join("%.0f hp left" % g["hp_left"] for g in gone) or "-"))
+
     techs = [e for e in ev if e["e"] == "tech"]
     if techs:
         by = collections.Counter("%s %s after %s" % (t["who"], t["kind"], t["last_move"] or "?") for t in techs)
