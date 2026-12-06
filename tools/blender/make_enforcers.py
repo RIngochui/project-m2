@@ -1,13 +1,19 @@
-"""Build the enforcer enemies: assets/blender/grunt.blend and elite.blend.
+"""Build the enforcer enemies: assets/blender/grunt.blend, rusher.blend,
+grabber.blend and elite.blend.
 
     blender --background --factory-startup --python tools/blender/make_enforcers.py -- \
-        [--only grunt|elite] [--preview DIR]
+        [--only grunt|rusher|grabber|elite] [--preview DIR]
 
 Low-poly models from the turnarounds in assets/concepts/grunts/ and the art
 bible (docs/STYLE.md, "Enforcers"):
-  grunt  Unit 01, about 1.4 m: big boxy white helmet with an orange slit visor,
-         respirator and antenna, white chest plate and shoulder pads over an
-         orange jumpsuit, light stun baton in the right hand.
+  grunt   baton grunt (grunts/baton grunt.jpg), about 1.4 m: rounded white
+          helmet with an orange visor band and ear discs, white chest/back
+          plates, shoulder pads and backpack over an orange jumpsuit, light
+          stun baton in the right hand.
+  rusher  grunts/rusher grunt.jpg, 1.4 m on the grunt's rig: red helmet stripe
+          and visor, dark collar, forearm guards, thigh holster, red knee pads.
+  grabber grunts/grabber grunt.jpg, 1.4 m on the grunt's rig: grey armor and
+          stacked pauldrons, gold visor, huge segmented gauntlets.
   elite  Unit 09, about 2.0 m: dark red armor plates over a white suit with
          orange bands, white helmet with a red stripe and dark slit visor,
          power baton in the right hand, riot shield on the left.
@@ -41,8 +47,13 @@ COLORS = {
     "enf_slit": "#E08A2E",       # grunt visor, slightly emissive
     "enf_stun": "#FEF97B",       # stun baton glow
     "enf_power": "#FA5E58",      # power baton head
+    "enf_stripe": "#C7332F",     # rusher helmet stripe and knee pads
+    "enf_visor_red": "#E0453A",  # rusher visor
+    "enf_grey": "#8E9294",       # grabber armor
+    "enf_grey_dark": "#62676A",  # grabber gauntlet fingers and cuffs
+    "enf_gold": "#D4A72C",       # grabber visor
 }
-EMISSIVE = {"enf_slit": 0.8, "enf_stun": 3.0, "enf_power": 2.5}
+EMISSIVE = {"enf_slit": 0.8, "enf_stun": 3.0, "enf_power": 2.5, "enf_visor_red": 0.8, "enf_gold": 0.4}
 MAT_NAMES = list(COLORS.keys())
 SHIELD_TURN = 40.0  # degrees the riot shield turns its face toward the camera
 ARM_OUT = math.radians(22)  # A-pose, same as Jax (pose_jax.py assumes it)
@@ -52,6 +63,8 @@ SPECS = {
     "grunt": dict(hip_z=0.58, hip_y=0.085, knee_z=0.32, ankle_z=0.09, foot_y=0.09, toe_x=0.12,
                   spine_z=0.72, chest_z=0.80, neck_z=0.93, head_z=0.96, shoulder=(0.92, 0.2),
                   upper=0.19, fore=0.17, hand=0.08, head_c=(0.01, 0.0, 1.13)),
+    "rusher": None,   # the grunt's proportions (same rig, so the grunt's poses fit)
+    "grabber": None,
     "elite": dict(hip_z=0.88, hip_y=0.16, knee_z=0.5, ankle_z=0.15, foot_y=0.17, toe_x=0.2,
                   spine_z=1.1, chest_z=1.28, neck_z=1.5, head_z=1.58, shoulder=(1.47, 0.4),
                   upper=0.32, fore=0.29, hand=0.12, head_c=(0.03, 0.0, 1.79)),
@@ -177,42 +190,140 @@ def frame_along(d):
 
 # --- Grunt ----------------------------------------------------------------------------
 
-def build_grunt(b: Builder, p):
+def enforcer_body(b: Builder, p, o):
+    """The light enforcers' shared body (grunt, rusher, grabber): legs, belt,
+    jumpsuit torso, chest and back plates, neck, arms and gloves. `o` holds
+    the variant's limb radius scale and plate colors."""
+    k = o.get("limb", 1.0)
+    plate = o.get("plate", "enf_white")
     for side in ("L", "R"):
         s = 1 if side == "L" else -1
         hip, knee, ankle, toe = leg_points(p, side)
-        b.cone(hip + Vector((0, 0, 0.03)), knee, 0.07, 0.06, 8, "thigh." + side, "enf_orange")
-        b.cone(knee, ankle + Vector((0, 0, 0.06)), 0.06, 0.055, 8, "shin." + side, "enf_orange")
-        b.cone(ankle + Vector((0, 0, -0.05)), ankle + Vector((0, 0, 0.1)), 0.066, 0.064, 8, "foot." + side, "enf_dark")
-        b.box((0.035, s * p["foot_y"], 0.045), (0.19, 0.1, 0.09), "foot." + side, "enf_dark", bevel=0.01)
+        b.cone(hip + Vector((0, 0, 0.03)), knee, 0.088 * k, 0.074 * k, 8, "thigh." + side, "enf_orange")
+        b.cone(knee, ankle + Vector((0, 0, 0.06)), 0.074 * k, 0.068 * k, 8, "shin." + side, "enf_orange")
+        b.cone(ankle + Vector((0, 0, -0.05)), ankle + Vector((0, 0, 0.12)), 0.078, 0.075, 8, "foot." + side, "enf_dark")
+        b.box((0.035, s * p["foot_y"], 0.045), (0.21, 0.115, 0.09), "foot." + side, "enf_dark", bevel=0.012)
     hz = p["hip_z"]
-    b.box((0, 0, hz), (0.17, 0.22, 0.1), "hips", "enf_orange", bevel=0.01)
-    b.cone((0, 0, hz + 0.02), (0, 0, hz + 0.06), 1.0, 1.0, 10, "hips", "enf_dark", squash=(0.115, 0.15))  # belt
-    b.box((0.115, 0, hz + 0.04), (0.02, 0.06, 0.035), "hips", "enf_white")  # buckle
-    b.cone((0, 0, hz + 0.05), (0, 0, p["chest_z"]), 1.0, 1.08, 10, "spine", "enf_orange", squash=(0.115, 0.155))
-    b.cone((0, 0, p["chest_z"]), (0, 0, p["neck_z"]), 1.08, 1.0, 10, "chest", "enf_orange", squash=(0.115, 0.155))
-    b.box((0.07, 0, 0.83), (0.12, 0.3, 0.21), "chest", "enf_white", bevel=0.025)  # chest plate
-    b.box((0.115, 0, 0.77), (0.02, 0.18, 0.012), "chest", "enf_steel")              # plate seam
-    b.box((-0.06, 0, 0.83), (0.1, 0.25, 0.21), "chest", "enf_white", bevel=0.02)    # back plate
-    b.cone((0, 0, p["neck_z"] - 0.02), (0, 0, p["head_z"] + 0.03), 0.07, 0.065, 8, "neck", "enf_dark")
+    w = o.get("torso", 1.0)
+    b.box((0, 0, hz), (0.17 * w, 0.22 * w, 0.1), "hips", "enf_orange", bevel=0.01)
+    b.cone((0, 0, hz + 0.02), (0, 0, hz + 0.06), 1.0, 1.0, 10, "hips", "enf_dark", squash=(0.118 * w, 0.155 * w))
+    b.box((0.118 * w, 0, hz + 0.04), (0.02, 0.06, 0.035), "hips", "enf_steel")  # buckle
+    b.cone((0, 0, hz + 0.05), (0, 0, p["chest_z"]), 1.0, 1.08, 10, "spine", "enf_orange",
+           squash=(0.115 * w, 0.155 * w))
+    b.cone((0, 0, p["chest_z"]), (0, 0, p["neck_z"]), 1.08, 1.0, 10, "chest", "enf_orange",
+           squash=(0.115 * w, 0.155 * w))
+    # Chest plate: pecs over an ab plate, seams like the turnarounds.
+    b.box((0.075 * w, 0, 0.855), (0.13, 0.31 * w, 0.14), "chest", plate, bevel=0.025)
+    b.box((0.07 * w, 0, 0.75), (0.12, 0.23 * w, 0.1), "spine", plate, bevel=0.02)
+    b.box((0.142 * w, 0, 0.855), (0.012, 0.012, 0.11), "chest", "enf_steel")  # pec seam
+    for z in (0.785, 0.745):
+        b.box((0.131 * w, 0, z), (0.012, 0.17 * w, 0.008), "spine", "enf_steel")  # ab seams
+    b.box((-0.06 * w, 0, 0.84), (0.1, 0.26 * w, 0.2), "chest", plate, bevel=0.02)  # back plate
+    b.cone((0, 0, p["neck_z"] - 0.03), (0, 0, p["head_z"] + 0.03), 0.075, 0.07, 8, "neck", "enf_dark")
+    for side in ("L", "R"):  # dark harness straps over the shoulders
+        s = 1 if side == "L" else -1
+        b.box((0.0, s * 0.1 * w, 0.915), (0.24 * w, 0.045, 0.03), "chest", "enf_dark")
     for side in ("L", "R"):
         s = 1 if side == "L" else -1
         sh, el, wr, hand, d = arm_points(p, side)
-        b.box(sh + Vector((0, s * 0.025, 0.0)), (0.15, 0.12, 0.1), "upper_arm." + side, "enf_white", bevel=0.025)
-        b.cone(sh, el, 0.045, 0.042, 8, "upper_arm." + side, "enf_orange")
-        b.cone(el, wr, 0.042, 0.038, 8, "forearm." + side, "enf_orange")
-        rot = frame_along(d)
-        b.box(wr + d * 0.045, (0.08, 0.07, 0.085), "hand." + side, "enf_dark", bevel=0.012, rot=rot)
-    # Boxy faceted helmet: heavy bevels give the chamfered look.
+        b.cone(sh, el, 0.058 * k, 0.054 * k, 8, "upper_arm." + side, "enf_orange")
+        b.cone(el, wr, 0.054 * k, 0.048 * k, 8, "forearm." + side, "enf_orange")
+        if not o.get("gauntlets"):
+            b.cone(wr - d * 0.03, wr + d * 0.01, 0.056, 0.056, 8, "forearm." + side, "enf_dark")  # glove cuff
+            b.box(wr + d * 0.05, (0.095, 0.08, 0.1), "hand." + side, "enf_dark", bevel=0.014, rot=frame_along(d))
+        if o.get("pads", True):
+            b.box(sh + Vector((0, s * 0.03, 0.0)), (0.14, 0.11, 0.1), "upper_arm." + side, plate, bevel=0.03)
+
+
+def enforcer_helmet(b: Builder, p, shell, visor, stripe=None, visor_h=0.05, visor_d=0.0):
+    """Rounded faceted helmet (a beveled box rounded off by a dome), a visor
+    band across the front, a dark chin seal and an ear disc on each side.
+    `stripe` paints a front-to-back center stripe (the rusher's red)."""
     hc = Vector(p["head_c"])
-    b.box(hc, (0.3, 0.29, 0.29), "head", "enf_white", bevel=0.055)
-    b.box(hc + Vector((-0.04, 0, -0.115)), (0.22, 0.27, 0.09), "head", "enf_dark", bevel=0.02)
-    b.box(hc + Vector((0.148, 0, 0.035)), (0.02, 0.2, 0.045), "head", "enf_slit")
-    b.box(hc + Vector((0.125, 0, -0.105)), (0.1, 0.12, 0.1), "head", "enf_steel", bevel=0.018)  # respirator
-    for dy, dz in ((0, -0.08), (-0.022, -0.105), (0.022, -0.105), (0, -0.13)):
-        b.box(hc + Vector((0.176, dy, dz)), (0.006, 0.014, 0.014), "head", "enf_black")
-    b.box(hc + Vector((-0.01, 0.155, 0.0)), (0.07, 0.03, 0.085), "head", "enf_steel", bevel=0.008)  # ear module
-    b.box(hc + Vector((-0.025, 0.165, 0.15)), (0.018, 0.018, 0.22), "head", "enf_steel")              # antenna
+    dome = b.sphere(hc + Vector((0, 0, 0.01)), (0.16, 0.15, 0.16), 10, 7, "head", shell)
+    if stripe:
+        si = MAT_NAMES.index(stripe)
+        for f in dome:
+            c = f.calc_center_median() - hc
+            if abs(c.y) < 0.035 and c.z > -0.02:
+                f.material_index = si
+    b.box(hc + Vector((0.0, 0, -0.04)), (0.27, 0.27, 0.14), "head", shell, bevel=0.045)
+    b.box(hc + Vector((0.075, 0, -0.115)), (0.13, 0.17, 0.06), "head", "enf_dark", bevel=0.02)  # chin seal
+    b.box(hc + Vector((0.146 + visor_d, 0, 0.0)), (0.05, 0.2, visor_h), "head", visor, bevel=0.01)
+    for s in (1, -1):
+        b.cone(hc + Vector((-0.01, s * 0.13, -0.02)), hc + Vector((-0.01, s * 0.155, -0.02)), 0.055, 0.05, 8,
+               "head", "enf_dark")
+
+
+def build_backpack(b: Builder, p, mat="enf_white"):
+    b.box((-0.145, 0, 0.83), (0.1, 0.22, 0.22), "chest", mat, bevel=0.025)
+    b.box((-0.197, 0, 0.75), (0.012, 0.12, 0.035), "chest", "enf_dark")  # vent slot
+
+
+# --- Grunt (baton grunt) ----------------------------------------------------------------
+
+def build_grunt(b: Builder, p):
+    """grunts/baton grunt.jpg: white helmet with an orange visor band, chest
+    and back plates, backpack, shoulder pads, stun baton."""
+    enforcer_body(b, p, {})
+    enforcer_helmet(b, p, "enf_white", "enf_slit")
+    build_backpack(b, p)
+
+
+# --- Rusher ---------------------------------------------------------------------------
+
+def build_rusher(b: Builder, p):
+    """grunts/rusher grunt.jpg: leaner, red center stripe and red visor, dark
+    collar, white forearm guards, a holster on the right thigh, red knee pads,
+    dark shin bands. No weapon (it lunges and spins)."""
+    enforcer_body(b, p, {"limb": 0.9, "torso": 0.95})
+    enforcer_helmet(b, p, "enf_white", "enf_visor_red", stripe="enf_stripe")
+    build_backpack(b, p, "enf_steel")
+    b.cone((0, 0, p["neck_z"] - 0.04), (0, 0, p["neck_z"] + 0.05), 0.1, 0.085, 8, "chest", "enf_dark")  # collar
+    for s in (1, -1):
+        b.box((0.09, s * 0.06, 0.9), (0.02, 0.02, 0.012), "chest", "enf_visor_red")  # collar lights
+    for side in ("L", "R"):
+        s = 1 if side == "L" else -1
+        sh, el, wr, hand, d = arm_points(p, side)
+        rot = frame_along(d)
+        b.box(el + d * 0.09 + (rot @ Vector((0, s * 0.03, 0, 0))).to_3d(), (0.06, 0.05, 0.12), "forearm." + side,
+              "enf_white", bevel=0.012, rot=rot)
+        hip, knee, ankle, toe = leg_points(p, side)
+        b.box(knee + Vector((0.05, 0, 0.0)), (0.07, 0.1, 0.09), "shin." + side, "enf_stripe", bevel=0.02)  # knee pad
+        b.cone(ankle + Vector((0, 0, 0.1)), ankle + Vector((0, 0, 0.14)), 0.062, 0.062, 8, "shin." + side, "enf_dark")
+        b.cone(knee + Vector((0, 0, 0.05)), knee + Vector((0, 0, 0.08)), 0.064, 0.066, 8, "thigh." + side, "enf_dark")
+    hip, knee, _, _ = leg_points(p, "R")
+    b.box(hip.lerp(knee, 0.35) + Vector((0.02, -0.075, 0.0)), (0.07, 0.035, 0.12), "thigh.R", "enf_white",
+          bevel=0.01)  # holster
+    b.cone(hip.lerp(knee, 0.45) + Vector((0, 0, -0.01)), hip.lerp(knee, 0.45) + Vector((0, 0, 0.02)), 0.075, 0.075, 8,
+           "thigh.R", "enf_dark")  # holster strap
+
+
+# --- Grabber --------------------------------------------------------------------------
+
+def build_grabber(b: Builder, p):
+    """grunts/grabber grunt.jpg: grey armor (chest, back, layered shoulder
+    pauldrons), grey helmet with a big gold visor, and huge segmented grey
+    gauntlets over the forearms and hands. No weapon (it grabs)."""
+    enforcer_body(b, p, {"plate": "enf_grey", "pads": False, "gauntlets": True, "torso": 1.12})
+    enforcer_helmet(b, p, "enf_grey", "enf_gold", visor_h=0.095, visor_d=0.0)
+    b.box((-0.15, 0, 0.84), (0.1, 0.28, 0.22), "chest", "enf_grey", bevel=0.025)  # back armor
+    for side in ("L", "R"):
+        s = 1 if side == "L" else -1
+        sh, el, wr, hand, d = arm_points(p, side)
+        for i, (dz, size) in enumerate(((0.06, (0.2, 0.16, 0.08)), (0.0, (0.21, 0.17, 0.08)),
+                                        (-0.06, (0.19, 0.15, 0.07)))):
+            b.box(sh + Vector((0, s * (0.05 + i * 0.012), dz)), size, "upper_arm." + side, "enf_grey", bevel=0.02)
+        rot = frame_along(d)
+        b.box(el + d * 0.1, (0.17, 0.17, 0.2), "forearm." + side, "enf_grey", bevel=0.025, rot=rot)
+        b.box(el + d * 0.1 + d * 0.11, (0.18, 0.18, 0.03), "forearm." + side, "enf_grey_dark", rot=rot)  # cuff
+        palm = wr + d * 0.12
+        b.box(palm, (0.2, 0.19, 0.16), "hand." + side, "enf_grey", bevel=0.025, rot=rot)
+        for j in range(4):  # chunky fingers, curled forward
+            off = (rot @ Vector((0.06, (j - 1.5) * 0.045, 0.1, 0))).to_3d()
+            b.box(palm + off, (0.07, 0.04, 0.08), "hand." + side, "enf_grey_dark", bevel=0.01, rot=rot)
+        b.box(palm + (rot @ Vector((0.07, -s * 0.11, 0.0, 0))).to_3d(), (0.06, 0.05, 0.08), "hand." + side,
+              "enf_grey_dark", bevel=0.01, rot=rot)  # thumb
 
 
 def build_stun_baton(b: Builder, p):
@@ -395,6 +506,8 @@ def render_previews(out_dir, name, arm, height):
 
 BUILDS = {
     "grunt": (build_grunt, [("StunBaton", build_stun_baton)], 1.4),
+    "rusher": (build_rusher, [], 1.4),
+    "grabber": (build_grabber, [], 1.4),
     "elite": (build_elite, [("PowerBaton", build_power_baton), ("RiotShield", build_riot_shield)], 2.0),
 }
 
@@ -402,7 +515,7 @@ BUILDS = {
 def build(name, preview):
     setup_scene()
     mats = make_materials()
-    p = SPECS[name]
+    p = SPECS[name] or SPECS["grunt"]
     body_fn, props, height = BUILDS[name]
     arm = build_armature(name.capitalize() + "Rig", p)
     b = Builder()

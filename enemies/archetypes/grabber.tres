@@ -4,7 +4,7 @@
 [ext_resource type="Script" path="res://enemies/enemy_move_choice.gd" id="2_choice"]
 [ext_resource type="Resource" path="res://enemies/stats/grunt_stats.tres" id="3_stats"]
 [ext_resource type="Resource" path="res://combat/moves/grunt/grabber_moveset.tres" id="4_moves"]
-[ext_resource type="PackedScene" path="res://assets/models/grunt.glb" id="9_model"]
+[ext_resource type="PackedScene" path="res://assets/models/grabber.glb" id="9_model"]
 
 [sub_resource type="Resource" id="C0"]
 script = ExtResource("2_choice")

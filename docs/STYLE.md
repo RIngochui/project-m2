@@ -134,7 +134,26 @@ back turnaround; this is the one to model from).
 
 Corporate enforcers in white and orange. No jetpacks.
 
-### Light grunt (Unit 01)
+### Grunt types
+
+Concept: `grunts/grunts 3.jpg` (lineup), with a turnaround each. All three
+are 1.4 m on the same rig and share the grunt's poses
+(`tools/blender/make_enforcers.py`).
+
+- **Baton grunt** (`grunts/baton grunt.jpg`, model `grunt.glb`): rounded white
+  helmet with an orange visor band, dark chin seal and ear discs, white chest
+  and ab plates, shoulder pads and a white backpack, stun baton. The new
+  turnaround replaces the respirator and antenna below.
+- **Rusher** (`grunts/rusher grunt.jpg`, `rusher.glb`): leaner; red center
+  stripe and red visor, dark collar with red lights, white forearm guards, a
+  holster on the right thigh, red knee pads, dark shin bands. No weapon.
+- **Grabber** (`grunts/grabber grunt.jpg`, `grabber.glb`): grey armor (chest,
+  back, stacked pauldrons), grey helmet with a big gold visor, huge segmented
+  grey gauntlets. No weapon.
+- **Shield sentry** (in the lineup) is the elite below: same role, the
+  existing elite model stays.
+
+### Light grunt (Unit 01, first model)
 
 Concepts: `grunts/grunt 1.jpg` (turnaround; model from this one) and
 `grunts/grunts.jpg` (pose, scale and baton).

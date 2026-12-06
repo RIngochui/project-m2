@@ -37,7 +37,7 @@ import mathutils
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 ANIMATIONS_MD = os.path.join(REPO, "docs", "ANIMATIONS.md")
 TARGET_HEIGHT = 1.6
-HEIGHTS = {"grunt": 1.4, "elite": 2.0}  # docs/STYLE.md, by .blend name
+HEIGHTS = {"grunt": 1.3, "rusher": 1.3, "grabber": 1.3, "elite": 2.0}  # docs/STYLE.md, by .blend name (light enforcers: 1.4 m capsule, helmet tops out ~1.3 m)
 HEIGHT_TOLERANCE = 0.15
 ROOT_MOTION_TOLERANCE = 0.01  # meters the root may drift over an action
 

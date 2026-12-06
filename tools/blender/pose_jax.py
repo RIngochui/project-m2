@@ -487,7 +487,8 @@ ELITE_ACTIONS.update({
 })
 
 # Which table each .blend gets (by file name).
-SETS = {"jax": ACTIONS, "grunt": GRUNT_ACTIONS, "elite": ELITE_ACTIONS}
+SETS = {"jax": ACTIONS, "grunt": GRUNT_ACTIONS, "rusher": GRUNT_ACTIONS, "grabber": GRUNT_ACTIONS,
+        "elite": ELITE_ACTIONS}
 
 
 # --- Pose -> bone transforms --------------------------------------------------------
