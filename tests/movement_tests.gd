@@ -50,6 +50,7 @@ func _run_all() -> void:
 	await _case_forward_roll()
 	await _case_back_roll()
 	await _case_roll_stops_at_edge()
+	await _case_edge_press_not_lost()
 	await _case_jump_out_of_shield()
 	await _case_wavedash_out_of_shield()
 	await _case_wavedash_oos_second_trigger()
@@ -430,6 +431,37 @@ func _case_roll_stops_at_edge() -> void:
 	_check("Back roll toward the edge stops on the stage",
 		_visited(&"roll") >= 0 and always_grounded and last.state == &"idle" and last.pos.x <= 8.0 and last.pos.x > 7.5,
 		"grounded throughout %s, ended %s at x %.2f (edge 8.0)" % [always_grounded, last.state, last.pos.x])
+
+
+## Playtest ("falling off I get buffered a little"): a jump pressed on the
+## last frames before running off the edge started a jumpsquat that slid off
+## and was cancelled: no jump at all. Melee: jumpsquat and ground attacks stop
+## at the edge, so the press is never lost.
+func _case_edge_press_not_lost() -> void:
+	await _start_grounded(4.0)
+	await _play([[1, {"x": 1.0}], [60, {"x": 1.0}]], 60)
+	var off := -1
+	for i in samples.size():
+		if not samples[i].grounded:
+			off = i
+			break
+	var jumps := []
+	for back in [0, 1, 2, 3]:
+		var press: int = off - back  # sample index = frame - 1: press on the last ground frames
+		await _start_grounded(4.0)
+		await _play([[1, {"x": 1.0}], [press - 1, {"x": 1.0}], [1, {"x": 1.0, "jump": true}], [40, {"x": 1.0}]], press + 40)
+		jumps.append(_visited(&"jumpsquat") >= 0 and _max_y() > 1.0)
+	await _start_grounded(4.0)
+	await _play([[1, {"x": 1.0}], [off - 3, {"x": 1.0}], [1, {"x": 1.0, "attack": true}], [60, {}]], off + 60)
+	var stayed := true
+	for s in samples:
+		if s.state == &"attack":
+			stayed = stayed and s.grounded
+	var last: Dictionary = samples[-1]
+	_check("Edge: a jump pressed on the last ground frames still jumps; a dash attack stops at the edge",
+		off > 0 and not jumps.has(false) and _visited(&"attack") >= 0 and stayed and last.grounded,
+		"run left ground on sample %d; jumped when pressed 0-3 frames before: %s; dash attack stayed on %s, ended %s at x %.2f"
+			% [off, jumps, stayed, last.state, last.pos.x])
 
 
 func _case_jump_out_of_shield() -> void:

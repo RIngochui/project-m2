@@ -726,6 +726,8 @@ func start_move(move: MoveData, as_state: StringName = &"") -> void:
 	if as_state == &"air_attack" and move.once_per_airtime and not (move.id in _air_moves_used):
 		_air_moves_used.append(move.id)
 	change_state(as_state)
+	if as_state == &"attack" and not move.usable_in_air and not move.helpless_off_edge:
+		_edge_stop()
 	state_frame = 1
 	_move_intangibility()
 	_apply_move_motion(false)
@@ -1172,6 +1174,14 @@ func _floor_at(dx: float) -> bool:
 	return not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
+## Melee: jumpsquat and ground attacks stop at an edge instead of sliding off
+## (which cancelled them, so a jump or attack pressed at the edge was lost).
+## Moves meant to go off (usable in the air, helpless_off_edge) still do.
+func _edge_stop() -> void:
+	if vel.x != 0.0 and is_grounded() and not _floor_at(vel.x * UNIT):
+		vel.x = 0.0
+
+
 ## Call every frame of a state: makes the fighter intangible on state frames
 ## start..end inclusive.
 func _intangible_window(start: int, end: int) -> void:
@@ -1335,10 +1345,12 @@ func _tick_run_turn() -> void:
 
 func _enter_jumpsquat() -> void:
 	_jumpsquat_dodge = false
+	_edge_stop()
 
 
 func _tick_jumpsquat() -> void:
 	_apply_traction()
+	_edge_stop()
 	# Melee jump cancel: attack in jumpsquat = up smash, grab = standing grab.
 	var us := moveset.get_move(&"usmash") if moveset != null else null
 	if us != null and _buffered(InputSource.Btn.ATTACK, 1):
@@ -1719,6 +1731,8 @@ func _tick_attack() -> void:
 	if _apply_travel():
 		return
 	_apply_move_motion(true)
+	if not current_move.usable_in_air and not current_move.helpless_off_edge:
+		_edge_stop()
 
 
 func _tick_air_attack() -> void:
