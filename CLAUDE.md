@@ -110,7 +110,7 @@ files stay authored at scale 1. Arenas are dressed by `ArenaDressing`
 under-floor water/walls, trim, hazard ledge caps, platform supports, tags),
 styled by the look fields on each `ArenaSet`. Bomb defusal arenas
 (`RunRules` bomb_*, `BombProp`): seeded per cell, clear the waves before the
-timer or lose the run. Playtest recording: `PlaytestLog` (`-- --record`).
+timer or it blows (Kamikazee-style blast: wipes enemies, hurts you, no reward). Playtest recording: `PlaytestLog` (`-- --record`).
 Phase 3 (crowds and first art) is done, blockout art accepted: AI enemies
 (`enemies/`: EnemyArchetype, EnemyInput, AttackDirector tokens), grunts and
 the riot-shield elite, body hits, wall splats, kill volumes, traps

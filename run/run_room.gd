@@ -89,6 +89,12 @@ var bomb_left := -1
 var bomb_total := 0
 var bomb_state: StringName = &""
 var bomb_prop: BombProp
+## Ticks into the fuse (bomb_state &"fuse") or the blast (&"blast").
+var bomb_frame := 0
+## Center of the blast.
+var bomb_at := Vector3.ZERO
+## Fighter instance ids the blast front has reached (each is hit once).
+var _bomb_reached := {}
 var blast_zones: BlastZones
 ## Enemy AI randomness, reseeded for every fight.
 var rng := RandomNumberGenerator.new()
@@ -124,6 +130,7 @@ func _ready() -> void:
 	director.set_physics_process(false)
 	add_child(director)
 	world.tick_started.connect(func(_t: int) -> void: director.step())
+	world.tick_started.connect(_bomb_tick)
 	juice = Juice.new()
 	juice.name = "Juice"
 	juice.settings = juice_settings
@@ -330,8 +337,16 @@ func _tick_fight() -> void:
 		if is_instance_valid(bomb_prop):
 			bomb_prop.frames_left = bomb_left
 		if bomb_left <= 0:
-			_bomb_explode()
+			_bomb_light()
 			return
+	if bomb_state == &"fuse" or bomb_state == &"blast":
+		return
+	if bomb_state == &"exploded":
+		# Fight over once the player is back in control (exits stay shut
+		# while they're still flying from the blast).
+		if not fighter.in_damage_state() and not fighter.is_ko():
+			_open_exits()
+		return
 	if not enemies.is_empty():
 		return
 	if _gap_left > 0:
@@ -439,19 +454,102 @@ func _bomb_spot() -> Vector3:
 	return Vector3(0, 0, -0.75)
 
 
-func _bomb_explode() -> void:
-	bomb_state = &"exploded"
+## Timer out: the fuse starts (gameplay ticks, so slow motion stretches it).
+func _bomb_light() -> void:
+	bomb_state = &"fuse"
 	bomb_left = 0
-	var at := fighter.global_position
+	bomb_frame = 0
+	bomb_at = fighter.global_position
 	if is_instance_valid(bomb_prop):
 		bomb_prop.state = bomb_state
-		at = bomb_prop.global_position + Vector3(0, 1, 0)
-	juice.explosion(at)
+		bomb_at = bomb_prop.global_position + Vector3(0, 1, 0)
+
+
+## Fuse and blast, one gameplay tick at a time (CombatWorld.tick_started).
+func _bomb_tick(_t: int) -> void:
+	if phase != &"fight" or (bomb_state != &"fuse" and bomb_state != &"blast"):
+		return
+	bomb_frame += 1
+	if bomb_state == &"fuse":
+		if is_instance_valid(bomb_prop):
+			bomb_prop.fuse = float(bomb_frame) / rules.bomb_fuse_frames
+		if bomb_frame == rules.bomb_fuse_frames - rules.bomb_slow_ticks:
+			world.slow_motion.start(rules.bomb_slow_ticks * rules.bomb_slow_factor, rules.bomb_slow_factor)
+		if bomb_frame >= rules.bomb_fuse_frames:
+			_bomb_explode()
+		return
+	_bomb_blast_step()
+
+
+func _bomb_explode() -> void:
+	bomb_state = &"blast"
+	bomb_frame = 0
+	_bomb_reached.clear()
+	if is_instance_valid(bomb_prop):
+		bomb_prop.state = bomb_state
+	juice.explosion(bomb_at)
 	bomb_exploded.emit()
-	if rules.bomb_loses_run:
-		_end(&"bomb")
-	else:
-		world.ko(fighter, fighter.global_position, &"top")
+	_bomb_blast_step()
+
+
+## Blast front radius after `frame` ticks.
+func bomb_radius(frame: int) -> float:
+	return rules.bomb_blast_reach * minf(1.0, float(frame) / rules.bomb_blast_frames)
+
+
+func _bomb_blast_step() -> void:
+	var radius := bomb_radius(bomb_frame)
+	if is_instance_valid(bomb_prop):
+		bomb_prop.blast_radius = radius
+	for f in world.fighters_sorted():
+		var id := f.get_instance_id()
+		if f.is_ko() or _bomb_reached.has(id) or not (f == fighter or f in enemies):
+			continue
+		var center := f.global_position + Vector3(0, f.body_height() * 0.5, 0)
+		var d := Vector2(center.x - bomb_at.x, center.y - bomb_at.y).length()
+		if d > radius:
+			continue
+		_bomb_reached[id] = true
+		if f == fighter:
+			if not f.is_intangible():  # a dodge timed to the front avoids it
+				_bomb_hit_player(d)
+		else:
+			world.ko(f, center, &"right" if center.x >= bomb_at.x else &"left")
+	if bomb_frame < rules.bomb_blast_frames:
+		return
+	# Over: the remaining waves are gone and no reward is offered.
+	bomb_state = &"exploded"
+	if is_instance_valid(bomb_prop):
+		bomb_prop.state = bomb_state
+	for e in enemies.duplicate():
+		world.ko(e, e.global_position + Vector3(0, 0.7, 0), &"top")
+	run.record_clear(wave_index)
+	wave_index = waves.size()
+	_gap_left = 0
+
+
+## Unblockable blast hit on the player, damage by distance, launched away
+## from the bomb with the Melee knockback formula.
+func _bomb_hit_player(distance: float) -> void:
+	var r := world.rules
+	var dmg := lerpf(rules.bomb_damage_near, rules.bomb_damage_far, clampf(distance / rules.bomb_blast_reach, 0.0, 1.0))
+	var dir := 1 if fighter.global_position.x >= bomb_at.x else -1
+	var p := floorf(fighter.percent) + dmg
+	fighter.percent = minf(fighter.percent + dmg, r.max_percent)
+	var kb := Knockback.knockback(r, p, dmg, fighter.stats.weight, rules.bomb_knockback_growth, rules.bomb_base_knockback, 0.0)
+	var hitlag := Knockback.hitlag(r, dmg, 1.0)
+	fighter.last_hit = {
+		"tick": world.tick, "attacker": -1, "move": &"bomb", "move_frame": 0, "priority": 0, "group": 0,
+		"damage": dmg, "shielded": false, "hitlag": hitlag, "kb": kb, "hitstun": Knockback.hitstun(r, kb),
+		"angle": float(rules.bomb_angle), "launch_angle": Knockback.world_angle(rules.bomb_angle, dir),
+		"di": 0.0, "combo": false, "env": true,
+	}
+	fighter.take_hit(kb, float(rules.bomb_angle), dir, hitlag, dmg)
+	fighter.hits_taken += 1
+	var h := HitboxData.new()
+	h.damage = dmg
+	h.angle = rules.bomb_angle
+	world.hit_landed.emit(fighter, fighter, h, false)
 
 
 # --- Rewards --------------------------------------------------------------------

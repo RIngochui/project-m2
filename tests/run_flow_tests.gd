@@ -80,6 +80,44 @@ func _start(seed := SEED) -> void:
 
 
 ## KOs every enemy now (as if launched off the top).
+## Fresh run, a bomb arena, the player beside the bomb at `pct`%; the timer
+## runs out. Returns {dmg, ko, kb}.
+func _bomb_player_at(r: RunRules, pct: float, shield: bool, dodge := false) -> Dictionary:
+	await _start()
+	room.rules = r
+	# An arena with one solid floor (no pit to fall in after a weak launch).
+	for cx in range(1, 16):
+		room._enter(Vector2i(cx, 0), &"left")
+		await _frames(3)
+		if room.arena.layout.floor_blocks.size() == 1:
+			break
+	var f := room.fighter
+	var stocks := room.run.stocks
+	f.respawn(room.bomb_prop.global_position + Vector3(1.0, 0.05, 0))
+	f.invincible_frames = 0
+	await _frames(2)
+	f.percent = pct
+	input.load_steps([[400, {"dodge": true}]] if shield else [])
+	if dodge:  # spot dodge so the intangible frames cover the blast front
+		input.load_steps([[r.bomb_fuse_frames - 3, {}], [1, {"dodge": true, "y": -1.0}], [60, {}]])
+	room.bomb_left = 2
+	var got := {}
+	var ko_info := []
+	var on_ko := func(k: Fighter, at: Vector3, side: StringName) -> void:
+		if k == f:
+			ko_info.append([String(side), snappedf(at.x, 0.1), snappedf(at.y, 0.1), String(f.last_hit.get("move", "")), room.bomb_state])
+	world.fighter_ko.connect(on_ko)
+	for i in r.bomb_fuse_frames + r.bomb_blast_frames + 220:
+		await physics_frame
+		if got.is_empty() and f.last_hit.get("move") == &"bomb":
+			got = f.last_hit.duplicate()
+	await process_frame
+	world.fighter_ko.disconnect(on_ko)
+	input.load_steps([])
+	return {"ko_at": ko_info, "dmg": snappedf(float(got.get("damage", 0.0)), 0.1), "kb": snappedf(float(got.get("kb", 0.0)), 0.1),
+		"ko": room.run.stocks < stocks}
+
+
 func _ko_enemies() -> void:
 	for e in room.enemies.duplicate():
 		world.ko(e, e.global_position, &"top")
@@ -460,7 +498,7 @@ func _case_playtest_log() -> void:
 
 ## Bomb defusal arenas: seeded per cell (never the first), a timer sized by
 ## the waves, defusing gives a bigger pick, the timer running out loses the
-## run (or only a stock with bomb_loses_run off).
+## arena (a Kamikazee-style blast that wipes the enemies and hurts you).
 func _case_bomb_arena() -> void:
 	var ui: RunUI = room.get_node("UI")
 	var base_rules := room.rules
@@ -511,23 +549,43 @@ func _case_bomb_arena() -> void:
 		"armed %s, state %s, offer %d, wave clear added %d frames" % [armed, room.bomb_state, room.offer.size(), extended])
 	room.choose_reward(-1)
 	await _frames(3)
-	# Running out: the run is lost.
+	# Running out: a Kamikazee-style blast. Every enemy is wiped, the run goes
+	# on, the fight ends with no reward once the player is back in control.
 	room._enter(Vector2i(2, 0), &"left")
 	await _frames(3)
-	room.bomb_left = 3
-	await _frames(6)
-	_check("bomb: the timer running out ends the run", room.phase == &"over" and room.run.result == &"bomb",
-		"phase %s result %s" % [room.phase, room.run.result])
-	# With bomb_loses_run off it only costs a stock.
-	await _start()
-	r.bomb_loses_run = false
-	room._enter(Vector2i(1, 0), &"left")
-	await _frames(3)
-	var stocks := room.run.stocks
+	var spawned := room.wave_index
+	var cleared_before := room.run.waves_cleared
+	var enemies_before := room.enemies.size()
+	var stocks0 := room.run.stocks
+	room.fighter.percent = 0.0
 	room.bomb_left = 2
-	await _frames(6)
-	_check("bomb: with bomb_loses_run off, it costs a stock and the run goes on",
-		room.run.stocks == stocks - 1 and room.phase != &"over" and room.bomb_state == &"exploded", "stocks %d -> %d" % [stocks, room.run.stocks])
+	await _frames(3)
+	var fused := room.bomb_state == &"fuse"
+	await _frames(r.bomb_fuse_frames + r.bomb_blast_frames + 4)
+	var wiped := room.enemies.is_empty() and room.bomb_state == &"exploded"
+	for i in 400:
+		if room.phase != &"fight":
+			break
+		await _frames(1)
+	_check("bomb: timer out = fuse, then a blast that wipes every enemy; the run goes on, exits open, no reward",
+		fused and enemies_before > 0 and wiped and room.phase == &"explore" and room.offer.is_empty()
+			and room.run.waves_cleared == cleared_before + spawned and room.run.stocks == stocks0,
+		"fuse %s, enemies %d -> %d, state %s, phase %s, offer %d, waves cleared +%d (spawned %d), stocks %d -> %d"
+			% [fused, enemies_before, room.enemies.size(), room.bomb_state, room.phase, room.offer.size(),
+				room.run.waves_cleared - cleared_before, spawned, stocks0, room.run.stocks])
+	# The player takes the hit: survivable at low %, a stock at high %.
+	var results := {}
+	for pct in [0.0, 50.0, 70.0, 90.0, 110.0, 130.0]:
+		results[pct] = await _bomb_player_at(r, pct, false)
+	var low: Dictionary = results[0.0]
+	_check("bomb: the blast hits the player (unblockable, near damage); 0-50% survive, 110%+ lose a stock",
+		not low.ko and not results[50.0].ko and low.dmg >= r.bomb_damage_far and low.dmg <= r.bomb_damage_near + 0.01
+			and results[110.0].ko and results[130.0].ko,
+		"by start %%: %s" % [results])
+	var shielded := await _bomb_player_at(r, 0.0, true)
+	var dodged := await _bomb_player_at(r, 0.0, false, true)
+	_check("bomb: shield doesn't block it; a spot dodge timed to the blast front avoids it (Kamikazee)",
+		shielded.dmg > 0.0 and dodged.dmg == 0.0, "shield %s, dodge %s" % [shielded, dodged])
 	room.rules = base_rules
 	await _start()
 	_check("bomb: no bomb in the first arena", room.bomb_state == &"" and not is_instance_valid(room.bomb_prop), "")

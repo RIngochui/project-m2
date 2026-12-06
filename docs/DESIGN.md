@@ -230,12 +230,18 @@ first "ten walled stages" version):
 8. **Losing.** 3 stocks for the whole run. Your damage % carries from arena to
    arena, so healing items lower it. Lose all 3 stocks and the run ends.
 9. **Bomb defusal arenas** (the user's idea, after the first playtest). Some
-   arenas carry a bomb: clear every wave before its timer runs out or you
-   lose the run. Defaults chosen by the lead: ~30% of arenas (never the first,
+   arenas carry a bomb: clear every wave before its timer runs out. Defaults chosen by the lead: ~30% of arenas (never the first,
    seeded per cell so a bomb arena stays one), timer = 20 s + 8 s per enemy + 10 s per wave cleared
    in the wave set, defusing offers one extra item (pick 1 of 4), the map
    marks bomb arenas and the exit hint warns about bombs ahead. Tunable in
-   `RunRules` (bomb_*); `bomb_loses_run` off makes it cost a stock instead.
+   `RunRules` (bomb_*). Timer out (revised after playtest 3, modeled on
+   Hero's Kamikazee and Magic Burst in SSBU): a 45-tick glowing fuse whose
+   last 12 ticks run in slow motion, then a blast sphere that grows over the
+   arena in 24 ticks. It wipes every enemy and the remaining waves, and hits
+   the player once when the front arrives: unblockable, 35% at the bomb down
+   to 20% at the edge, launched away at 75 degrees (BKB 40, KBG 50). You
+   survive at ~70% and lose a stock from ~90%; a dodge timed to the front
+   avoids it. The fight then ends with no item reward.
 10. **Boss.** A 1v1 boss ends the run; beating it unlocks the boss as a
    playable character. The boss itself is undecided (see Open questions);
    Phase 4 builds the framework with a placeholder fighter.

@@ -93,6 +93,13 @@ func _update_bomb() -> void:
 	if st == &"defused":
 		_bomb.text = "BOMB DEFUSED"
 		_bomb.add_theme_color_override(&"font_color", Color(0.4, 1.0, 0.5))
+	elif st == &"fuse":
+		var blink := fmod(Time.get_ticks_msec() * 0.012, 1.0) < 0.5
+		_bomb.text = "!!  BOMB  !!"
+		_bomb.add_theme_color_override(&"font_color", Color(1, 1, 1) if blink else Color(1.0, 0.25, 0.2))
+	elif st == &"blast" or st == &"exploded":
+		_bomb.text = "BOOM"
+		_bomb.add_theme_color_override(&"font_color", Color(1.0, 0.6, 0.2))
 	else:
 		var s := ceili(maxi(room.bomb_left, 0) / 60.0)
 		_bomb.text = "BOMB  %d:%02d" % [s / 60, s % 60]

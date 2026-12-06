@@ -25,8 +25,32 @@ extends Resource
 ## Each wave cleared (before the last) adds this many frames (playtest: the
 ## timer felt too short; 600 = 10 s).
 @export var bomb_frames_per_wave := 600
-## The bomb going off ends the run (else it only costs a stock).
-@export var bomb_loses_run := true
+## When the timer runs out the bomb goes off like Hero's Kamikazee / Magic
+## Burst (SSBU): a glowing fuse with slow motion at the end, then a blast
+## sphere that grows over the whole arena. It wipes every enemy (KO, and the
+## arena's remaining waves are gone), hits the player (unblockable; a dodge
+## timed to the front avoids it) and ends the fight with no item reward.
+## Frames of fuse (Kamikazee: blast on frame ~44).
+@export var bomb_fuse_frames := 45
+## The last this-many fuse ticks run in slow motion (one tick every
+## bomb_slow_factor frames; Kamikazee slows time just before the blast).
+@export var bomb_slow_ticks := 12
+@export var bomb_slow_factor := 3
+## Frames the blast front takes to grow from the bomb to bomb_blast_reach
+## (Magic Burst's expanding sphere). Each fighter is hit when it arrives.
+@export var bomb_blast_frames := 24
+## Blast radius in meters at full size (covers any arena).
+@export var bomb_blast_reach := 28.0
+## Damage to the player at the bomb and at the edge of the reach (lerped by
+## distance). Kamikazee: 50 center, 35 outer; ours is milder.
+@export var bomb_damage_near := 35.0
+@export var bomb_damage_far := 20.0
+## The player's launch: Melee angle (away from the bomb), base knockback and
+## growth. Survivable at low %, a stock at high % (about 90%+ before the
+## blast near it; see run_flow_tests).
+@export var bomb_angle := 75
+@export var bomb_base_knockback := 40.0
+@export var bomb_knockback_growth := 50.0
 ## Extra items offered for defusing (pick 1 of offer_count + this).
 @export var bomb_bonus_offers := 1
 
