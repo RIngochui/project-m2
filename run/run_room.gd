@@ -425,22 +425,24 @@ func _arm_bomb() -> void:
 	bomb_prop.frames_left = bomb_left
 	arena.add_child(bomb_prop)
 	bomb_prop.position = _bomb_spot()
-	bomb_prop.scale = Vector3.ONE * 1.3
 	bomb_armed.emit(bomb_total)
 
 
 ## Behind the fight on the main floor, as near the middle as it can be
-## while staying clear of block edges and traps.
+## while staying clear of block edges and traps. The truck is ~4.5 m long:
+## it tries to fit whole on one floor block first.
 func _bomb_spot() -> Vector3:
-	for trap_gap in [3.0, 0.0]:  # second pass: next to a trap beats over a pit
+	for pass_i in 3:  # whole truck clear of traps; then next to a trap; then any floor
+		var trap_gap := 3.0 if pass_i == 0 else 0.0
+		var edge := 2.4 if pass_i < 2 else 1.2
 		var best_d := INF
 		var best := Vector3.ZERO
-		var lim := arena.layout.half_width - 1.2
+		var lim := arena.layout.half_width - edge
 		for r: Rect2 in arena.layout.floor_blocks:
 			if absf(r.end.y) > 0.01:
 				continue
-			var x := maxf(r.position.x + 1.2, -lim)
-			while x <= minf(r.end.x - 1.2, lim):
+			var x := maxf(r.position.x + edge, -lim)
+			while x <= minf(r.end.x - edge, lim):
 				var clear := true
 				for t in arena.traps():
 					if absf(t.global_position.x - arena.global_position.x - x) < trap_gap:

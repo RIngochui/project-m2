@@ -254,6 +254,13 @@ first "ten walled stages" version):
    to 20% at the edge, launched away at 75 degrees (BKB 40, KBG 50). You
    survive at ~70% and lose a stock from ~90%; a dodge timed to the front
    avoids it. The fight then ends with no item reward.
+   The bomb is a box truck (`assets/concepts/bomb/`, model
+   `assets/models/bomb_truck.glb` from `tools/blender/make_bomb_truck.py`,
+   driven by `run/bomb_prop.gd`): doors swing open on wired crates and a
+   green timer; the last 10 s turn it red, glow the cargo and shake it; the
+   fuse grows a cracked glowing core, then white flash, spiky fireball with
+   a shock sphere to the blast reach, smoke and debris, and the burnt wreck
+   stays. Visual only (the blast centre and timing are unchanged).
 10. **Boss.** A 1v1 boss ends the run; beating it unlocks the boss as a
    playable character. The boss itself is undecided (see Open questions);
    Phase 4 builds the framework with a placeholder fighter.

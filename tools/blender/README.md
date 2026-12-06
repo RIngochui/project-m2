@@ -49,6 +49,18 @@ blender --background assets/blender/grunt.blend --python tools/blender/export_gl
 (and the same for `elite`). `export_glb.py` checks the grunt against 1.4 m and
 the elite against 2.0 m.
 
+Props without a rig are built the same way. `tools/blender/make_bomb_truck.py`
+builds `assets/blender/bomb_truck.blend` from `assets/concepts/bomb/` and,
+with `--export`, writes `assets/models/bomb_truck.glb` itself (no armature,
+so not through `export_glb.py`). Its parts are separate objects that
+`run/bomb_prop.gd` animates: `Body`, `DoorRear` / `DoorFront` (origins on
+the hinges), `Cargo` (crates and the timer screen), `Beacon` and `Wreck`.
+Effects (flash, fireball, smoke, debris) are built in Godot, per the art bible.
+
+```
+blender --background --factory-startup --python tools/blender/make_bomb_truck.py -- --export [--preview DIR]
+```
+
 ## 1. Set up the .blend
 
 Source files go in `assets/blender/` (for example `assets/blender/jax.blend`).
