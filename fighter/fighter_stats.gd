@@ -250,6 +250,16 @@ extends Resource
 @export var grab_release_speed := 1.0
 @export var grab_release_frames := 30
 
+@export_group("Finishers")
+## Held at or past this percent, a down throw next to an armed trap throws
+## this fighter into it: a one-use KO (traps/trap.gd). Negative = never
+## (players, bosses). Only fighters on an enemy team (team >= 0) are finished.
+@export var trap_finish_percent := -1.0
+## Held at or past this percent, a down throw at a ledge over a drop spikes
+## this fighter down off it: a KO (CombatWorld, CombatRules ledge_finish_*).
+## Negative = never.
+@export var ledge_finish_percent := -1.0
+
 @export_group("Hurtboxes")
 ## Where this fighter can be hit: capsules in units from the feet, +x forward
 ## (mirrored by facing). Empty = can't be hit. The brawler uses a body capsule

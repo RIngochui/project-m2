@@ -47,8 +47,9 @@ in the commit message.
 
 - **Pure Melee percent.** No HP for anyone. Higher percent = more knockback.
 - KOs: blast zones, wall splats at high percent, out of bounds, and one-use
-  environmental kills (grab an enemy next to a electrified fence, vent fan or trash compactor,
-  press grab again; Sleeping Dogs-style).
+  environmental kills (grab an enemy at its finish percent next to an
+  electrified fence, vent fan or trash compactor, or at a ledge, and down
+  throw; Sleeping Dogs-style).
 - Grabs, pummel and four throws are core (they feed traps).
 - Launched enemies damage and knock back other enemies.
 - **Body hits (built):** a fighter launched at tumble knockback (80+) is a
@@ -61,9 +62,18 @@ in the commit message.
   still beats it. `KillVolume` nodes KO on entry (pits). Training room only
   (`CombatRules.wall_splats`): in runs every solid wall is a plain Melee wall
   (bounce or wall tech, no stick, no bonus damage, no KO); playtest call.
-- **Traps (built):** holding an enemy in a trap's range, grab again plays a
-  shared finisher throw into the trap: one-use KO at any percent. Armed traps
-  also KO tumbling enemies that fly in. Traps kill enemies only.
+- **Finishers (built):** grab an enemy and down throw. If it's at or past
+  its finish percent (`FighterStats.trap_finish_percent` /
+  `ledge_finish_percent`; grunts and rushers 40 / 60, elites 70 / 90,
+  negative = never, so the player and bosses are never finished), the down
+  throw becomes a finisher. Next to an armed trap (either fighter's feet in
+  its range) it's a throw into the trap: one-use KO, the trap is spent. At a
+  ledge over a clear drop (grabber within `CombatRules.ledge_finish_reach` of
+  the corner, no solid ground below) the enemy is spiked down off it: a
+  guaranteed KO, reusable. Trap beats ledge. Under the percent it's a plain
+  down throw. A pulsing down arrow over the held enemy shows a down throw
+  would finish (yellow trap, red ledge). Armed traps also KO tumbling
+  enemies that fly in, at any percent. Traps kill enemies only.
 - **Camera and blast lines (built):** each room has one `camera_bounds`
   rectangle; the camera never shows past it and the blast lines are the
   bounds plus `blast_margin` (4 m). Slow motion skips gameplay ticks (1 in 3

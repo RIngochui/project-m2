@@ -48,9 +48,15 @@ func _run_all() -> void:
 	await _case_kill_volume_ko()
 	# Milestone 3: trap framework
 	await _case_trap_finisher_ko()
-	await _case_grab_again_without_trap_unchanged()
+	await _case_grab_again_does_nothing()
+	await _case_trap_needs_finish_percent()
 	await _case_spent_trap_does_nothing()
 	await _case_trap_impact_ko()
+	# Ledge finisher
+	await _case_ledge_finisher_ko()
+	await _case_ledge_needs_finish_percent()
+	await _case_ledge_needs_clear_drop()
+	await _case_boss_never_finished()
 	# Milestone 4: the three traps
 	await _case_fence_shock_then_launch()
 	await _case_fan_blows_away()
@@ -407,18 +413,22 @@ func _case_kill_volume_ko() -> void:
 
 # --- Milestone 3: trap framework -------------------------------------------------------------
 
-## Player at `px` facing `face` grabs a still grunt standing 1.2 m in front,
-## then (if `again`) presses grab again `wait` frames later. Optionally
-## attacks (pummel) at `pummel_at`. Returns per-frame rows.
-func _grab_play(px: float, face: int, again: bool, frames := 160, wait := 18, pummel_at := -1) -> Array:
+## Player at `px` facing `face` grabs a still grunt (at `percent`) standing
+## 1.2 m in front, then (if `dthrow`) down throws `wait` frames later (or
+## presses grab again if `regrab`). Optionally attacks (pummel) at
+## `pummel_at`. Returns [grunt id, per-frame rows].
+func _grab_play(px: float, face: int, dthrow: bool, frames := 160, wait := 18, pummel_at := -1,
+		percent := 50.0, regrab := false) -> Array:
 	var g := _still(BATON, px + 1.2 * face, -face)
+	g.percent = percent
 	var gid := g.fighter_id
 	fighter.global_position = Vector3(px, 0.0, 0.0)
 	fighter.facing = face
 	await _frames(10)
 	hits.clear()
 	kos.clear()
-	var steps := [[1, {"grab": true}], [wait, {}], [1, {"grab": again}]]
+	var second := {"y": -1.0} if dthrow else ({"grab": true} if regrab else {})
+	var steps := [[1, {"grab": true}], [wait, {}], [1, second]]
 	if pummel_at >= 0:
 		steps.append_array([[pummel_at, {}], [1, {"attack": true}]])
 	steps.append([frames, {}])
@@ -444,17 +454,18 @@ func _case_trap_finisher_ko() -> void:
 	var threw := rows.any(func(r): return r.move == &"trap_throw")
 	var held := rows.any(func(r): return r.g_state == &"grabbed")
 	var k := _ko_of(out[0])
-	_check("Trap finisher: grab an enemy in a trap's range, grab again = trap throw and a KO at 0%; the trap is spent",
+	_check("Trap finisher: down throw a grunt at 50% (finish at 40%) in a trap's range = trap throw and a KO; the trap is spent",
 		held and threw and not k.is_empty() and trap.state == Trap.SPENT and fighter.kos == 0,
 		"held %s, trap throw %s, KO %s, trap %s" % [held, threw, not k.is_empty(), trap.state])
 
 
-## Grab again far from any trap: the same frames as never pressing it.
-func _case_grab_again_without_trap_unchanged() -> void:
+## Grab again next to a trap, even past the finish percent: the same frames
+## as never pressing it (only a down throw finishes).
+func _case_grab_again_does_nothing() -> void:
 	await _new_room()
-	var pressed: Array = (await _grab_play(3.0, 1, true, 120, 18, 10))[1]
+	var pressed: Array = (await _grab_play(0.0, -1, false, 120, 18, 10, 80.0, true))[1]
 	await _new_room()
-	var plain: Array = (await _grab_play(3.0, 1, false, 120, 18, 10))[1]
+	var plain: Array = (await _grab_play(0.0, -1, false, 120, 18, 10, 80.0, false))[1]
 	var mismatch := -1
 	for i in plain.size():
 		if pressed[i].state != plain[i].state or pressed[i].g_state != plain[i].g_state \
@@ -462,9 +473,24 @@ func _case_grab_again_without_trap_unchanged() -> void:
 			mismatch = i
 			break
 	var pummeled := pressed.any(func(r): return r.move == &"pummel")
-	_check("No trap in range: grab again changes nothing (hold, pummel and release are frame-identical)",
-		mismatch == -1 and pummeled and kos.is_empty(), "first mismatch at %d, pummeled %s, KOs %d"
-			% [mismatch, pummeled, kos.size()])
+	_check("Grab again while holding (next to a trap, 80%): changes nothing (hold, pummel and release are frame-identical)",
+		mismatch == -1 and pummeled and kos.is_empty() and _trap("TrashCompactor").is_armed(),
+		"first mismatch at %d, pummeled %s, KOs %d" % [mismatch, pummeled, kos.size()])
+
+
+## Under the finish percent, a down throw next to a trap is a plain down throw.
+func _case_trap_needs_finish_percent() -> void:
+	await _new_room()
+	var trap := _trap("TrashCompactor")
+	# Grabber in range, throwing away from the trap (so the plain throw can't
+	# fly into the hazard box and set it off by impact).
+	var out := await _grab_play(-1.0, 1, true, 120, 18, -1, 30.0)
+	var rows: Array = out[1]
+	var threw := rows.any(func(r): return r.move == &"trap_throw")
+	var dthrew := rows.any(func(r): return r.move == &"dthrow")
+	_check("Trap threshold: a grunt at 30% (finish at 40%) down thrown next to a trap gets a plain down throw; the trap stays armed",
+		dthrew and not threw and kos.is_empty() and trap.is_armed(),
+		"dthrow %s, trap throw %s, KOs %d, trap %s" % [dthrew, threw, kos.size(), trap.state])
 
 
 func _case_spent_trap_does_nothing() -> void:
@@ -474,15 +500,15 @@ func _case_spent_trap_does_nothing() -> void:
 	var out := await _grab_play(0.0, -1, true, 120)
 	var rows: Array = out[1]
 	var threw := rows.any(func(r): return r.move == &"trap_throw")
-	var still_held: bool = rows[40].g_state == &"grabbed"
+	var still_held := rows.any(func(r): return r.move == &"dthrow")  # a plain down throw instead
 	# A spent trap doesn't fire on impact either.
 	var g2 := _still(BATON, -1.0)
 	await _frames(5)
 	g2.take_hit(140.0, 30.0, -1, 0)
 	await _frames(20)
-	_check("Spent trap: grab again does nothing (still holding), and it doesn't fire on a tumbling enemy",
+	_check("Spent trap: a down throw at 50% is a plain down throw, and it doesn't fire on a tumbling enemy",
 		not threw and still_held and kos.is_empty() and trap.state == Trap.SPENT,
-		"trap throw %s, still held %s, KOs %d, trap %s" % [threw, still_held, kos.size(), trap.state])
+		"trap throw %s, plain dthrow %s, KOs %d, trap %s" % [threw, still_held, kos.size(), trap.state])
 
 
 ## A tumbling grunt launched into the armed fence sets it off (credited to
@@ -510,6 +536,86 @@ func _case_trap_impact_ko() -> void:
 	_check("Trap impact: a grunt launched into an armed fence is killed by it (player credited); the dummy isn't",
 		dummy_safe and not k.is_empty() and fence.state != Trap.ARMED and credit == fighter.fighter_id,
 		"dummy left it armed %s, grunt KO %s, fence %s, credit %d" % [dummy_safe, not k.is_empty(), fence.state, credit])
+
+
+# --- Ledge finisher --------------------------------------------------------------------------
+
+## Down throw a grunt at `percent` by the main floor's right ledge (x 8, a
+## clear drop below). Returns [grunt id, rows, whether the cue showed].
+func _ledge_play(percent: float, frames := 140) -> Array:
+	var cue := {"kind": &""}
+	world.tick_started.connect(func(_t: int) -> void:
+		if world.finishers.has(fighter.fighter_id):
+			cue.kind = world.finishers[fighter.fighter_id])
+	var out := await _grab_play(6.5, 1, true, frames, 18, -1, percent)
+	return [out[0], out[1], cue.kind]
+
+
+func _case_ledge_finisher_ko() -> void:
+	await _new_room()
+	var credit := {"by": -1, "move": &""}
+	world.fighter_ko.connect(func(f: Fighter, _p: Vector3, _s: StringName) -> void:
+		if f != fighter:
+			credit.by = int(f.last_hit.get("attacker", -1))
+			credit.move = f.last_hit.get("move", &""))
+	var out := await _ledge_play(70.0)
+	var rows: Array = out[1]
+	var threw := rows.any(func(r): return r.move == &"trap_throw")
+	var r := _release_index(rows)
+	var spiked: bool = r >= 0 and rows.slice(r).any(func(row): return row.g_launch.y < -3.0)
+	var past: bool = r >= 0 and rows[r].g_pos.x > 8.0
+	var k := _ko_of(out[0])
+	_check("Ledge finisher: a grunt at 70% (finish at 60%) down thrown at a ledge is put past it and spiked down; bottom KO credited to the player; the cue showed",
+		threw and past and spiked and not k.is_empty() and k.side == &"bottom" and credit.by == fighter.fighter_id
+			and credit.move == &"ledge_finisher" and out[2] == &"ledge" and fighter.kos == 0,
+		"finisher throw %s, past ledge %s, spiked %s, KO %s side %s at %s, credit %d (%s), cue %s"
+			% [threw, past, spiked, not k.is_empty(), k.get("side", &""), k.get("point", Vector3.ZERO), credit.by,
+				credit.move, out[2]])
+
+
+func _case_ledge_needs_finish_percent() -> void:
+	await _new_room()
+	var out := await _ledge_play(50.0, 100)
+	var rows: Array = out[1]
+	var threw := rows.any(func(r): return r.move == &"trap_throw")
+	var dthrew := rows.any(func(r): return r.move == &"dthrow")
+	_check("Ledge threshold: a grunt at 50% (finish at 60%) down thrown at a ledge gets a plain down throw; no cue",
+		dthrew and not threw and kos.is_empty() and out[2] == &"",
+		"dthrow %s, finisher %s, KOs %d, cue %s" % [dthrew, threw, kos.size(), out[2]])
+
+
+## Solid ground under the drop: not a kill ledge. Far from any ledge: plain.
+func _case_ledge_needs_clear_drop() -> void:
+	await _new_room()
+	var shelf := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(4.0, 1.0, 2.0)
+	shape.shape = box
+	shelf.add_child(shape)
+	room.add_child(shelf)
+	shelf.global_position = Vector3(10.0, -4.0, 0.0)
+	var out := await _ledge_play(90.0, 100)
+	var shelf_rows: Array = out[1]
+	var shelf_finisher := shelf_rows.any(func(r): return r.move == &"trap_throw")
+	await _new_room()
+	var mid: Array = (await _grab_play(3.0, 1, true, 100, 18, -1, 90.0))[1]
+	var mid_finisher := mid.any(func(r): return r.move == &"trap_throw")
+	_check("Ledge finisher needs a clear drop (ground under the ledge = plain down throw) and the grabber at the ledge (mid-stage = plain)",
+		not shelf_finisher and not mid_finisher and shelf_rows.any(func(r): return r.move == &"dthrow"),
+		"finisher over a shelf %s, mid-stage %s" % [shelf_finisher, mid_finisher])
+
+
+## Bosses and players have no finish percent: never finished.
+func _case_boss_never_finished() -> void:
+	await _new_room()
+	var boss_stats := load("res://fighter/brawler_stats.tres") as FighterStats
+	var grunt_stats := load("res://enemies/stats/grunt_stats.tres") as FighterStats
+	_check("Finish percents: grunts 40% trap / 60% ledge; the brawler stats (player, placeholder boss) never",
+		boss_stats.trap_finish_percent < 0.0 and boss_stats.ledge_finish_percent < 0.0
+			and grunt_stats.trap_finish_percent == 40.0 and grunt_stats.ledge_finish_percent == 60.0,
+		"brawler %.0f / %.0f, grunt %.0f / %.0f" % [boss_stats.trap_finish_percent, boss_stats.ledge_finish_percent,
+			grunt_stats.trap_finish_percent, grunt_stats.ledge_finish_percent])
 
 
 # --- Milestone 4: the three traps -----------------------------------------------------------

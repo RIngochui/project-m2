@@ -9,7 +9,8 @@ extends Node3D
 ##
 ## Traps (Phase 3): a vent fan, an electrified fence and a trash compactor on
 ## the left half of the main floor, and a kill volume in the pit by the
-## pillar. Grab an enemy next to a trap and press grab again to throw it in.
+## pillar. Grab an enemy at its finish percent next to a trap (or at a ledge
+## over the pit) and down throw to finish it (docs/DESIGN.md, Finishers).
 ## R re-arms every trap.
 ##
 ## Crowd mode (F7): spawns a wave of enemies (three grunt types and an elite)
@@ -564,7 +565,7 @@ func _overlay_text() -> String:
 	lines.append("    in the air: J + direction = aerials. C-stick (right stick / T F G H / numpad 8 4 2 6) = smash or aerial")
 	lines.append("Special K / X: neutral = wind-up punch (back early to turn it), up = flame dash recovery (aim with the stick)")
 	lines.append("    side = lunging uppercut (air: downward strike, then helpless), down = sliding flame kick (air: diving kick)")
-	lines.append("Grab L / RB, or attack while shielding. Holding: attack = pummel, stick = throw, grab again next to a trap = trap kill")
+	lines.append("Grab L / RB, or attack while shielding. Holding: attack = pummel, stick = throw, down throw at the finish % next to a trap or a ledge = finisher")
 	lines.append("    traps (left half): vent fan, electric fence, trash compactor; lamp white = in range; one use each, R re-arms")
 	lines.append("Got hit: hold the stick on the last hitlag frame to DI. Tumbling: shield just before landing = tech")
 	lines.append("Lying: up = stand, left/right = roll, attack = getup attack   F5 dummy mode   F6 dummy +%.0f%%" % DUMMY_PERCENT_STEP)

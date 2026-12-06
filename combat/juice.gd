@@ -70,6 +70,11 @@ func setup(combat_world: CombatWorld, cam: Camera3D, parent_for_effects: Node = 
 	world.hit_landed.connect(_on_hit_landed)
 	world.fighter_ko.connect(_on_fighter_ko)
 	world.tick_started.connect(_on_tick_started)
+	world.ledge_finished.connect(_on_ledge_finished)
+	var cue := FinisherCue.new()
+	cue.name = "FinisherCue"
+	cue.world = world
+	effect_parent.add_child.call_deferred(cue)
 
 
 func watch_fighter(f: Fighter) -> void:
@@ -164,6 +169,11 @@ func _on_barrier_shocked(_side: int, ko: bool, f: Fighter) -> void:
 	if not ko:
 		_splat_effect(f)
 	_sound(&"zap")
+
+
+func _on_ledge_finished(_victim: Fighter, _by: Fighter) -> void:
+	shake(settings.shake_trap, settings.shake_trap_frames)
+	_sound(&"trap")
 
 
 func _on_trap_fired(_victim: Fighter, _by: Fighter, _t: Trap) -> void:

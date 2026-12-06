@@ -6,11 +6,12 @@ extends Node
 ## PHYSICS_PRIORITY (-100), so it runs before anything else in the room.
 ##   1. Tick every fighter, sorted by fighter_id (fighters it drives skip their
 ##      own _physics_process).
-##   2. Resolve holds: trap finisher requests (grab pressed while holding a
-##      fighter in an armed Trap's range starts the trap's finisher throw),
-##      throws on their release frame (a finisher hands the held fighter to
-##      its trap), releases when a held fighter's timer ran out. Then place
-##      held fighters in front of their grabber.
+##   2. Resolve holds: finishers (a down throw on an enemy at its finish
+##      percent becomes a trap's finisher throw next to an armed Trap, or a
+##      ledge finisher at a ledge over a drop), throws on their release frame
+##      (a trap finisher hands the held fighter to its trap, a ledge finisher
+##      spikes it off the ledge), releases when a held fighter's timer ran
+##      out. Then place held fighters in front of their grabber.
 ##   3. Read every fighter's active hitboxes, grab boxes, hurtboxes and shield
 ##      bubbles (plain 2D shapes, no physics callbacks), collect all hits and
 ##      catches from that one snapshot, and apply them sorted by
@@ -23,7 +24,8 @@ extends Node
 ##   5. Traps (Trap nodes in the room, sorted by trap_id): count their active
 ##      frames, hold or KO their victims, and fire on tumbling fighters that
 ##      fly into an armed one.
-##   6. KOs: a fighter that asked for one (a wall splat KO), crossed a blast
+##   6. KOs: a ledge-finished fighter that fell far enough (or ran out of
+##      frames), a fighter that asked for one (a wall splat KO), crossed a blast
 ##      line (BlastZones; the top one only in hitstun or tumble), crossed a closed
 ##      SideBarrier in hitstun or tumble, or entered a
 ##      KillVolume is KO'd. It counts its respawn delay in its own `ko` state
@@ -65,6 +67,8 @@ signal fighter_ko(fighter: Fighter, exit_point: Vector3, side: StringName)
 ## systems that must skip the same frames as the fighters during slow motion
 ## (the AttackDirector) and for visual interpolation.
 signal tick_started(tick: int)
+## A ledge finisher spiked `victim` off a ledge, by `by`. Effects only.
+signal ledge_finished(victim: Fighter, by: Fighter)
 
 const PHYSICS_PRIORITY := -100
 
@@ -82,6 +86,15 @@ var slow_motion := SlowMotion.new()
 
 ## fighter_id -> the Trap its current throw is a finisher for.
 var _trap_throws := {}
+## fighter_id -> the Ledge its current throw is a ledge finisher at.
+var _ledge_throws := {}
+## After each tick: grabber fighter_id -> what its down throw would be now
+## (&"trap" or &"ledge"; absent = a plain throw or not holding). Read by
+## the FinisherCue (visual only).
+var finishers := {}
+## Spiked off a ledge: victim fighter_id -> {"y": ledge height, "left": frames
+## until the guaranteed KO}.
+var _ledge_victims := {}
 ## This tick's fighters by id.
 var _by_id := {}
 
@@ -118,7 +131,9 @@ func step() -> void:
 	_place_held(fighters)
 	for t in traps:
 		t.step(self, fighters)
+	_tick_ledge_victims()
 	_check_kos(fighters)
+	_update_finishers(fighters)
 
 
 ## The fighter with `id` this tick, or null (gone, or no such id).
@@ -242,17 +257,21 @@ func _resolve_holds(fighters: Array[Fighter], traps: Array[Trap]) -> void:
 		var t: Trap = _trap_throws[id]
 		if g == null or g.state != &"throw" or g.current_move != t.finisher:
 			_trap_throws.erase(id)
+	for id in _ledge_throws.keys():
+		var g := fighter_by_id(id)
+		if g == null or g.state != &"throw" or g.current_move != ledge_finisher():
+			_ledge_throws.erase(id)
 	for f in fighters:
 		var v := f.grabbed_target
-		var wants_trap := f.trap_requested
-		f.trap_requested = false
+		var wants_finisher := f.down_throw_started
+		f.down_throw_started = false
 		if v == null:
 			continue
 		if v.grabbed_by != f:
 			f.grabbed_target = null
 			continue
-		if wants_trap and f.state == &"grab_hold":
-			_start_trap_throw(f, v, traps)
+		if wants_finisher and f.state == &"throw":
+			_start_finisher(f, v, traps)
 		if f.throw_pending:
 			_apply_throw(f, v)
 		elif v.wants_release and f.state != &"throw":
@@ -277,26 +296,97 @@ func _place_held(fighters: Array[Fighter]) -> void:
 		v.facing = -f.facing
 
 
-## Grab pressed again while holding: the armed trap whose range has the held
-## fighter in it (and that can kill it) takes it; the nearest range center
-## wins if ranges overlap. The grabber turns
-## toward the trap and plays its finisher throw.
-func _start_trap_throw(grabber: Fighter, victim: Fighter, traps: Array[Trap]) -> void:
+## A down throw just started: if a trap can take the held fighter (see
+## _finisher_trap), the grabber turns toward it and plays its finisher throw
+## instead; else if it stands at a kill ledge (see _finisher_ledge), it turns
+## toward the drop and plays the ledge finisher. Otherwise the down throw
+## goes on unchanged.
+func _start_finisher(grabber: Fighter, victim: Fighter, traps: Array[Trap]) -> void:
+	var trap := _finisher_trap(grabber, victim, traps)
+	if trap != null:
+		var dx := trap.global_position.x - grabber.global_position.x
+		var dir := grabber.facing if absf(dx) < 0.01 else int(signf(dx))
+		_trap_throws[grabber.fighter_id] = trap
+		grabber.start_trap_throw(trap.finisher, dir)
+		return
+	var ledge := _finisher_ledge(grabber, victim)
+	if ledge != null:
+		_ledge_throws[grabber.fighter_id] = ledge
+		grabber.start_trap_throw(ledge_finisher(), ledge.facing_out)
+
+
+func _update_finishers(fighters: Array[Fighter]) -> void:
+	finishers.clear()
+	for f in fighters:
+		if f.state == &"grab_hold":
+			var k := finisher_kind(f)
+			if k != &"":
+				finishers[f.fighter_id] = k
+
+
+## What a down throw by `grabber` would turn into right now: &"trap",
+## &"ledge" or &"" (a plain down throw). Read-only.
+func finisher_kind(grabber: Fighter) -> StringName:
+	var v := grabber.grabbed_target
+	if v == null or v.grabbed_by != grabber or grabber.state != &"grab_hold":
+		return &""
+	if _finisher_trap(grabber, v, traps_sorted()) != null:
+		return &"trap"
+	if _finisher_ledge(grabber, v) != null:
+		return &"ledge"
+	return &""
+
+
+## The armed trap that can take `victim` held by `grabber` (see
+## Trap.can_take); the range center nearest the victim wins. Null = none.
+func _finisher_trap(grabber: Fighter, victim: Fighter, traps: Array[Trap]) -> Trap:
 	var best: Trap = null
 	var best_d := INF
 	for t in traps:
-		if not t.can_take(victim):
+		if t.finisher == null or not t.can_take(victim, grabber):
 			continue
 		var d := absf(t.range_rect().get_center().x - victim.global_position.x)
 		if d < best_d:
 			best = t
 			best_d = d
-	if best == null or best.finisher == null:
-		return
-	var dx := best.global_position.x - grabber.global_position.x
-	var dir := grabber.facing if absf(dx) < 0.01 else int(signf(dx))
-	_trap_throws[grabber.fighter_id] = best
-	grabber.start_trap_throw(best.finisher, dir)
+	return best
+
+
+## The grabber/victim pair at a kill ledge: the victim is an enemy at or past
+## its ledge_finish_percent, the grabber stands on the ledge's floor within
+## rules.ledge_finish_reach of the corner, and nothing solid is under the drop
+## down to the bottom blast line. The nearest ledge wins. Null = none.
+func _finisher_ledge(grabber: Fighter, victim: Fighter) -> Ledge:
+	var at := victim.stats.ledge_finish_percent if victim.stats != null else -1.0
+	if victim.team < 0 or victim.is_ko() or at < 0.0 or victim.percent < at or not grabber.is_inside_tree():
+		return null
+	var p := grabber.global_position
+	var best: Ledge = null
+	var best_d := INF
+	for l: Ledge in get_tree().get_nodes_in_group(&"ledges"):
+		var lp := l.global_position
+		var inward := (lp.x - p.x) * l.facing_out  # >= 0: the grabber is on the floor side
+		if inward < -0.05 or inward > rules.ledge_finish_reach or absf(p.y - lp.y) > 0.3:
+			continue
+		if inward < best_d and _drop_clear(grabber, l):
+			best = l
+			best_d = inward
+	return best
+
+
+## True if a fighter put past `l` would fall to the bottom blast line without
+## landing on solid ground (layer 1). Platforms don't count.
+func _drop_clear(f: Fighter, l: Ledge) -> bool:
+	var x := l.global_position.x + l.facing_out * rules.ledge_finish_out
+	var top := l.global_position.y - 0.05
+	var bottom := blast_zones.bottom if blast_zones != null else top - 100.0
+	var q := PhysicsRayQueryParameters3D.create(Vector3(x, top, 0.0), Vector3(x, bottom, 0.0), 1)
+	return f.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+## The ledge finisher throw (rules.ledge_finisher, or the trap throw).
+func ledge_finisher() -> MoveData:
+	return rules.ledge_finisher if rules.ledge_finisher != null else Trap.DEFAULT_FINISHER
 
 
 ## Melee throws: knockback with weight rules.throw_weight (100) whatever the
@@ -313,6 +403,11 @@ func _apply_throw(thrower: Fighter, victim: Fighter) -> void:
 	_trap_throws.erase(thrower.fighter_id)
 	if trap != null and trap.finisher == m and trap.can_fire(victim):
 		trap.fire(victim, thrower, self)
+		return
+	var ledge: Ledge = _ledge_throws.get(thrower.fighter_id)
+	_ledge_throws.erase(thrower.fighter_id)
+	if ledge != null and is_instance_valid(ledge) and m == ledge_finisher() and not victim.is_ko():
+		_ledge_finish(thrower, victim, ledge)
 		return
 	if h == null:
 		victim.release_from_grab(thrower.facing * victim.stats.grab_release_speed)
@@ -334,6 +429,49 @@ func _apply_throw(thrower: Fighter, victim: Fighter) -> void:
 		victim.start_body_launch(thrower.fighter_id)
 	victim.hits_taken += 1
 	hit_landed.emit(thrower, victim, h, false)
+
+
+## The ledge finisher's release: the victim is put just past the ledge, level
+## with the floor, takes the damage and a straight-down spike, and is KO'd once
+## it falls rules.ledge_finish_drop under the ledge (or after
+## rules.ledge_finish_ko_frames): the KO is guaranteed.
+func _ledge_finish(thrower: Fighter, victim: Fighter, ledge: Ledge) -> void:
+	var lp := ledge.global_position
+	victim.global_position = Vector3(lp.x + ledge.facing_out * rules.ledge_finish_out, lp.y + 0.1, 0.0)
+	var dmg := rules.ledge_finish_damage
+	var kb := rules.ledge_finish_knockback
+	var dir := ledge.facing_out
+	victim.percent = minf(victim.percent + dmg, rules.max_percent)
+	victim.last_hit = {
+		"tick": tick, "attacker": thrower.fighter_id, "move": &"ledge_finisher", "move_frame": thrower.state_frame,
+		"priority": 0, "group": 0, "damage": dmg, "shielded": false, "hitlag": rules.ledge_finish_hitlag,
+		"kb": kb, "hitstun": Knockback.hitstun(rules, kb), "angle": 270.0,
+		"launch_angle": Knockback.world_angle(270.0, dir), "di": 0.0, "combo": true, "env": true,
+	}
+	victim.take_hit(kb, 270.0, dir, rules.ledge_finish_hitlag, dmg)
+	victim.hits_taken += 1
+	_ledge_victims[victim.fighter_id] = {"y": lp.y, "left": rules.ledge_finish_ko_frames}
+	var h := HitboxData.new()
+	h.damage = dmg
+	h.angle = 270
+	h.base_knockback = kb
+	hit_landed.emit(thrower, victim, h, false)
+	ledge_finished.emit(victim, thrower)
+
+
+## Spiked victims: KO once they're far enough under their ledge or out of
+## frames. One that was KO'd some other way (a kill volume) is dropped.
+func _tick_ledge_victims() -> void:
+	for id in _ledge_victims.keys():
+		var v := fighter_by_id(id)
+		var rec: Dictionary = _ledge_victims[id]
+		if v == null or v.is_ko():
+			_ledge_victims.erase(id)
+			continue
+		rec.left -= 1
+		if rec.left <= 0 or v.global_position.y < rec.y - rules.ledge_finish_drop:
+			_ledge_victims.erase(id)
+			ko(v, v.global_position + Vector3(0.0, 0.7, 0.0), &"bottom")
 
 
 # --- Hits and catches ------------------------------------------------------------------------

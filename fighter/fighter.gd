@@ -33,10 +33,6 @@ signal state_changed(from: StringName, to: StringName)
 signal landed(kind: StringName)
 ## This fighter caught `target` in a grab.
 signal grab_started(target: Fighter)
-## Grab pressed again while holding `target`. Also sets trap_requested: the
-## CombatWorld turns it into a trap finisher when the held fighter is in an
-## armed Trap's range (see traps/trap.gd). For effects and debug.
-signal hold_action(target: Fighter)
 ## A move started (any way: input, follow-up, landing, test). For the training
 ## room's frame data readout; gameplay never listens to it.
 signal move_started(move: MoveData)
@@ -135,8 +131,8 @@ var rules: CombatRules
 ## and the ones dropped (hitlag, idle continuable time). See _track_toggles.
 var jab_toggles := 0
 var jab_toggles_dropped := 0
-## Grabs. The fighter this one holds, and the one holding it. Traps read
-## grabbed_target (see trap_requested).
+## Grabs. The fighter this one holds, and the one holding it. Finishers read
+## grabbed_target (see down_throw_started).
 var grabbed_target: Fighter = null
 var grabbed_by: Fighter = null
 ## Held fighter: frames left before breaking free (mashing takes some off).
@@ -163,10 +159,11 @@ var body_hit_ids: Array[int] = []
 ## KO): the side for the KO effect (&"left", &"right", ...). The CombatWorld
 ## performs the KO after the fighters tick. Empty = none.
 var ko_request: StringName = &""
-## Grab pressed while holding this tick (the trap finisher request). The
-## CombatWorld reads it after the fighters tick: a held fighter in an armed
-## trap's range gets thrown in. Cleared every tick.
-var trap_requested := false
+## A down throw started this tick (the finisher request). The CombatWorld
+## reads it after the fighters tick: a held enemy at its finish percent next
+## to an armed trap or at a ledge gets a finisher instead (CombatWorld,
+## _start_finisher). Cleared every tick.
+var down_throw_started := false
 
 var _ledge_cooldowns := {}
 var _jumpsquat_dodge := false
@@ -302,7 +299,7 @@ func tick() -> void:
 			_ledge_cooldowns.erase(l)
 	_regen_shield()
 
-	trap_requested = false
+	down_throw_started = false
 	call(&"_tick_" + state)
 
 	if state in LEDGE_STATES or state in HELD_STATES or state in KO_STATES or state in PINNED_STATES:
@@ -908,7 +905,7 @@ func respawn(at: Vector3) -> void:
 	_stunned = false
 	_clear_body_launch()
 	ko_request = &""
-	trap_requested = false
+	down_throw_started = false
 	change_state(&"airborne")
 
 
@@ -2132,8 +2129,8 @@ func _holding() -> bool:
 	return grabbed_target != null and grabbed_target.grabbed_by == self
 
 
-## Holding: attack = pummel, stick = throw that way, grab again = hold_action
-## (a trap finisher if a trap is in range).
+## Holding: attack = pummel, stick = throw that way (a down throw may become a
+## trap or ledge finisher, see down_throw_started).
 func _tick_grab_hold() -> void:
 	_apply_traction()
 	if not _holding():
@@ -2141,9 +2138,7 @@ func _tick_grab_hold() -> void:
 		_end_action()
 		return
 	if _buffered(InputSource.Btn.GRAB, 1):
-		input.consume(InputSource.Btn.GRAB)
-		trap_requested = true  # the CombatWorld turns it into a trap finisher if a trap is in range
-		hold_action.emit(grabbed_target)
+		input.consume(InputSource.Btn.GRAB)  # grab again while holding does nothing (and isn't buffered on)
 	var pm := moveset.get_move(&"pummel") if moveset != null else null
 	if pm != null and _buffered(InputSource.Btn.ATTACK, stats.input_buffer):
 		input.consume(InputSource.Btn.ATTACK)
@@ -2154,6 +2149,7 @@ func _tick_grab_hold() -> void:
 	if m != null:
 		_throw_scale = grabbed_target.stats.weight / 100.0 if m.weight_scaled_speed else 1.0
 		start_move(m, &"throw")
+		down_throw_started = slot == &"dthrow"
 
 
 ## Hook for traps: plays `move` (a trap finisher) as a throw toward `dir`

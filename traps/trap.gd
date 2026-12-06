@@ -1,11 +1,12 @@
 class_name Trap
 extends Node3D
-## A one-use environmental kill (Sleeping Dogs-style). Hold an enemy inside
-## the trap's range and press grab again: instead of a throw, the grabber
-## plays the trap's finisher (a short scripted throw, MoveData `finisher`)
-## and on its release frame the trap fires on the held fighter: a KO at any
-## percent. Then the trap is spent until the room re-arms it (R in the test
-## room).
+## A one-use environmental kill (Sleeping Dogs-style). Hold an enemy that is
+## at or past its FighterStats.trap_finish_percent next to the trap (either
+## fighter's feet in range) and down throw: instead of the down throw, the
+## grabber plays the trap's finisher (a short scripted throw, MoveData
+## `finisher`) and on its release frame the trap fires on the held fighter: a
+## KO. Below the threshold it's a plain down throw. Then the trap is spent
+## until the room re-arms it (R in the test room).
 ##
 ## An armed trap also fires on a tumbling fighter that flies into its hazard
 ## box fast enough (impact_min_speed), credited to whoever launched it.
@@ -40,7 +41,8 @@ const DEFAULT_FINISHER := preload("res://traps/trap_throw.tres")
 @export_enum("Left:-1", "Right:1") var facing := 1
 
 @export_group("Range")
-## Finisher range: a held fighter whose feet are in this box can be thrown in.
+## Finisher range: a held fighter can be thrown in if its feet or its
+## grabber's feet are in this box.
 ## Meters, centered on the trap's origin + range_offset (x mirrored by facing).
 @export var range_size := Vector2(2.6, 2.6)
 @export var range_offset := Vector2(0.0, 1.3)
@@ -129,10 +131,23 @@ func can_fire(f: Fighter) -> bool:
 	return is_armed() and f != null and not f.is_ko() and (f.team >= 0 or kills_players)
 
 
-## True if a held `f` can be thrown into this trap now: armed, killable and
-## its feet in range.
-func can_take(f: Fighter) -> bool:
-	return can_fire(f) and range_rect().has_point(Vector2(f.global_position.x, f.global_position.y))
+## True if `f` is hurt enough to be finished by a trap: at or past its
+## trap_finish_percent (negative = never).
+static func finishable(f: Fighter) -> bool:
+	var at := f.stats.trap_finish_percent if f.stats != null else -1.0
+	return at >= 0.0 and f.percent >= at
+
+
+## True if `f`, held by `by` (may be null), can be thrown into this trap now:
+## armed, killable, at its finish percent, and its feet (or the grabber's) in
+## range.
+func can_take(f: Fighter, by: Fighter = null) -> bool:
+	if not can_fire(f) or not finishable(f):
+		return false
+	var r := range_rect()
+	if r.has_point(Vector2(f.global_position.x, f.global_position.y)):
+		return true
+	return by != null and r.has_point(Vector2(by.global_position.x, by.global_position.y))
 
 
 ## Fires on `v`, credited to `by` (may be null). Called by the CombatWorld on
@@ -234,15 +249,15 @@ func _absorb_world() -> Vector3:
 	return Vector3(global_position.x + absorb_point.x * facing, global_position.y + absorb_point.y, 0.0)
 
 
-## Visual helper: a fighter is holding a killable fighter inside this armed
-## trap's range right now (so a grab press would fire it). Read-only.
+## Visual helper: a fighter is holding a finishable fighter in this armed
+## trap's range right now (so a down throw would fire it). Read-only.
 func finisher_ready() -> bool:
 	if not is_armed() or not is_inside_tree():
 		return false
 	for n in get_tree().get_nodes_in_group(&"fighters"):
 		var f := n as Fighter
 		if f != null and f.grabbed_target != null and f.grabbed_target.grabbed_by == f \
-				and f.state == &"grab_hold" and can_take(f.grabbed_target):
+				and f.state == &"grab_hold" and can_take(f.grabbed_target, f):
 			return true
 	return false
 

@@ -245,3 +245,27 @@ extends Resource
 @export var wall_splat_drop_stun := 20
 ## Horizontal push off the wall when the splat ends (units/frame). Invented.
 @export var wall_splat_drop_push := 0.4
+
+@export_group("Ledge finisher")
+## A down throw at a ledge (enemy at or past its FighterStats.ledge_finish_percent)
+## spikes it off. The grabber's feet must be within this many meters of the
+## ledge corner (same height), and the drop below the ledge must be clear of
+## solid ground down to the bottom blast line.
+@export var ledge_finish_reach := 2.4
+## The grabber's finisher throw (its throw_release_frame is the spike). Null =
+## traps/trap_throw.tres, the same throw as the trap finisher.
+@export var ledge_finisher: MoveData
+## On release the victim is put this far past the ledge corner (meters),
+## level with the floor, then spiked straight down.
+@export var ledge_finish_out := 0.7
+## Percent the spiked victim takes.
+@export var ledge_finish_damage := 12.0
+## Spike knockback (Melee units; straight down). Invented: fast enough to
+## leave the screen in about a quarter second.
+@export var ledge_finish_knockback := 160.0
+## Freeze on the spike before it drops (hitlag frames).
+@export var ledge_finish_hitlag := 6
+## The KO comes when the victim is this many meters under the ledge, or
+## ledge_finish_ko_frames after the spike, whichever is first (guaranteed).
+@export var ledge_finish_drop := 4.0
+@export var ledge_finish_ko_frames := 40

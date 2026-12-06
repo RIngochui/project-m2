@@ -91,7 +91,7 @@ To do:
 - [x] 2–3 light grunt types (KO around 30–60%) and 1 heavier elite
 - [x] Launched enemies hit and launch other enemies
 - [x] Wall splats at high knockback; out-of-bounds KOs
-- [x] Trap framework: grab an enemy near a trap, press grab again for a one-use KO
+- [x] Trap framework: grab an enemy near a trap, press grab again for a one-use KO (now: down throw at the finish percent, plus ledge finishers; see DESIGN.md, Finishers)
 - [x] 3 traps: electrified fence, vent fan, trash compactor
 - [x] Juice: screen shake, KO flash, slow motion on the last enemy
 - [x] Camera follows you and zooms to fit nearby enemies; camera bounds become blast lines
